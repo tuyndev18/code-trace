@@ -1,0 +1,12 @@
+node_modules
+dist
+dist-next
+audit-report.json
+data/*.db*
+.env
+.env.*
+!.env.example
+logs/
+# Cấu hình triển khai riêng của từng máy (mẫu: ecosystem.config.example.cjs) và token bí mật
+ecosystem.config.cjs
+.tunnel-token

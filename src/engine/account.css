@@ -1,0 +1,30 @@
+/* Đăng nhập (GitHub / Google) và cách đăng nhập đã liên kết. Dùng chung token màu của styles.css. */
+.account-login { width: 300px; padding: 14px; }
+.account-login b { display: block; margin-bottom: 2px; }
+.account-login p { margin: 0 0 10px; }
+
+.login-options { display: flex; flex-direction: column; gap: 8px; }
+.login-option {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 10px;
+  height: 40px;
+  padding: 0 14px;
+  border-radius: 10px;
+  border: 1.5px solid var(--line-2);
+  background: var(--panel);
+  color: var(--text);
+  font-weight: 600;
+  font-size: 14px;
+}
+.login-option:hover { text-decoration: none; background: var(--panel-2); border-color: var(--text); }
+.login-option.is-github { background: var(--text); color: var(--bg); border-color: var(--text); }
+.login-option.is-github:hover { opacity: 0.9; background: var(--text); }
+.me-empty .login-options { width: min(320px, 100%); }
+.tool-pop .login-options { margin-top: 4px; }
+
+.linked-list { list-style: none; margin: 8px 0 0; padding: 0; display: flex; flex-direction: column; gap: 8px; }
+.linked-list li { display: flex; align-items: center; gap: 10px; padding: 10px 12px; border-radius: 12px; border: 1.5px solid var(--line); background: var(--bg-2); }
+.linked-list li b { margin-right: auto; }
+.linked-list .btn { height: 34px; padding: 0 12px; }

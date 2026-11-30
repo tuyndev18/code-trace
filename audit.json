@@ -1,0 +1,17 @@
+{
+ "instruction-cycle": {
+  "frames": 19,
+  "errs": [],
+  "issues": []
+ },
+ "logic-gates": {
+  "frames": 19,
+  "errs": [],
+  "issues": []
+ },
+ "twos-complement": {
+  "frames": 20,
+  "errs": [],
+  "issues": []
+ }
+}
