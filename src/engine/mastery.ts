@@ -1,5 +1,5 @@
 import { useMemo } from 'react';
-import { ITEMS } from '../practice';
+import { ALL_ITEMS as ITEMS } from '../practice';
 import { usePractice, type PState } from './me';
 
 /**

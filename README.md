@@ -51,12 +51,17 @@ Mỗi bài có câu luyện tập gắn với tình huống. Riêng 100 bài th�
 
 ### Tính năng
 
+- **Foundations và Algorithms tại `/foundations`, `/algorithms`**: 7 bài nền tảng và 60 bài thuật toán, có mô phỏng theo đầu vào, tua tiến/lùi, code đồng bộ, tình huống biên, giải thích và tự kiểm tra. Tìm theo chủ đề, lọc độ khó, lưu bài, tiến độ và ghi chú trên thiết bị. Nội dung và mã được biên soạn riêng. Xem [hướng dẫn và kiểm tra](docs/CURRICULUM.md).
 - **Player từng bước**: tiến/lùi/tua, phím tắt, đổi tham số để thử các kịch bản khác nhau.
 - **Luyện tập & ôn tập ngắt quãng**: câu trắc nghiệm, câu tự luận kiểu phỏng vấn; lịch ôn tự giãn theo kết quả.
-- **Phòng luyện riêng tại `/practice`**: quiz 10/20/40 câu, lọc chủ đề/cấp độ/dạng, luyện câu sai và đến hạn, tạm dừng/tiếp tục, lịch sử phiên. Có 13 dạng tương tác; bổ sung 7.192 mục (36 mô hình × 64 bộ dữ kiện × 3 mục tiêu, cùng 40 ca sự cố × 7 góc luyện). Chưa đăng nhập vẫn lưu kết quả trên trình duyệt. Xem [thiết kế ngân hàng và cách kiểm tra](docs/PRACTICE.md).
+- **Phòng luyện riêng tại `/practice`**: 1.914 bài trong kho chính, ưu tiên suy luận; bài tính tối đa 10% kho và quiz tổng hợp. Có 16 dạng, gồm điều tra bằng chứng, đọc kết quả SQL và thiết kế bộ kiểm thử. Bổ sung 208 bài từ 32 ca sự cố, 24 fixture SQL và 24 bài test design; giữ các biến thể số dư ở kho bổ trợ, không xóa ID/lịch sử. Quiz 10/20/40 câu có lọc, ôn câu sai, tạm dừng và tiếp tục; chưa đăng nhập vẫn lưu trên trình duyệt. Xem [ngân hàng và kiểm tra](docs/PRACTICE.md).
 - **Hồ sơ học tập**: tiến độ, streak, lịch học, bookmark, ghi chú, thời gian học thực tế.
+- **Không gian cá nhân tại `/learn`**: bản đồ 8 nhóm kỹ năng có bằng chứng, 3 hành trình theo câu chuyện với điều kiện mở chương, tổng kết tuần theo múi giờ và phiên quay lại gồm tối đa 3 câu khởi động. Lưu lựa chọn và nhịp học vào tài khoản. Xem [cách tính và kiểm tra](docs/LEARNING.md).
+- **Trợ giảng theo ngữ cảnh**: mở ngay dưới bài học/mô phỏng, đọc nội dung bước hiện tại và tham số đang chọn; có giải thích, gợi ý thử nghiệm, tự kiểm tra và cân nhắc đánh đổi. Câu hỏi cá nhân dựa trên kết quả đã lưu; hướng dẫn dùng nội dung biên soạn và quy tắc.
+- **Xưởng Backend tại `/workshop`**: 10 lab SQL, đối tác gửi lỗi, benchmark, observability, tiêm lỗi, migration, khôi phục dữ liệu, ứng phó sự cố, bảo mật và bảo vệ thiết kế qua nhiều vòng. Chạy trên fixture riêng, lưu cấu hình, bằng chứng, lịch sử và báo cáo Markdown theo tài khoản. Xem [cách thực thi và giới hạn từng lab](docs/WORKSHOP.md).
 - **Lộ trình thử thách**: roadmap theo chặng, mở bài đang học và thu gọn các chặng khác; vận dụng từng bài bằng mô phỏng và code gốc, lưu hiện trạng, thử cấu hình, giải câu kiểm chứng và viết kết luận. Có thêm 24 ca tối ưu theo luồng nhận sự cố → chẩn đoán → khắc phục → kiểm chứng, so sánh trước/sau cùng trade-off. Xem [hướng dẫn thử thách](docs/CHALLENGES.md).
 - **Phòng điều tra sự cố**: tám ca có log, metrics, trace và replay; tự thu thập bằng chứng trước khi chẩn đoán, thử cách sửa và lưu báo cáo riêng vào tài khoản. Xem [hướng dẫn điều tra](docs/INCIDENTS.md).
+- **Phòng phân tích BE tại `/analysis`**: 160 tình huống, 640 bài dựng sequence, use case, state machine và activity, chia đều 80 Middle/80 Senior. Có 16 họ quy trình với 144 tình huống chính sách riêng, hướng dẫn phân tích năm bước, lọc/phân trang, kéo nối mô hình, kiểm tra nhánh lỗi và đối chiếu đáp án. Bản nháp lưu trên trình duyệt. Xem [hướng dẫn phân tích](docs/ANALYSIS.md).
 - **Đăng nhập GitHub / Google** để đồng bộ tiến độ giữa các thiết bị. Không đăng nhập vẫn học được, tiến độ lưu trong trình duyệt.
 - **Tìm bài nhanh** bằng `Ctrl K` hoặc `/`, giao diện sáng/tối.
 - **SEO**: meta theo từng trang được chèn sẵn ở server, `sitemap.xml`, `robots.txt`, Open Graph, PWA manifest.
@@ -102,6 +107,9 @@ Cách tạo OAuth App và mô tả đầy đủ biến môi trường: xem [docs
 | `npm start` | Chạy server production, phục vụ cả web (`dist/`) lẫn API |
 | `npm run typecheck` | Kiểm tra kiểu TypeScript |
 | `npm run test:server` | Kiểm thử toàn bộ API với DB tạm, không cần tài khoản GitHub |
+| `npm run test:learning` | Kiểm tra kỹ năng, điều kiện mở chuyện, tổng kết tuần, quay lại học và trợ giảng trên DB tạm |
+| `npm run test:workshop` | Kiểm tra 10 lab, kết quả đạt/chưa đạt, cách ly tài khoản, đồng bộ và giới hạn thực thi |
+| `npm run test:workspace:ui` | Kiểm tra giao diện cá nhân, SQL thực thi, khôi phục phiên, trợ giảng và mobile/dark trên bản build |
 | `npm run check:code` | Kiểm tra code mẫu của bài: đủ 5 ngôn ngữ, neo dòng hợp lệ |
 | `npm run check:track` | Kiểm tra cấu trúc lộ trình và khoá học |
 | `npm run check:practice` | Kiểm tra nội dung câu luyện tập |

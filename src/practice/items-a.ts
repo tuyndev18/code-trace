@@ -9,13 +9,13 @@ export const ITEMS_A: PracticeItem[] = [
     kind: 'open',
     prompt: 'Tiến trình và thread khác nhau thế nào? Khi nào dùng cái nào?',
     answer:
-      'Tiến trình có không gian địa chỉ ảo riêng và bảng file descriptor riêng; các thread trong cùng một tiến trình chia sẻ heap, biến toàn cục và fd, chỉ riêng stack và thanh ghi. Vì chia sẻ bộ nhớ nên thread giao tiếp rất rẻ (đọc ghi biến chung) nhưng phải đồng bộ bằng mutex, và một thread segfault là cả tiến trình chết. Tạo thread và context switch giữa các thread cùng tiến trình rẻ hơn tiến trình, vì không phải đổi page table hay xả TLB. Dùng thread khi cần chạy song song trên dữ liệu chung, ví dụ worker pool trong web server; dùng tiến trình khi cần cô lập lỗi và quyền hạn, ví dụ Chrome mỗi tab một tiến trình, Postgres mỗi kết nối một tiến trình, hoặc nhiều worker process để vượt GIL của Python.',
+      'Trong mô hình process/thread thông thường, mỗi process có không gian địa chỉ riêng; thread trong cùng process chia sẻ heap và nhiều tài nguyên, còn mỗi thread có stack và trạng thái thực thi riêng. Dữ liệu dùng chung cần quy tắc đồng bộ phù hợp như mutex hoặc atomic; một lỗi native fatal không được xử lý trong một thread có thể làm chết cả process. Chi phí tạo và chuyển ngữ cảnh phụ thuộc OS, runtime, page table và cache; không nên khẳng định mọi lần đổi process đều phải xóa toàn bộ TLB. Dùng worker thread cho công việc cần CPU/dữ liệu chung, hoặc process để cô lập lỗi/quyền và quản lý tài nguyên. Mô hình GIL và khả năng song song của Python còn phụ thuộc phiên bản và cấu hình runtime.',
     points: [
-      'Tiến trình có không gian địa chỉ riêng; thread chia sẻ heap và fd',
+      'Trong mô hình thông thường, process có không gian địa chỉ riêng; thread chia sẻ nhiều tài nguyên trong process',
       'Mỗi thread có stack và thanh ghi riêng',
-      'Thread crash làm chết cả tiến trình; tiến trình cô lập lỗi',
+      'Lỗi native fatal của một thread có thể ảnh hưởng cả process; process giúp cô lập lỗi',
       'Dữ liệu chung giữa các thread phải đồng bộ (mutex)',
-      'Ví dụ: thread cho worker pool, tiến trình cho cô lập (Chrome, Postgres)',
+      'Ví dụ: worker thread cho công việc CPU/dữ liệu chung, process cho ranh giới lỗi/quyền',
     ],
   },
   {
@@ -25,13 +25,13 @@ export const ITEMS_A: PracticeItem[] = [
     kind: 'open',
     prompt: 'Vì sao counter++ trên hai thread có thể mất cập nhật? Sửa thế nào?',
     answer:
-      'counter++ được biên dịch thành ba lệnh máy: LOAD giá trị từ RAM vào thanh ghi, ADD 1 trong thanh ghi, STORE ngược về RAM. Nếu T1 vừa LOAD được 5 thì bị bộ lập lịch ngắt, T2 cũng LOAD 5, cộng và STORE 6, rồi T1 chạy tiếp và cũng STORE 6: hai lần tăng chỉ còn một, đó là race condition. Sửa bằng cách làm cho đoạn đọc, sửa, ghi không thể bị chen ngang: bọc bằng mutex (lock trước, unlock sau), hoặc dùng phép atomic như atomic_fetch_add (trên x86 là LOCK XADD). Mutex chỉ có tác dụng khi mọi chỗ đọc ghi biến đó đều lấy cùng một khóa; từ khóa volatile không giúp gì vì nó không biến ba bước thành một.',
+      'Ở mức khái niệm, tăng counter là đọc–sửa–ghi; nếu hai tác vụ cùng đọc 5 rồi cùng ghi 6 thì có thể mất một lượt tăng. Đây không phải khẳng định compiler luôn sinh đúng ba lệnh hay luôn đọc trực tiếp RAM. Hành vi data race phụ thuộc ngôn ngữ/runtime; chẳng hạn data race trên biến thường trong C/C++ có thể là undefined behavior nên không được dự đoán một kết quả chắc chắn bằng mô hình xen kẽ đơn giản. Dùng mutex với cùng protocol ở mọi truy cập liên quan hoặc atomic fetch-add phù hợp memory model. Volatile không mặc định biến một phép tăng thành atomic; cần đọc đúng hợp đồng của ngôn ngữ.',
     points: [
-      'counter++ gồm 3 bước LOAD, ADD, STORE',
-      'Bị ngắt giữa LOAD và STORE thì ghi đè kết quả thread kia',
+      'Đọc–sửa–ghi là mô hình khái niệm; không khẳng định số lệnh máy hoặc nguồn đọc RAM',
+      'Hai tác vụ có thể đọc cùng giá trị cũ; data race phải xét theo memory model ngôn ngữ',
       'Sửa bằng mutex bao quanh đoạn đọc, sửa, ghi',
       'Hoặc dùng phép atomic (fetch_add, LOCK XADD)',
-      'Mọi chỗ truy cập phải dùng cùng một khóa; volatile không đủ',
+      'Mọi truy cập liên quan phải theo protocol đồng bộ; volatile không tự bảo đảm atomic increment',
     ],
   },
   {
@@ -41,12 +41,12 @@ export const ITEMS_A: PracticeItem[] = [
     kind: 'open',
     prompt: 'write() trả về thành công thì dữ liệu đã nằm trên đĩa chưa?',
     answer:
-      'Chưa chắc. write() chỉ chép dữ liệu từ buffer của chương trình vào page cache trong RAM của kernel, đánh dấu trang đó là dirty rồi trả về; kernel ghi xuống đĩa sau, trên Linux thường trong vòng vài giây tới khoảng 30 giây. Nếu tiến trình crash thì không mất, vì dữ liệu đã nằm trong kernel; nhưng nếu máy mất điện hoặc kernel panic trước lúc flush thì mất, dù app đã báo thành công. Muốn chắc chắn phải gọi fsync(fd) hoặc fdatasync(fd) (hoặc mở file với O_SYNC), lệnh này chặn cho tới khi thiết bị xác nhận đã ghi. Đổi lại fsync chậm (cỡ ms trên SSD, hàng chục ms trên HDD), nên database gom nhiều transaction vào một lần fsync WAL (group commit).',
+      'Với file thường dùng buffered I/O trên POSIX, write thành công cho biết số byte đã được OS nhận, chưa tự chứng minh dữ liệu bền trước mất điện; vẫn phải xử lý partial write. Process chết không giống máy mất điện, vì page cache thuộc kernel, nhưng không được khẳng định mọi lỗi lưu trữ đều không thể làm mất dữ liệu. Để yêu cầu độ bền theo hợp đồng filesystem/thiết bị, dùng fsync/fdatasync hoặc chế độ đồng bộ phù hợp và kiểm tra lỗi trả về. Nếu tạo/rename file, độ bền tên trong directory cũng cần được xét. Thời gian flush và fsync phụ thuộc cấu hình, filesystem và thiết bị, không có một mốc cố định cho mọi hệ. Database có thể dùng group commit để chia chi phí đồng bộ giữa nhiều transaction.',
     points: [
-      'write() chỉ chép vào page cache, đánh dấu trang dirty',
-      'Kernel flush xuống đĩa sau (vài giây tới khoảng 30 s)',
-      'Mất điện trước khi flush thì mất; tiến trình crash thì không',
-      'Cần fsync/fdatasync hoặc O_SYNC để chắc chắn bền',
+      'Buffered write và số byte được nhận chưa chứng minh độ bền sau mất điện; cần xử lý partial write',
+      'Thời điểm flush phụ thuộc cấu hình và thiết bị, không có thời gian cố định cho mọi hệ',
+      'Process crash và mất điện là các failure mode khác nhau; không hứa dữ liệu bền từ write đơn lẻ',
+      'Yêu cầu sync phù hợp, kiểm tra lỗi và xét directory metadata khi tạo/rename file',
       'fsync chậm, database dùng group commit để gom',
     ],
   },
@@ -57,7 +57,7 @@ export const ITEMS_A: PracticeItem[] = [
     kind: 'open',
     prompt: 'Số -1 được lưu trong 8 bit thế nào? Vì sao 0.1 + 0.2 không bằng 0.3?',
     answer:
-      'Máy dùng bù hai: lấy 1 = 00000001, đảo bit thành 11111110 rồi cộng 1, được 11111111 (0xFF). Nhờ vậy phép cộng dùng chung một mạch cho số âm và dương: 11111111 + 00000001 = 1 00000000, bit tràn bị bỏ, còn lại 0. Dải của số 8 bit có dấu là -128 đến 127, và 127 + 1 bị tràn thành -128. Còn 0.1 trong nhị phân là phân số lặp vô hạn (0.000110011...), giống 1/3 trong thập phân, nên double IEEE 754 chỉ lưu được giá trị gần đúng với 52 bit phần định trị; cộng hai giá trị đã làm tròn cho ra 0.30000000000000004. Vì thế so sánh số thực phải dùng sai số (abs(a - b) < epsilon), còn tiền phải lưu bằng số nguyên theo đơn vị nhỏ nhất hoặc kiểu DECIMAL.',
+      'Máy dùng bù hai: lấy 1 = 00000001, đảo bit thành 11111110 rồi cộng 1, được 11111111 (0xFF). Nhờ vậy phép cộng dùng chung một mạch cho số âm và dương: 11111111 + 00000001 = 1 00000000, bit tràn bị bỏ, còn lại 0. Dải của số 8 bit có dấu là -128 đến 127, và trong mô hình wrap bù hai 8 bit, 127 + 1 thành -128; quy tắc overflow thực tế phải xét theo ngôn ngữ. Còn 0.1 trong nhị phân là phân số lặp vô hạn (0.000110011...), giống 1/3 trong thập phân, nên double IEEE 754 chỉ lưu được giá trị gần đúng với 52 bit phần định trị; cộng hai giá trị đã làm tròn cho ra 0.30000000000000004. Vì thế so sánh số thực phải dùng sai số (abs(a - b) < epsilon), còn tiền phải lưu bằng số nguyên theo đơn vị nhỏ nhất hoặc kiểu DECIMAL.',
     points: [
       '-1 trong 8 bit là 11111111 (0xFF)',
       'Bù hai: đảo bit rồi cộng 1, dùng chung mạch cộng',

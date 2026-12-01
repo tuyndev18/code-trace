@@ -1,7 +1,7 @@
 import { useEffect, useLayoutEffect, useRef, useState, type CSSProperties } from 'react';
 import type { JEntry, JRow, JState } from '../pages/Journey';
-import { CourseIcon, IconChallenge, IconCheck, IconChevron, IconPlayLine } from '../engine/Icons';
-import { lessonById } from '../lessons';
+import { IconCheck, IconChevron } from '../engine/Icons';
+
 
 type Node = { entry: JEntry; state: JState; bonus: boolean };
 type Destination = { key: string; serial: number };
@@ -24,53 +24,12 @@ function RoadmapUnit({ row, expanded, current, onToggle }: { row: JRow; expanded
   </section>;
 }
 
-function RoadmapRoute({ nodes, expanded }: { nodes: Node[]; expanded: boolean }) {
-  const grid = useRef<HTMLOListElement>(null);
-  const [columns, setColumns] = useState(6);
-  const [drawing, setDrawing] = useState<{ width: number; height: number; paths: { d: string; done: boolean }[] }>({ width: 0, height: 0, paths: [] });
-  const nodeKey = nodes.map((n) => `${n.entry.id}:${n.state}`).join('|');
-  useLayoutEffect(() => {
-    const el = grid.current;
-    if (!el || !expanded) return;
-    let raf = 0, live = true;
-    const draw = () => {
-      if (!live) return;
-      const base = el.getBoundingClientRect();
-      if (!base.width) return;
-      const count = base.width >= 1120 ? 6 : base.width >= 900 ? 5 : base.width >= 700 ? 4 : base.width >= 520 ? 3 : 2;
-      if (count !== columns) { setColumns(count); return; }
-      const points = [...el.querySelectorAll('.ch-roadmap-node-icon')].map((pin) => {
-        const r = pin.getBoundingClientRect(); return { x: r.x - base.x + r.width / 2, y: r.y - base.y + r.height / 2 };
-      });
-      const paths = points.slice(1).map((to, i) => {
-        const from = points[i], sameRow = Math.abs(from.y - to.y) < 40;
-        const outer = from.x > base.width / 2 ? base.width - 18 : 18;
-        return { d: sameRow ? `M${from.x},${from.y} C${(from.x + to.x) / 2},${from.y} ${(from.x + to.x) / 2},${to.y} ${to.x},${to.y}` : `M${from.x},${from.y} C${outer},${from.y} ${outer},${to.y} ${to.x},${to.y}`, done: ['done', 'mastered'].includes(nodes[i + 1].state) };
-      });
-      setDrawing({ width: base.width, height: base.height, paths });
-    };
-    const schedule = () => { cancelAnimationFrame(raf); raf = requestAnimationFrame(draw); };
-    const observer = new ResizeObserver(schedule); observer.observe(el);
-    document.fonts.ready.then(schedule); schedule();
-    return () => { live = false; cancelAnimationFrame(raf); observer.disconnect(); };
-  }, [columns, expanded, nodeKey]);
-  return <div className="ch-roadmap-route">
-      <svg className="ch-roadmap-wires" width={drawing.width} height={drawing.height} aria-hidden="true">{drawing.paths.map((p, i) => <path key={i} d={p.d} className={p.done ? 'is-done' : ''} />)}</svg>
-      <ol className="ch-roadmap-grid" ref={grid} style={{ gridTemplateColumns: `repeat(${columns},minmax(0,1fr))` }}>
-        {nodes.map((node, i) => {
-          const l = node.entry.id.startsWith('lab-') ? lessonById(node.entry.id.slice(4)) : undefined;
-          const done = ['done', 'mastered'].includes(node.state);
-          const line = Math.floor(i / columns), col = line % 2 ? columns - i % columns : i % columns + 1;
-          return <li key={node.entry.id} style={{ gridRow: line + 1, gridColumn: col }}><a className={`ch-roadmap-node is-${node.state}`} href={node.entry.href} title={node.entry.summary} aria-label={`${i + 1}. ${node.entry.title}${done ? ' · đã giải' : node.state === 'next' ? ' · học tiếp' : ''}`}>
-            <span className="ch-roadmap-node-icon">{done ? <IconCheck /> : node.state === 'next' ? <IconPlayLine /> : node.bonus ? <IconChallenge /> : l ? <CourseIcon sec={l.section} /> : <IconChallenge />}<span className="ch-roadmap-node-number">{i + 1}</span></span>
-            <span className="ch-roadmap-node-title">{node.entry.title}</span>
-            <span className="ch-roadmap-node-meta">{node.state === 'next' ? 'Học tiếp →' : done ? '✓ Đã giải' : node.bonus ? 'Ca tổng hợp' : `${node.entry.minutes} phút`}</span>
-          </a></li>;
-        })}
-      </ol>
-    </div>;
+function RoadmapRoute({ nodes }: { nodes: Node[]; expanded: boolean }) {
+  return <div className="j-card"><ul aria-label="Bài trong chặng">{nodes.map((node, index) => {
+    const done = ['done', 'mastered'].includes(node.state);
+    return <li key={node.entry.id} className={`j-lesson is-${node.state}`}><a href={node.entry.href} title={node.entry.summary} aria-label={`${index + 1}. ${node.entry.title}${done ? ' · đã giải' : node.state === 'next' ? ' · học tiếp' : ''}`}><i className="j-dot">{done ? '✓' : ''}</i><span className="j-title">{node.entry.title}</span><small>{node.state === 'next' ? 'Học tiếp' : done ? 'Đã giải' : node.bonus ? 'Ca thực hành' : `${node.entry.minutes} phút`}</small></a></li>;
+  })}</ul></div>;
 }
-
 export function ChallengeRoadmap({ rows, destination }: { rows: JRow[]; destination?: Destination }) {
   const root = useRef<HTMLElement>(null);
   const focused = rows.find((row) => row.groups.some((g) => g.lessons.some((n) => n.state === 'next'))) ?? rows[0];
@@ -86,7 +45,7 @@ export function ChallengeRoadmap({ rows, destination }: { rows: JRow[]; destinat
     if (!pending) return;
     const raf = requestAnimationFrame(() => {
       const section = document.getElementById(`step-${pending.key}`);
-      const target = pending.current ? section?.querySelector('.ch-roadmap-node.is-next') ?? section : section;
+      const target = pending.current ? section?.querySelector('.j-lesson.is-next a') ?? section : section;
       target?.scrollIntoView({ block: pending.current ? 'center' : 'start', behavior: scrollBehavior() });
     });
     return () => cancelAnimationFrame(raf);

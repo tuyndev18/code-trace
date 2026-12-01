@@ -2,6 +2,7 @@ import { href, navigate } from '../router';
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { LESSONS } from '../lessons';
 import { SECTION_SHORT } from './types';
+import { LAB_LESSONS, labHref } from '../curriculum';
 
 /** Bỏ dấu tiếng Việt để tìm "dinh tuyen" ra "Định tuyến". */
 export function fold(s: string) {
@@ -26,9 +27,22 @@ export function CommandPalette({ open, onClose }: { open: boolean; onClose: () =
       const title = fold(`${l.title} ${l.short}`);
       if (!terms.every((t) => hay.includes(t))) return null;
       const score = terms.reduce((a, t) => a + (title.includes(t) ? 2 : 1), 0) + (l.draft ? 0 : 0.5);
-      return { l, score };
-    }).filter(Boolean) as { l: (typeof LESSONS)[number]; score: number }[];
-    return scored.sort((a, b) => b.score - a.score || a.l.order - b.l.order).slice(0, 40).map((x) => x.l);
+      return { id: l.id, title: l.title, section: l.section, draft: l.draft, order: l.order, path: href.lesson(l), score };
+    }).filter((row): row is NonNullable<typeof row> => Boolean(row));
+    for (const lesson of LAB_LESSONS) {
+      const title = fold(`${lesson.title} ${lesson.subtitle}`);
+      const hay = fold(`${title} ${lesson.summary} ${lesson.tags.join(' ')} ${lesson.track}`);
+      if (terms.every(term => hay.includes(term))) scored.push({ id: `curriculum-${lesson.track}-${lesson.id}`, title: lesson.title, section: lesson.track === 'algorithms' ? 'dsa' : 'runtime', draft: false, order: -2, path: labHref(lesson.track, lesson), score: terms.reduce((total, term) => total + (title.includes(term) ? 2 : 1), 0) + 0.5 });
+    }
+    for (const [track, title, search] of [['foundations', 'Foundations — Nền tảng lập trình', 'foundations nen tang lap trinh'], ['algorithms', 'Algorithms — Thuật toán trực quan', 'algorithms thuat toan cau truc du lieu']] as const) {
+      if (terms.every(term => fold(search).includes(term))) scored.push({ id: `curriculum-${track}`, title, section: track === 'algorithms' ? 'dsa' : 'runtime', draft: false, order: -3, path: labHref(track), score: terms.length * 2 + 0.75 });
+    }
+    const analysis = fold('Phân tích Backend UML biểu đồ tuần tự sequence use case use-case usecase state machine state-machine statemachine activity nghiệp vụ phân quyền nhánh lỗi');
+    if (terms.every((term) => analysis.includes(term))) scored.push({
+      id: 'analysis-lab', title: 'Phân tích Backend & biểu đồ', section: 'design', draft: false,
+      order: -1, path: href.analysis(), score: terms.length ? terms.length * 2 : 0.75,
+    });
+    return scored.sort((a, b) => b.score - a.score || a.order - b.order).slice(0, 40);
   }, [q]);
 
   useEffect(() => {
@@ -44,9 +58,8 @@ export function CommandPalette({ open, onClose }: { open: boolean; onClose: () =
   }, [sel]);
 
   if (!open) return null;
-  const go = (id: string) => {
-    const l = LESSONS.find((x) => x.id === id);
-    if (l) navigate(href.lesson(l));
+  const go = (path: string) => {
+    navigate(path);
     onClose();
   };
 
@@ -56,18 +69,18 @@ export function CommandPalette({ open, onClose }: { open: boolean; onClose: () =
         <input
           ref={inputRef}
           className="palette-input"
-          placeholder="Tìm bài học… (gõ không dấu cũng được: tcp, nat, dinh tuyen)"
+          placeholder="Tìm bài hoặc tính năng… (tcp, dinh tuyen, bieu do)"
           value={q}
           onChange={(e) => setQ(e.target.value)}
           onKeyDown={(e) => {
             if (e.key === 'Escape') onClose();
             else if (e.key === 'ArrowDown') {
               e.preventDefault();
-              setSel((s) => Math.min(results.length - 1, s + 1));
+              setSel((s) => Math.min(Math.max(0, results.length - 1), s + 1));
             } else if (e.key === 'ArrowUp') {
               e.preventDefault();
               setSel((s) => Math.max(0, s - 1));
-            } else if (e.key === 'Enter' && results[sel]) go(results[sel].id);
+            } else if (e.key === 'Enter' && results[sel]) go(results[sel].path);
           }}
         />
         <div className="palette-list" ref={listRef}>
@@ -78,7 +91,7 @@ export function CommandPalette({ open, onClose }: { open: boolean; onClose: () =
               data-i={i}
               className={`palette-item ${i === sel ? 'is-sel' : ''}`}
               onMouseEnter={() => setSel(i)}
-              onClick={() => go(l.id)}
+              onClick={() => go(l.path)}
             >
               <span className={`nav-dot sec-${l.section}`} />
               <span className="palette-title">{l.title}</span>

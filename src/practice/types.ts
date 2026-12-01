@@ -29,6 +29,8 @@ interface Base {
   origin?: 'case' | 'model';
   tags?: string[];
   context?: string;
+  focus?: 'reasoning' | 'calculation';
+  collection?: 'fieldwork';
 }
 
 /** Câu trắc nghiệm một đáp án đúng. Mọi lựa chọn đều có `why`: vì sao đúng, hoặc vì sao sai (ngộ nhận phổ biến). */
@@ -138,5 +140,39 @@ export interface IncidentItem extends Base {
   stages: { title: string; prompt: string; options: { text: string; correct?: true; why: string }[] }[];
 }
 
-export type PracticeItem = ChoiceItem | MultiItem | OrderItem | EstimateItem | ReviewItem | OpenItem | BooleanItem | MatchItem | ClozeItem | NumericItem | IncidentItem;
+export type Cell = string | number | null;
+/** Tính ngữ nghĩa truy vấn từ tập dữ liệu nhỏ; không chạy SQL người học trên máy chủ. */
+export interface QueryItem extends Base {
+  kind: 'query';
+  dialect: 'SQLite';
+  tables: { name: string; columns: string[]; rows: Cell[][] }[];
+  setup: string;
+  sql: string;
+  columns: string[];
+  expected: Cell[][];
+  explain: string;
+}
+
+/** Chọn tập kiểm thử bao phủ lỗi trong ngân sách, có thể có nhiều lời giải hợp lệ. */
+export interface TestLabItem extends Base {
+  kind: 'testlab';
+  contract: string;
+  budget: number;
+  faults: { id: string; label: string }[];
+  tests: { label: string; input: string; expected: string; cost: number; catches: string[]; why: string }[];
+  explain: string;
+}
+
+/** Mở bằng chứng có chi phí rồi kết luận; đoán đúng mà thiếu bằng chứng chỉ đạt một phần. */
+export interface InvestigationItem extends Base {
+  kind: 'investigation';
+  symptoms: string;
+  budget: number;
+  tools: { id: string; label: string; cost: number; output: string }[];
+  hypotheses: { text: string; correct?: true; why: string }[];
+  evidenceSets: string[][];
+  explain: string;
+}
+
+export type PracticeItem = ChoiceItem | MultiItem | OrderItem | EstimateItem | ReviewItem | OpenItem | BooleanItem | MatchItem | ClozeItem | NumericItem | IncidentItem | QueryItem | TestLabItem | InvestigationItem;
 export type PracticeKind = PracticeItem['kind'];

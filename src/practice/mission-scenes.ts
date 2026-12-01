@@ -37,5 +37,6 @@ export function patchLabel(m:Mission,key:string,index:number){
  if(key==='query')return index===0?'Tách SQL khỏi dữ liệu':'Ghép input vào câu SQL';
  if(key==='values')return index===1?'Truyền mảng tham số':'Truyền chuỗi thô';
  if(key==='increment')return index===1?'Tăng trực tiếp trên dòng':'Dùng giá trị đọc từ trước';
+ if(key==='id')return index===0?'Ràng buộc id bằng tham số':'Nối input vào điều kiện WHERE';
  return m.item.kind==='cloze'?m.item.blanks.find(b=>b.key===key)?.options[index]??'':'';
 }

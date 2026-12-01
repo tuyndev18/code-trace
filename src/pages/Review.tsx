@@ -11,7 +11,7 @@ export function ReviewPage() {
 }
 
 export function MasteryLegend() {
-  return <span className="legend-row muted small"><i className="cdot c2" /> vững <i className="cdot c1" /> đang nhớ <i className="cdot c0" /> sai <i className="cdot cx" /> chưa làm</span>;
+  return <span className="legend-row muted small" aria-label="Mức độ đã luyện"><i className="cdot c2" /> đã nắm <i className="cdot c1" /> đang luyện <i className="cdot c0" /> cần thử lại <i className="cdot cx" /> chưa làm</span>;
 }
 
 /** Chỉ dùng cho câu theo bài; bài của module không kéo dài điều kiện nắm bài. */

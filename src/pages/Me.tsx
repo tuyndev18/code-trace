@@ -25,6 +25,7 @@ import { ProgressBar } from './Home';
 import { Ring } from '../engine/Meter';
 import { MasteryLegend, PhaseDots } from './Review';
 import { phaseItems } from '../practice';
+import './me.css';
 
 /** Thời điểm SQLite (UTC, "YYYY-MM-DD HH:MM:SS") → Date. */
 const sqlTime = (s: string) => new Date(s.replace(' ', 'T') + 'Z');
@@ -70,11 +71,11 @@ export function MePage() {
 }
 
 type Tab = 'overview' | 'track' | 'notes' | 'account';
-const TABS: { key: Tab; icon: string; label: string }[] = [
-  { key: 'overview', icon: '◎', label: 'Tổng quan' },
-  { key: 'track', icon: '🧭', label: 'Lộ trình' },
-  { key: 'notes', icon: '✎', label: 'Ghi chú' },
-  { key: 'account', icon: '⚙', label: 'Tài khoản' },
+const TABS: { key: Tab; label: string }[] = [
+  { key: 'overview', label: 'Tổng quan' },
+  { key: 'track', label: 'Lộ trình' },
+  { key: 'notes', label: 'Ghi chú' },
+  { key: 'account', label: 'Tài khoản' },
 ];
 const readTab = (): Tab => {
   const t = new URLSearchParams(window.location.search).get('tab');
@@ -82,8 +83,8 @@ const readTab = (): Tab => {
 };
 
 /**
- * Hồ sơ chia tab; mỗi tab ít chữ, số liệu thể hiện bằng hình (vòng, cột, chấm), chi tiết trong tooltip:
- *   Tổng quan  việc hôm nay (học tiếp, luyện tập, mục tiêu tuần) → 4 chỉ số → thời gian & lịch học → hoạt động, huy hiệu
+ * Hồ sơ chia tab; tổng quan ưu tiên một việc cần làm tiếp theo và kết quả thật:
+ *   Tổng quan  học tiếp + ôn đến hạn, mục tiêu tuần → chỉ số gọn → thời gian, lịch học, hoạt động
  *   Lộ trình   tiến độ từng chặng, nhóm theo cấp độ
  *   Ghi chú    sổ ghi chú + bài đã lưu
  *   Tài khoản  thiết bị, cách đăng nhập, dữ liệu
@@ -101,22 +102,17 @@ function Profile({ data, reload }: { data: Summary; reload: () => void }) {
       <header className="me-head">
         {data.user.avatarUrl && <img src={data.user.avatarUrl} alt="" width={56} height={56} referrerPolicy="no-referrer" />}
         <div>
-          <h1>{data.user.name ?? data.user.login}</h1>
+          <h1 title={data.user.name ?? data.user.login}>{data.user.name ?? data.user.login}</h1>
           <p className="muted small" title={`Học cùng CodeTrace từ ${sqlTime(data.user.createdAt).toLocaleDateString('vi-VN')}`}>
             @{data.user.login}
           </p>
         </div>
-        {data.streak.current > 0 && (
-          <span className="streak-flame" title={`Chuỗi ${data.streak.current} ngày học liên tiếp (dài nhất ${data.streak.best})`}>
-            🔥 {data.streak.current}
-          </span>
-        )}
+        <a className="me-personal-link" href={href.learn()}>Không gian cá nhân ↗</a>
       </header>
 
       <nav className="me-tabs" role="tablist" aria-label="Hồ sơ học tập">
         {TABS.map((t) => (
           <button key={t.key} role="tab" aria-selected={tab === t.key} className={tab === t.key ? 'is-on' : ''} onClick={() => setTab(t.key)}>
-            <span aria-hidden>{t.icon}</span>
             {t.label}
             {t.key === 'notes' && data.notes.length + data.bookmarks.length > 0 && <small>{data.notes.length + data.bookmarks.length}</small>}
           </button>
@@ -155,83 +151,45 @@ function Overview({ data, doneSet, reload }: { data: Summary; doneSet: Set<strin
 
   return (
     <>
-      <section className="me-today" aria-label="Hôm nay">
-        <div className="today-card">
-          <small className="today-kicker">▶ Học tiếp</small>
+      <section className="me-next-layout sk is-soft" aria-label="Việc học tiếp theo" data-testid="profile-next">
+        <div className="me-next-main">
+          <small className="me-eyebrow">TIẾP TỤC TỪ ĐÂY</small>
           {resume ? (
             <>
-              <b className="today-title">{resume.title}</b>
+              <h2 className="me-resume-title">{resume.title}</h2>
               {resumePhase && (
                 <span className={`chip lvl-${resumePhase.level.toLowerCase()} chip-lvl`} title={levelOf(resumePhase.level)?.desc}>
                   {resumePhase.level} · chặng {resumePhase.n}
                 </span>
               )}
-              <a className="btn is-primary" href={href.lesson(resume)}>
-                {resume === last ? 'Học tiếp' : 'Bắt đầu'} →
-              </a>
+              <div className="me-resume-action"><a className="btn is-primary" href={href.lesson(resume)}>
+                {resume === last ? 'Học tiếp' : 'Bắt đầu học'} →
+              </a><span>{resume === last ? 'Bài bạn đang học dở' : 'Bài tiếp theo trong lộ trình'}</span></div>
             </>
           ) : (
-            <b className="today-title">📌 Xong lộ trình</b>
+            <><h2 className="me-resume-title">Bạn đã hoàn thành lộ trình.</h2><p className="muted">Ôn lại kiến thức để giữ nhịp và củng cố những phần đã học.</p><a className="btn is-primary" href={href.review()}>Ôn lại kiến thức →</a></>
           )}
-        </div>
-
-        <div className={`today-card ${data.review.due > 0 ? 'is-due' : ''}`}>
-          <small className="today-kicker">🎯 Luyện tập</small>
-          <div className="today-big" title={`Đã làm ${data.review.tried} câu · đúng ${data.review.correct}/${data.review.attempts} lần`}>
-            {data.review.due > 0 ? (
-              <>
-                <b>{data.review.due}</b> câu đến hạn
-              </>
-            ) : (
-              <>
-                <b>✓</b> {data.review.tried > 0 ? 'xong hôm nay' : 'chưa làm câu nào'}
-              </>
-            )}
+          <div className={`me-review-row ${data.review.due > 0 ? 'is-due' : ''}`} title={`Đã thử ${data.review.tried} câu · đúng ${data.review.correct}/${data.review.attempts} lần`}>
+            <div><span className="me-review-dot"/><strong>{data.review.due > 0 ? `${data.review.due} câu đến hạn ôn` : data.review.tried > 0 ? 'Không có câu đến hạn hôm nay' : 'Bạn chưa bắt đầu luyện tập'}</strong></div>
+            <a href={href.review()}>{data.review.due > 0 ? 'Ôn ngay →' : 'Mở luyện tập →'}</a>
           </div>
-          <a className={`btn ${data.review.due > 0 ? 'is-primary' : ''}`} href={href.review()}>
-            {data.review.due > 0 ? 'Luyện ngay →' : 'Mở Luyện tập'}
-          </a>
         </div>
 
         <GoalCard data={data} doneSet={doneSet} onSaved={reload} />
       </section>
 
-      <section className="me-card">
-        <h2>Phòng điều tra sự cố</h2>
-        <p className="muted">Tự chọn log, metrics và trace để tìm nguyên nhân. Lưu sổ điều tra, kiểm chứng cách sửa và nhận ca phù hợp với kết quả học của bạn.</p>
-        <a className="btn is-primary" href={href.incidents()}>Nhận ca điều tra →</a>
-      </section>
-
-      <section className="me-card">
-        <h2>Vận dụng: thử thách sửa hệ thống</h2>
-        <p className="muted">Tìm nút thắt, tối ưu trong ngân sách và kiểm chứng bằng số liệu. Lưu giả thuyết, thí nghiệm và giải thích vào tài khoản.</p>
-        <a className="btn is-primary" href={href.challenges()}>Mở phòng thực hành →</a>
-      </section>
-
-      <section className="me-kpis">
-        <div className="kpi" title={`${trackDone}/${track.length} bài cốt lõi của lộ trình`}>
-          <Ring value={trackDone} total={track.length} size={54} stroke={6} />
-          <span>Lộ trình</span>
-        </div>
-        <div className="kpi" title={`Chuỗi hiện tại · dài nhất ${data.streak.best} ngày`}>
-          <b>🔥 {data.streak.current}</b>
-          <span>ngày liên tiếp</span>
-        </div>
-        <div className="kpi" title={`Đã học ${data.activeDays} ngày`}>
-          <b>⏱ {data.totalSeconds ? fmtDuration(data.totalSeconds) : '0'}</b>
-          <span>tổng thời gian</span>
-        </div>
-        <div className="kpi" title="Bài đã hoàn thành (cả ngoài lộ trình)">
-          <b>✓ {data.done.length}</b>
-          <span>bài xong</span>
-        </div>
+      <section className="me-metrics sk is-soft" aria-label="Kết quả học tập" data-testid="profile-metrics">
+        <div title={`${trackDone}/${track.length} bài cốt lõi của lộ trình`}><strong>{trackDone}<small> / {track.length}</small></strong><span>Bài cốt lõi đã xem</span></div>
+        <div title={`Chuỗi hiện tại · dài nhất ${data.streak.best} ngày`}><strong>{data.streak.current}<small> ngày</small></strong><span>Chuỗi học liên tiếp</span></div>
+        <div title={`Đã học ${data.activeDays} ngày`}><strong>{data.totalSeconds ? fmtDuration(data.totalSeconds) : '0 phút'}</strong><span>Tổng thời gian học</span></div>
+        <div title="Bài đã hoàn thành, gồm cả bài ngoài lộ trình"><strong>{data.done.length}<small> bài</small></strong><span>Đã xem hết mô phỏng</span></div>
       </section>
 
       <div className="me-cols">
         <StudyTimeCard data={data} />
         <section className="me-card">
           <header className="card-head">
-            <h2>📅 Lịch học</h2>
+            <h2>Lịch học</h2>
             <span className="chip" title="Số ngày có học">
               {data.activeDays} ngày
             </span>
@@ -268,7 +226,7 @@ function RecentActivity({ data }: { data: Summary }) {
   return (
     <section className="me-card">
       <header className="card-head">
-        <h2>🕘 Gần đây</h2>
+        <h2>Hoạt động gần đây</h2>
       </header>
       {items.length === 0 ? (
         <p className="muted small">Chưa có.</p>
@@ -314,7 +272,7 @@ function Badges({ data, doneSet }: { data: Summary; doneSet: Set<string> }) {
   return (
     <section className="me-card">
       <header className="card-head">
-        <h2>🏅 Huy hiệu</h2>
+        <h2>Huy hiệu</h2>
         <span className="chip">
           {got}/{all.length}
         </span>
@@ -465,15 +423,13 @@ function GoalCard({ data, doneSet, onSaved }: { data: Summary; doneSet: Set<stri
     const p = plan(goal, date || null);
     const fin = finishAt(goal);
     return (
-      <section className="today-card goal-card">
-        <small className="today-kicker">🎯 Mục tiêu tuần</small>
+      <section className="me-week-goal" aria-label="Mục tiêu tuần" data-testid="profile-goal">
+        <small className="me-eyebrow">MỤC TIÊU TUẦN</small>
         {!editing ? (
           <>
-            <div className="goal-ring-row" title="Đặt số bài mỗi tuần và hạn học xong lộ trình; CodeTrace tính giúp bạn có kịp không">
-              <Ring value={0} total={1} size={76} label="?" />
-              <span className="muted small">Chưa đặt</span>
-            </div>
-            <button className="btn is-primary" onClick={() => setEditing(true)}>
+            <div className="me-goal-count"><strong>{data.week.done}</strong><span>bài đã xem tuần này</span></div>
+            <p className="me-goal-note">Đặt số bài mỗi tuần để theo dõi nhịp học của bạn.</p>
+            <button className="btn" onClick={() => setEditing(true)}>
               Đặt mục tiêu
             </button>
           </>
@@ -537,35 +493,23 @@ function GoalCard({ data, doneSet, onSaved }: { data: Summary; doneSet: Set<stri
           ? { cls: 'is-ok', text: '✓ Đúng tiến độ', tip: `Còn ${remaining} bài trong ${p.daysLeft} ngày, cần ~${p.need} bài/tuần.` }
           : { cls: 'is-warn', text: `↑ Cần ${p.need}/tuần`, tip: `Để xong trước ${fmtDay(goalDate!)}: còn ${remaining} bài, ${p.daysLeft} ngày.` };
   return (
-    <section className="today-card goal-card">
-      <small className="today-kicker">🎯 Mục tiêu tuần</small>
-      <div className="goal-ring-row">
-        <Ring
-          value={data.week.done}
-          total={Math.max(1, weeklyGoal)}
-          size={76}
-          label={
-            <>
-              <b>{data.week.done}</b>/{weeklyGoal}
-            </>
-          }
-          color={reached ? 'var(--c-ok)' : 'var(--c-app)'}
-          title={`${data.week.done}/${weeklyGoal} bài tuần này`}
-        />
-        <ul className="goal-facts">
-          <li title="Số ngày có học tuần này">📅 {data.week.days} ngày</li>
-          <li title="Thời gian học tuần này">⏱ {fmtDuration(data.week.seconds)}</li>
-          {goalDate && <li title="Hạn học xong lộ trình">📌 {fmtDay(goalDate)}</li>}
-          {!goalDate && fin && <li title="Dự kiến học xong lộ trình nếu giữ nhịp này">📌 ~{fmtDay(fin, { month: 'numeric', year: 'numeric' })}</li>}
-        </ul>
-      </div>
+    <section className={`me-week-goal ${reached ? 'is-reached' : ''}`} aria-label="Mục tiêu tuần" data-testid="profile-goal">
+      <small className="me-eyebrow">MỤC TIÊU TUẦN</small>
+      <div className="me-goal-count"><strong>{data.week.done}{weeklyGoal > 0 && <small> / {weeklyGoal}</small>}</strong><span>bài tuần này</span></div>
+      {weeklyGoal > 0 && <ProgressBar value={data.week.done} total={weeklyGoal} />}
+      <ul className="me-week-facts">
+        <li>{data.week.days} ngày học</li>
+        <li>{fmtDuration(data.week.seconds)}</li>
+      </ul>
+      {goalDate && <p className="me-goal-note">Hạn hoàn thành: {fmtDay(goalDate)}</p>}
+      {!goalDate && fin && <p className="me-goal-note">Dự kiến xong: {fmtDay(fin, { month: 'numeric', year: 'numeric' })}</p>}
       {status && (
         <span className={`goal-chip ${status.cls}`} title={status.tip}>
           {status.text}
         </span>
       )}
       <button className="btn" onClick={() => setEditing(true)}>
-        Sửa
+        Chỉnh mục tiêu
       </button>
     </section>
   );
@@ -585,7 +529,7 @@ function StudyTimeCard({ data }: { data: Summary }) {
   return (
     <section className="me-card">
       <header className="card-head">
-        <h2>⏱ Thời gian học</h2>
+        <h2>Thời gian học</h2>
         <span className="chip" title="7 ngày gần nhất (chỉ tính lúc đang mở bài và có thao tác)">
           <b>{fmtDuration(last7)}</b>
           {delta !== null && <em className={delta >= 0 ? 'up' : 'down'}>{delta >= 0 ? `▲${delta}%` : `▼${-delta}%`}</em>}

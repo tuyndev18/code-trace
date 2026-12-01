@@ -48,7 +48,7 @@ function TopicsMenu({ on }: { on: boolean }) {
   }, [open]);
   return (
     <div className="topics" ref={ref}>
-      <button className={`nav-link ${on || open ? 'is-on' : ''}`} onClick={() => setOpen((o) => !o)} aria-expanded={open} aria-haspopup="true">
+      <button className={`nav-link ${on || open ? 'is-on' : ''}`} onClick={() => setOpen((o) => !o)} aria-label="Chủ đề" title="Chủ đề" aria-expanded={open} aria-haspopup="true">
         <IconGrid />
         <span>Chủ đề</span>
         <IconChevron />
@@ -80,6 +80,61 @@ function TopicsMenu({ on }: { on: boolean }) {
   );
 }
 
+function PracticeMenu({ route }: { route: Route }) {
+  const [open, setOpen] = useState(false);
+  const root = useRef<HTMLDivElement>(null);
+  const trigger = useRef<HTMLButtonElement>(null);
+  useEffect(() => {
+    if (!open) return;
+    const dismiss = (event: MouseEvent) => {
+      if (!root.current?.contains(event.target as Node)) setOpen(false);
+    };
+    const escape = (event: KeyboardEvent) => {
+      if (event.key === 'Escape') {
+        setOpen(false);
+        trigger.current?.focus();
+      }
+    };
+    const resize = () => setOpen(false);
+    document.addEventListener('mousedown', dismiss);
+    document.addEventListener('keydown', escape);
+    window.addEventListener('resize', resize);
+    return () => {
+      document.removeEventListener('mousedown', dismiss);
+      document.removeEventListener('keydown', escape);
+      window.removeEventListener('resize', resize);
+    };
+  }, [open]);
+  const active = ['practice', 'review', 'analysis', 'incidents', 'challenges', 'workshop'].includes(route.name);
+  const menuPosition = open && trigger.current ? (() => {
+    const { left } = trigger.current.getBoundingClientRect();
+    const viewportWidth = document.documentElement.clientWidth;
+    const width = Math.min(640, viewportWidth - 24);
+    return { width, left: Math.max(12, Math.min(left, viewportWidth - width - 12)) - left, right: 'auto', transform: 'none' };
+  })() : undefined;
+  return <div className="topics" ref={root}>
+    <button ref={trigger} className={`nav-link ${active || open ? 'is-on' : ''}`} onClick={() => setOpen((value) => !value)} aria-label="Luyện tập" aria-expanded={open} aria-controls="practice-navigation" title="Ôn tập kiến thức và thực hành Backend">
+      <IconPractice /><span>Luyện tập</span><IconChevron />
+    </button>
+    {open && <div id="practice-navigation" className="topics-pop sk sec-dsa" style={menuPosition} onClick={() => setOpen(false)}>
+      <div className="topics-grid" style={{ gridTemplateColumns: 'repeat(auto-fit, minmax(min(100%, 240px), 1fr))' }}>
+        <section aria-labelledby="practice-knowledge">
+          <h3 id="practice-knowledge" className="topics-hint">Ôn tập kiến thức</h3>
+          <a className="topic-item" href={href.practice()} aria-current={route.name === 'practice' ? 'page' : undefined}><span className="topic-ic"><IconPractice /></span><span className="topic-text"><b>Luyện tập & quiz</b><small>Câu hỏi và tình huống ngắn</small></span></a>
+          <a className="topic-item" href={href.review()} aria-current={route.name === 'review' ? 'page' : undefined}><span className="topic-ic"><IconRoute /></span><span className="topic-text"><b>Ôn tập đến hạn</b><small>Ôn lại bài theo lịch ghi nhớ</small></span></a>
+          <a className="topic-item" href={href.analysis()} aria-current={route.name === 'analysis' ? 'page' : undefined}><span className="topic-ic"><CourseIcon sec="design" /></span><span className="topic-text"><b>Phân tích Backend</b><small>Vẽ luồng và kiểm tra cách giải</small></span></a>
+        </section>
+        <section aria-labelledby="practice-backend">
+          <h3 id="practice-backend" className="topics-hint">Thực hành Backend</h3>
+          <a className="topic-item" href={href.challenges()} aria-current={route.name === 'challenges' ? 'page' : undefined}><span className="topic-ic"><IconChallenge /></span><span className="topic-text"><b>Thử thách sửa hệ thống</b><small>Tìm lỗi, thử sửa, xem kết quả</small></span></a>
+          <a className="topic-item" href={href.workshop()} aria-current={route.name === 'workshop' ? 'page' : undefined}><span className="topic-ic"><IconGrid /></span><span className="topic-text"><b>Xưởng Backend</b><small>Làm lab và lưu kết quả</small></span></a>
+          <a className="topic-item" href={href.incidents()} aria-current={route.name === 'incidents' ? 'page' : undefined}><span className="topic-ic"><IconSearch /></span><span className="topic-text"><b>Điều tra sự cố</b><small>Đọc log và tìm nguyên nhân</small></span></a>
+        </section>
+      </div>
+    </div>}
+  </div>;
+}
+
 /** Thanh trên cùng của các trang ngoài bài học. */
 export function SiteHeader({ route }: { route: Route }) {
   return (
@@ -87,13 +142,14 @@ export function SiteHeader({ route }: { route: Route }) {
       <div className="site-header-in">
         <Brand />
         <nav className="site-nav" aria-label="Chính">
-          <a href={href.path()} className={`nav-link ${route.name === 'path' ? 'is-on' : ''}`} title="Học theo thứ tự, từ Junior tới Senior">
+          <a href={href.foundations()} className={`nav-link ${route.name === 'curriculum' && route.track === 'foundations' ? 'is-on' : ''}`} aria-label="Foundations" title="Foundations — Nền tảng lập trình" aria-current={route.name === 'curriculum' && route.track === 'foundations' ? 'page' : undefined}><CourseIcon sec="runtime" /><span>Foundations</span></a>
+          <a href={href.algorithms()} className={`nav-link ${route.name === 'curriculum' && route.track === 'algorithms' ? 'is-on' : ''}`} aria-label="Algorithms" title="Algorithms — Thuật toán trực quan" aria-current={route.name === 'curriculum' && route.track === 'algorithms' ? 'page' : undefined}><CourseIcon sec="dsa" /><span>Algorithms</span></a>
+          <a href={href.path()} className={`nav-link ${route.name === 'path' ? 'is-on' : ''}`} aria-label="Lộ trình học" title="Học theo thứ tự, từ Fresher tới Senior">
             <IconRoute />
             <span>Lộ trình học</span>
           </a>
           <TopicsMenu on={route.name === 'library' || route.name === 'course'} />
-          <a href={href.practice()} className={`nav-link ${route.name === 'practice' || route.name === 'review' ? 'is-on' : ''}`} title="Quiz và tình huống thực tế độc lập"><IconPractice /><span>Luyện tập</span></a>
-          <a href={href.challenges()} className={`nav-link ${route.name === 'challenges' ? 'is-on' : ''}`} aria-label="Thử thách sửa hệ thống" title="Thử thách sửa hệ thống"><IconChallenge /><span>Thử thách</span></a>
+          <PracticeMenu route={route} />
           <button className="nav-link nav-search" onClick={openPalette} aria-label="Tìm bài học">
             <IconSearch />
             <span>Tìm bài</span>
@@ -127,11 +183,17 @@ export function SiteFooter() {
           <a href={href.library()}>
             <IconGrid /> Tất cả chủ đề
           </a>
+          <a href={href.foundations()}>Foundations — Nền tảng lập trình</a>
+          <a href={href.algorithms()}>Algorithms — Thuật toán trực quan</a>
           <button onClick={openPalette}>
             <IconSearch /> Tìm bài học
           </button>
           <a href={href.me()}>Hồ sơ học tập</a>
-          <a href={href.practice()}>Phòng luyện tập & quiz</a>
+          <a href={href.learn()}>Không gian cá nhân</a>
+          <a href={href.learn('stories')}>Chuỗi nhiệm vụ theo câu chuyện</a>
+          <a href={href.workshop()}>Xưởng Backend</a>
+          <a href={href.practice()}>Luyện tập & quiz</a>
+          <a href={href.analysis()}>Phân tích Backend & biểu đồ</a>
           <a href={href.review()}>Ôn tập đến hạn</a>
           <a href={href.challenges()}>Thử thách sửa hệ thống</a>
         </div>

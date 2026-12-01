@@ -1,10 +1,9 @@
-.incident-page,.ir-workspace{font:14px/1.7 var(--sans)}
+.incident-page,.ir-workspace{font:14px/1.7 var(--font)}
 .incident-page{max-width:1180px;padding-top:36px;padding-bottom:60px}
-.incident-page h1,.incident-page h2,.ir-workspace h1,.ir-workspace h2,.ir-workspace h3{font-family:var(--sans);letter-spacing:-.02em}
+.incident-page h1,.incident-page h2,.ir-workspace h1,.ir-workspace h2,.ir-workspace h3{font-family:var(--hand);letter-spacing:0}
 .incident-page h1{font-size:clamp(28px,4vw,38px);margin:8px 0 12px}
 .incident-page button,.incident-page select,.ir-workspace button,.ir-workspace select,.ir-workspace textarea{font-family:inherit}
-.incident-page .btn,.ir-workspace .btn{border-radius:7px;font-size:12px;min-height:36px;border:1px solid var(--line-2)!important;background-image:none}
-.incident-page .btn::after,.ir-workspace .btn::after{display:none}
+.incident-page .btn,.ir-workspace .btn{font-size:12px;min-height:36px}
 .ir-eyebrow{font-size:10px;font-weight:700;letter-spacing:.1em;color:var(--c-app)}
 .ir-catalog-head>p,.ir-welcome>p{color:var(--muted);max-width:720px}
 .ir-recommend{display:flex;align-items:center;justify-content:space-between;gap:28px;padding:24px;border:1px solid color-mix(in srgb,var(--c-app) 25%,var(--line));border-radius:12px;background:color-mix(in srgb,var(--c-app) 4%,var(--panel));margin:28px 0 24px}
@@ -15,7 +14,7 @@
 .ir-case-grid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:18px}
 .ir-case{display:flex;flex-direction:column;padding:22px;border:1px solid var(--line);border-radius:10px;background:var(--panel)}
 .ir-case-meta{display:flex;justify-content:space-between;gap:12px;color:var(--muted);font-size:10px}
-.ir-case h2{font-size:18px;line-height:1.6;display:flex;gap:12px;margin:14px 0 10px}.ir-case h2>span{font:12px var(--mono);color:var(--c-app);padding-top:8px}
+.ir-case h2{font-size:18px;line-height:1.6;display:flex;gap:12px;margin:14px 0 10px}.ir-case h2>span{font:12px var(--hand);color:var(--c-app);padding-top:8px}
 .ir-case>p{color:var(--muted);font-size:12px;margin:0 0 20px}.ir-case-actions{margin-top:auto}
 .ir-history{margin-top:28px;border-top:1px solid var(--line);padding-top:18px;font-size:12px}.ir-history summary{cursor:pointer;margin-bottom:12px}
 .ir-history>a{display:flex;justify-content:space-between;padding:9px 0;border-bottom:1px solid var(--line)}.ir-history>a span{font-size:10px;color:var(--muted)}

@@ -4,6 +4,8 @@ import { Router } from 'express';
 import { db, tx } from './db.mjs';
 import { requireUser } from './auth.mjs';
 import { exportIncidentRuns } from './incidents.mjs';
+import { exportWorkshopRuns } from './workshop-feature.mjs';
+import { exportLearning } from './learning.mjs';
 
 export const meRouter = Router();
 meRouter.use(requireUser);
@@ -269,7 +271,7 @@ meRouter.delete('/identities/:provider', (req, res) => {
 });
 
 // ---- Quyền riêng tư: xuất và xoá dữ liệu ----
-meRouter.get('/export', (req, res) => {
+meRouter.get('/export', async (req, res) => {
   const uid = req.user.id;
   const pick = (sql) => db.prepare(sql).all(uid);
   res.setHeader('Content-Disposition', 'attachment; filename="codetrace-du-lieu-cua-toi.json"');
@@ -288,6 +290,8 @@ meRouter.get('/export', (req, res) => {
     challengeAttempts: pick('SELECT attempt_id, challenge_id, variant, config, hypothesis, prediction, hints, result, reflection, created_at, completed_at FROM challenge_attempts WHERE user_id = ?'),
     lessonChallenges: pick('SELECT lesson_id, run_id, before_config, after_config, hypothesis, reflection, verified_ids, completed_at FROM lesson_challenges WHERE user_id = ?'),
     incidentRuns: exportIncidentRuns(uid),
+    workshopRuns: await exportWorkshopRuns(uid),
+    learning: exportLearning(uid),
   });
 });
 

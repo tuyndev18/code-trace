@@ -15,6 +15,6 @@ export interface IncidentRun {
 export async function incidentApi<T>(path: string, body?: unknown): Promise<T> {
   const res = await fetch(`/api/me/incidents${path}`, { credentials: 'same-origin', method: body === undefined ? 'GET' : 'POST', headers: { 'Content-Type': 'application/json', 'X-CodeTrace': '1' }, body: body === undefined ? undefined : JSON.stringify(body) });
   const data = await res.json().catch(() => null);
-  if (!res.ok || data === null) throw Object.assign(new Error(data?.error ?? 'Chưa kết nối được phòng điều tra. Hãy thử tải lại.'), { status: res.status });
+  if (!res.ok || data === null) throw Object.assign(new Error(data?.error ?? 'Chưa tải được dữ liệu điều tra. Hãy thử tải lại.'), { status: res.status });
   return data;
 }

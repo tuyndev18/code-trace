@@ -25,7 +25,11 @@ export interface PracticeModel {
   axes: [number[], number[], number[]];
   solve: (a: number, b: number, c: number) => ModelAnswer;
 }
-const f = (label: string, answer: number, unit: string, explain: string): Field => ({ label, answer, unit, explain, relative: 0.01, absolute: 0.01 });
+const discreteUnits=new Set(['connection','IP','segment','bucket','row','code point','replica','request','job','write','record','byte','consumer','core','đơn vị']);
+const f = (label: string, answer: number, unit: string, explain: string): Field => {
+  const exact=Number.isInteger(answer)&&discreteUnits.has(unit);
+  return {label,answer,unit,explain,relative:exact?0:.01,absolute:exact?0:.01};
+};
 const n = (v: number) => v.toLocaleString('vi-VN', { maximumFractionDigits: 5 });
 const row = (data: string, fields: Field[], pass: boolean, accept: string, reject: string, reason: string, invariant: string, trap: string): ModelAnswer => ({ data, fields, pass, accept, reject, reason, invariant, trap });
 

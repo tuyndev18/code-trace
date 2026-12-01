@@ -28,3 +28,22 @@
 .linked-list li { display: flex; align-items: center; gap: 10px; padding: 10px 12px; border-radius: 12px; border: 1.5px solid var(--line); background: var(--bg-2); }
 .linked-list li b { margin-right: auto; }
 .linked-list .btn { height: 34px; padding: 0 12px; }
+
+/* Keep the signed-in menu focused on personal destinations. */
+.account-user-menu {
+  width: 260px;
+  min-width: 0;
+  max-width: calc(100vw - 24px);
+  padding: 6px;
+  font: 400 13px/1.5 var(--font);
+}
+.account-user-menu .account-who { min-width: 0; padding: 8px 10px 12px; margin-bottom: 4px; }
+.account-user-menu .account-who b,
+.account-user-menu .account-who small { display: block; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.account-user-menu .account-who b { font-size: 13px; font-weight: 600; }
+.account-user-menu .account-who small { margin-top: 3px; font: 400 11px/1.5 var(--font); }
+.account-user-menu a[role='menuitem'],
+.account-user-menu button[role='menuitem'] { padding: 10px; min-height: 40px; font: inherit; }
+.account-user-menu .account-logout { margin-top: 6px; padding-top: 6px; border-top: 1px solid var(--line); }
+.account-user-menu .account-logout button { color: var(--c-danger); }
+.account-user-menu [role='menuitem']:focus-visible { outline: 2px solid var(--c-app); outline-offset: -2px; }

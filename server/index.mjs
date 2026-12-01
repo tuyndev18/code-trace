@@ -11,6 +11,8 @@ import { meRouter } from './me.mjs';
 import { challengeRouter } from './challenges.mjs';
 import { lessonChallengeRouter } from './lesson-challenges.mjs';
 import { incidentRouter } from './incidents.mjs';
+import { workshopRouter } from './workshop-feature.mjs';
+import { learningRouter } from './learning.mjs';
 import { autoBuild } from './autobuild.mjs';
 import { spaHandler } from './seo.mjs';
 
@@ -32,6 +34,8 @@ app.use('/api/me', meRouter); // sau apiRouter để GET /api/me (thông tin ng�
 app.use('/api/me/challenges', challengeRouter);
 app.use('/api/me/lesson-challenges', lessonChallengeRouter);
 app.use('/api/me/incidents', incidentRouter);
+app.use('/api/me/workshop', workshopRouter);
+app.use('/api/me/learning', learningRouter);
 app.use('/api', (_req, res) => res.status(404).json({ error: 'not found' }));
 
 if (config.serveStatic) {

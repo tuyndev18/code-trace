@@ -1,0 +1,58 @@
+/* Compact profile layout; typography, controls and sketch borders come from styles.css. */
+.me-page{max-width:1160px;padding-top:32px;font:14px/1.6 var(--font)}
+.me-page .me-head{gap:14px;margin-bottom:24px;flex-wrap:nowrap}
+.me-page .me-head>div{min-width:0}
+.me-page .me-head img{width:52px;height:52px}
+.me-page .me-head h1{font:400 36px/1.15 var(--hand);letter-spacing:0;margin:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.me-page .me-head p{font-size:12px;margin-top:4px}
+.me-page .me-personal-link{margin-left:auto;color:var(--muted);font-size:12px;white-space:nowrap}
+.me-page .me-personal-link:hover{color:var(--text)}
+.me-page .me-tabs{margin-bottom:24px;gap:18px}
+.me-page .me-tabs button{padding:10px 2px 12px;font-size:13.5px}
+.me-page .me-tabs small{margin-left:3px}
+.me-page .me-next-layout{display:grid;grid-template-columns:minmax(0,1fr) 320px;border:1.5px solid var(--line);border-radius:12px;background:var(--panel)}
+.me-page .me-next-main{min-width:0;padding:26px 28px;display:flex;flex-direction:column;align-items:flex-start}
+.me-page .me-eyebrow{font:700 11px/1.6 var(--font);letter-spacing:.06em;color:var(--muted)}
+.me-page .me-resume-title{font:400 clamp(26px,2.3vw,30px)/1.25 var(--hand);letter-spacing:0;max-width:620px;margin:10px 0 12px}
+.me-page .me-next-main>.chip{font-size:11px}
+.me-page .me-resume-action{display:flex;align-items:center;gap:14px;margin-top:20px}
+.me-page .me-resume-action>span{font-size:12px;color:var(--muted)}
+.me-page .me-review-row{display:flex;justify-content:space-between;align-items:center;gap:18px;width:100%;padding-top:18px;margin-top:24px;border-top:1px dashed var(--line-2)}
+.me-page .me-review-row>div{display:flex;align-items:center;gap:8px;min-width:0}
+.me-page .me-review-row strong{font-size:12.5px;font-weight:400;color:var(--muted)}
+.me-page .me-review-dot{display:block;width:6px;height:6px;border-radius:50%;background:var(--c-net);flex:none}
+.me-page .me-review-row.is-due .me-review-dot{background:var(--c-kernel)}
+.me-page .me-review-row.is-due strong{color:var(--text)}
+.me-page .me-review-row>a{font-size:12px;white-space:nowrap}
+.me-page .me-week-goal{display:flex;flex-direction:column;align-items:flex-start;gap:10px;border-left:1px dashed var(--line-2);padding:26px 24px;min-width:0}
+.me-page .me-goal-count{display:flex;align-items:baseline;gap:10px;margin-top:3px}
+.me-page .me-goal-count>strong{font:400 38px/1.1 var(--hand);letter-spacing:0}
+.me-page .me-goal-count>strong small{font:14px var(--font);color:var(--muted)}
+.me-page .me-goal-count>span{font-size:12px;color:var(--muted)}
+.me-page .me-goal-note{font-size:12px;line-height:1.8;color:var(--muted);margin:0}
+.me-page .me-week-goal>.btn{margin-top:auto}
+.me-page .me-week-goal>.pbar{width:100%;margin:1px 0 0;--sec:var(--c-app)}
+.me-page .me-week-goal.is-reached>.pbar{--sec:var(--c-net)}
+.me-page .me-week-facts{list-style:none;display:flex;flex-wrap:wrap;gap:6px 14px;margin:0;padding:0;font-size:12px;color:var(--muted)}
+.me-page .me-week-goal>.goal-form{display:grid;grid-template-columns:minmax(0,1fr);gap:10px;width:100%;margin:4px 0 0}
+.me-page .me-week-goal .goal-form input,.me-page .me-week-goal .goal-form select{max-width:100%;width:100%;min-width:0}
+.me-page .me-week-goal>.chip-row{margin-top:0;gap:5px}
+.me-page .me-week-goal .chip{font-size:11px;white-space:normal}
+.me-page .me-week-goal .me-privacy-row{gap:10px;margin-top:5px}
+.me-page .me-metrics{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));margin:20px 0 26px;padding:18px 0;border:1.5px solid var(--line);border-radius:12px;background:var(--panel)}
+.me-page .me-metrics>div{min-width:0;padding:0 22px;border-left:1px dashed var(--line-2);display:flex;flex-direction:column;gap:5px}
+.me-page .me-metrics>div:first-child{border:0}
+.me-page .me-metrics strong{font:400 30px/1.15 var(--hand);letter-spacing:0}
+.me-page .me-metrics strong small{font:12px var(--font);color:var(--muted)}
+.me-page .me-metrics>div>span{font-size:12px;color:var(--muted)}
+.me-page .me-cols{gap:18px;margin-bottom:18px}
+.me-page .card-head{margin-bottom:14px}
+.me-page .act-list li{font-size:13px;padding:10px 0}
+.me-page .act-list small{font-size:11px}
+.me-page .badge-grid{gap:14px 8px}
+.me-page .heatmap-wrap{max-width:100%;overflow-x:auto}
+.me-page .time-bars{margin-top:4px}
+.me-page .me-card>.chip-row .chip{white-space:normal}
+@media(max-width:900px){.me-page .me-next-layout{grid-template-columns:minmax(0,1fr) 300px}.me-page .me-next-main{padding:24px}.me-page .me-week-goal{padding:24px 20px}.me-page .me-resume-action{flex-wrap:wrap;gap:10px 14px}.me-page .me-metrics>div{padding:0 16px}}
+@media(max-width:700px){.me-page{padding-top:24px}.me-page .me-next-layout{grid-template-columns:1fr}.me-page .me-next-main{padding:22px}.me-page .me-week-goal{border-left:0;border-top:1px dashed var(--line-2);padding:20px 22px}.me-page .me-week-goal>.btn{margin-top:3px}.me-page .me-metrics{grid-template-columns:1fr 1fr;padding:0}.me-page .me-metrics>div{padding:16px 20px}.me-page .me-metrics>div:nth-child(3){border-left:0}.me-page .me-metrics>div:nth-child(n+3){border-top:1px dashed var(--line-2)}.me-page .me-cols{grid-template-columns:minmax(0,1fr)}.me-page .me-head{gap:11px;flex-wrap:wrap;margin-bottom:18px}.me-page .me-head h1{font-size:32px}.me-page .me-personal-link{font-size:11px}.me-page .me-tabs{gap:17px;margin-bottom:20px}.me-page .me-tabs button{font-size:13px}.me-page .me-review-row{gap:12px}.me-page .me-review-row strong{font-size:12px}.me-page .me-review-row>a{font-size:11px}.me-page .me-resume-title{font-size:27px}}
+@media(max-width:400px){.me-page .me-head>div{flex:1}.me-page .me-personal-link{flex-basis:100%;margin-left:63px;margin-top:-2px}.me-page .me-review-row{align-items:flex-start}.me-page .me-review-row>div{align-items:baseline}.me-page .me-metrics>div{padding:15px}.me-page .me-metrics>div>span{font-size:11px}.me-page .act-list li{gap:7px}}

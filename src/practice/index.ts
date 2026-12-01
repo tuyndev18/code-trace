@@ -39,15 +39,21 @@ import { ITEMS_PRACTICAL_BASICS } from './items-practical-basics';
 import { ITEMS_APPLIED } from './items-applied';
 import { modelItems } from './models';
 import { caseItems } from './cases';
+import { fieldItems } from './fieldwork';
+import { QUERY_LABS } from './query-labs';
+import { TEST_LABS } from './test-labs';
+import { curatePractice } from './curation';
 
 export type { PracticeItem, PracticeKind, ChoiceItem, MultiItem, OrderItem, EstimateItem, ReviewItem, OpenItem } from './types';
 export type { BooleanItem, MatchItem, ClozeItem, NumericItem, IncidentItem } from './types';
+export type { QueryItem, TestLabItem, InvestigationItem } from './types';
 
 /** Ngân hàng riêng của phòng luyện; vẫn trỏ về bài tham khảo nhưng không kéo dài quiz cuối bài. */
-export const MODULE_ITEMS = [...modelItems(), ...caseItems(), ...MISSION_ITEMS];
+export const FIELDWORK_ITEMS = [...fieldItems(), ...QUERY_LABS, ...TEST_LABS];
+export const MODULE_ITEMS = [...modelItems(), ...caseItems(), ...MISSION_ITEMS, ...FIELDWORK_ITEMS];
 
 /** Toàn bộ mục luyện tập, theo thứ tự chặng của lộ trình. */
-export const ITEMS: PracticeItem[] = (() => {
+export const ALL_ITEMS: PracticeItem[] = (() => {
   const all = [...ITEMS_A, ...ITEMS_B, ...ITEMS_C, ...ITEMS_D, ...ITEMS_E, ...ITEMS_F, ...ITEMS_G, ...ITEMS_H, ...ITEMS_X01, ...ITEMS_X02, ...ITEMS_X03, ...ITEMS_X04, ...ITEMS_X05, ...ITEMS_X06, ...ITEMS_X07, ...ITEMS_X08, ...ITEMS_X09, ...ITEMS_X10, ...ITEMS_X11, ...ITEMS_X12, ...ITEMS_X13, ...ITEMS_X14, ...ITEMS_X15, ...ITEMS_X16, ...ITEMS_X17, ...ITEMS_X18, ...ITEMS_X19, ...ITEMS_X20, ...ITEMS_X21, ...ITEMS_X22, ...ITEMS_X23, ...ITEMS_X24, ...ITEMS_X25];
   const order = new Map(PHASES.map((p, i) => [p.key, i]));
   all.push(...ITEMS_CHALLENGES);
@@ -60,8 +66,11 @@ export const ITEMS: PracticeItem[] = (() => {
     .map((x) => x.it);
 })();
 
-const BY_ID = new Map(ITEMS.map((it) => [it.id, it]));
+export const PRACTICE_CURATION=curatePractice(ALL_ITEMS);
+export const ITEMS=PRACTICE_CURATION.items;
+export const SUPPLEMENT_ITEMS=PRACTICE_CURATION.archived;
+const BY_ID = new Map(ALL_ITEMS.map((it) => [it.id, it]));
 export const itemById = (id: string) => BY_ID.get(id);
 /** Câu theo chương dùng trong lộ trình cũ; phòng luyện lọc toàn bộ ITEMS trực tiếp. */
-export const phaseItems = (phaseKey: string) => ITEMS.filter((it) => !it.moduleOnly && it.phase === phaseKey);
-export const lessonItems = (lessonId: string) => ITEMS.filter((it) => !it.moduleOnly && it.lesson === lessonId);
+export const phaseItems = (phaseKey: string) => ALL_ITEMS.filter((it) => !it.moduleOnly && it.phase === phaseKey);
+export const lessonItems = (lessonId: string) => ALL_ITEMS.filter((it) => !it.moduleOnly && it.lesson === lessonId);

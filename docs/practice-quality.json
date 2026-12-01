@@ -1,0 +1,337 @@
+{
+  "reviewDate": "2026-12-01",
+  "baseline": {
+    "total": 8598,
+    "parameterVariants": 6915
+  },
+  "current": {
+    "totalInventory": 8806,
+    "active": 1914,
+    "reasoning": 1723,
+    "calculation": 191,
+    "calculationPercent": 9.98,
+    "supplement": 6892,
+    "newAuthoredExercises": 208,
+    "newIncidentFamilies": 32
+  },
+  "kinds": {
+    "open": 369,
+    "predict": 105,
+    "debug": 215,
+    "tradeoff": 174,
+    "multi": 257,
+    "estimate": 168,
+    "order": 166,
+    "numeric": 23,
+    "boolean": 40,
+    "match": 40,
+    "cloze": 43,
+    "incident": 40,
+    "review": 194,
+    "investigation": 32,
+    "query": 24,
+    "testlab": 24
+  },
+  "phases": [
+    {
+      "key": "foundation",
+      "title": "Máy tính chạy code thế nào",
+      "level": "Fresher",
+      "active": 72,
+      "reasoning": 67,
+      "families": 20
+    },
+    {
+      "key": "dev-tools",
+      "title": "Công cụ & tư duy lập trình",
+      "level": "Fresher",
+      "active": 49,
+      "reasoning": 42,
+      "families": 8
+    },
+    {
+      "key": "net-basics",
+      "title": "Mạng: máy tính tìm thấy nhau",
+      "level": "Fresher",
+      "active": 47,
+      "reasoning": 45,
+      "families": 14
+    },
+    {
+      "key": "web-basics",
+      "title": "Web & SQL đầu tiên",
+      "level": "Fresher",
+      "active": 39,
+      "reasoning": 37,
+      "families": 11
+    },
+    {
+      "key": "net-transport",
+      "title": "Socket & xử lý nhiều kết nối",
+      "level": "Junior",
+      "active": 37,
+      "reasoning": 33,
+      "families": 16
+    },
+    {
+      "key": "api",
+      "title": "HTTP & xây dựng API",
+      "level": "Junior",
+      "active": 101,
+      "reasoning": 97,
+      "families": 26
+    },
+    {
+      "key": "craft",
+      "title": "Code backend có cấu trúc & có test",
+      "level": "Junior",
+      "active": 77,
+      "reasoning": 69,
+      "families": 12
+    },
+    {
+      "key": "data",
+      "title": "Database cho ứng dụng",
+      "level": "Junior",
+      "active": 79,
+      "reasoning": 73,
+      "families": 25
+    },
+    {
+      "key": "docker",
+      "title": "Docker & deploy đầu tiên",
+      "level": "Junior",
+      "active": 31,
+      "reasoning": 31,
+      "families": 8
+    },
+    {
+      "key": "junior-cases",
+      "title": "Bài toán thực chiến: dữ liệu đúng",
+      "level": "Junior",
+      "active": 35,
+      "reasoning": 35,
+      "families": 9
+    },
+    {
+      "key": "api-advanced",
+      "title": "API nâng cao & tích hợp",
+      "level": "Middle",
+      "active": 53,
+      "reasoning": 51,
+      "families": 17
+    },
+    {
+      "key": "data-advanced",
+      "title": "Transaction & tối ưu database",
+      "level": "Middle",
+      "active": 63,
+      "reasoning": 58,
+      "families": 22
+    },
+    {
+      "key": "container",
+      "title": "Kubernetes & triển khai production",
+      "level": "Middle",
+      "active": 57,
+      "reasoning": 54,
+      "families": 16
+    },
+    {
+      "key": "scale",
+      "title": "Cache & mở rộng ngang",
+      "level": "Middle",
+      "active": 50,
+      "reasoning": 44,
+      "families": 15
+    },
+    {
+      "key": "reliability",
+      "title": "Độ tin cậy & hàng đợi",
+      "level": "Middle",
+      "active": 32,
+      "reasoning": 28,
+      "families": 14
+    },
+    {
+      "key": "observability",
+      "title": "Quan sát & hiệu năng",
+      "level": "Middle",
+      "active": 68,
+      "reasoning": 65,
+      "families": 18
+    },
+    {
+      "key": "runtime-deep",
+      "title": "Runtime & cấu trúc dữ liệu nâng cao",
+      "level": "Middle",
+      "active": 48,
+      "reasoning": 44,
+      "families": 8
+    },
+    {
+      "key": "analytics",
+      "title": "Dữ liệu phân tích",
+      "level": "Middle",
+      "active": 32,
+      "reasoning": 30,
+      "families": 10
+    },
+    {
+      "key": "middle-cases",
+      "title": "Bài toán thực chiến: chịu tải & sự cố",
+      "level": "Middle",
+      "active": 36,
+      "reasoning": 34,
+      "families": 12
+    },
+    {
+      "key": "middle-ops",
+      "title": "Bài toán thực chiến: tích hợp, dữ liệu & sự cố",
+      "level": "Middle",
+      "active": 49,
+      "reasoning": 45,
+      "families": 6
+    },
+    {
+      "key": "applied-middle-data",
+      "title": "Thực chiến nâng cao: dữ liệu & database",
+      "level": "Middle",
+      "active": 78,
+      "reasoning": 65,
+      "families": 13
+    },
+    {
+      "key": "applied-middle-services",
+      "title": "Thực chiến nâng cao: api, bảo mật & tích hợp",
+      "level": "Middle",
+      "active": 78,
+      "reasoning": 65,
+      "families": 13
+    },
+    {
+      "key": "applied-middle-infra",
+      "title": "Thực chiến nâng cao: hạ tầng & vận hành",
+      "level": "Middle",
+      "active": 72,
+      "reasoning": 60,
+      "families": 12
+    },
+    {
+      "key": "applied-middle-architecture",
+      "title": "Thực chiến nâng cao: kiến trúc & hệ phân tán",
+      "level": "Middle",
+      "active": 72,
+      "reasoning": 60,
+      "families": 12
+    },
+    {
+      "key": "async",
+      "title": "Messaging & nhất quán dữ liệu",
+      "level": "Senior",
+      "active": 67,
+      "reasoning": 64,
+      "families": 16
+    },
+    {
+      "key": "data-scale",
+      "title": "Dữ liệu quy mô lớn",
+      "level": "Senior",
+      "active": 18,
+      "reasoning": 17,
+      "families": 5
+    },
+    {
+      "key": "distributed",
+      "title": "Hệ phân tán",
+      "level": "Senior",
+      "active": 32,
+      "reasoning": 31,
+      "families": 8
+    },
+    {
+      "key": "platform",
+      "title": "Nền tảng & SLO",
+      "level": "Senior",
+      "active": 33,
+      "reasoning": 30,
+      "families": 10
+    },
+    {
+      "key": "design",
+      "title": "System design",
+      "level": "Senior",
+      "active": 38,
+      "reasoning": 33,
+      "families": 12
+    },
+    {
+      "key": "senior-cases",
+      "title": "Bài toán thực chiến: quy mô lớn",
+      "level": "Senior",
+      "active": 29,
+      "reasoning": 28,
+      "families": 8
+    },
+    {
+      "key": "senior-ops",
+      "title": "Bài toán thực chiến: vận hành & tiến hoá hệ thống",
+      "level": "Senior",
+      "active": 42,
+      "reasoning": 38,
+      "families": 6
+    },
+    {
+      "key": "applied-senior-data",
+      "title": "Thực chiến nâng cao: dữ liệu & database",
+      "level": "Senior",
+      "active": 72,
+      "reasoning": 60,
+      "families": 12
+    },
+    {
+      "key": "applied-senior-services",
+      "title": "Thực chiến nâng cao: api, bảo mật & tích hợp",
+      "level": "Senior",
+      "active": 72,
+      "reasoning": 60,
+      "families": 12
+    },
+    {
+      "key": "applied-senior-infra",
+      "title": "Thực chiến nâng cao: hạ tầng & vận hành",
+      "level": "Senior",
+      "active": 78,
+      "reasoning": 65,
+      "families": 13
+    },
+    {
+      "key": "applied-senior-architecture",
+      "title": "Thực chiến nâng cao: kiến trúc & hệ phân tán",
+      "level": "Senior",
+      "active": 78,
+      "reasoning": 65,
+      "families": 13
+    }
+  ],
+  "reviewedExistingIds": [
+    "foundation.process-vs-thread",
+    "foundation.lost-update-counter",
+    "foundation.write-vs-fsync",
+    "foundation.minus-one-and-float"
+  ],
+  "fixes": [
+    "Clarified language/runtime and storage assumptions without changing published IDs",
+    "Empty order/set answers are not full credit",
+    "Discrete count fields require exact answers",
+    "Family grouping uses lesson identity when old content has no family",
+    "Active bank and aggregate quizzes enforce calculation share <=10%",
+    "Supplement IDs remain resolvable and old snapshots remain valid"
+  ],
+  "validation": {
+    "quizQuotaChecks": 120,
+    "existingLessonItemsPreserved": true,
+    "newLabsExcludedFromLessonMastery": true,
+    "archivedIdsResolvable": true
+  }
+}

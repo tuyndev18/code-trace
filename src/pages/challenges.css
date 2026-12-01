@@ -1,12 +1,10 @@
-.challenge-page { max-width: 1220px; font-family: var(--sans); font-size: 15px; line-height: 1.65; }
-.challenge-page button, .challenge-page select, .challenge-page input, .challenge-page textarea { font-family: var(--sans); }
-.challenge-page h1, .challenge-page h2 { font-family: var(--sans); letter-spacing: -.025em; }
+.challenge-page { max-width: 1220px; font-family: var(--font); font-size: 15px; line-height: 1.65; }
+.challenge-page button, .challenge-page select, .challenge-page input, .challenge-page textarea { font-family: var(--font); }
+.challenge-page h1, .challenge-page h2 { font-family: var(--hand); letter-spacing: 0; }
 .challenge-page h2 { font-size: 19px; line-height: 1.4; margin: 0 0 12px; }
-.challenge-page .btn { border: 1px solid var(--line-2); border-radius: 8px; background-image: none; font-size: 13px; min-height: 38px; }
-.challenge-page .btn::before, .challenge-page .btn::after { display: none; }
-.challenge-page .btn.is-primary { border-color: var(--text); }
+.challenge-page .btn { font-size: 13px; min-height: 38px; }
 .ch-hero { padding: 24px 0 16px; }
-.ch-hero h1 { font-size: clamp(28px, 4vw, 42px); font-weight: 750; line-height: 1.2; margin: 12px 0 14px; }
+.ch-hero h1 { font-size: clamp(28px, 4vw, 42px); font-weight: 400; line-height: 1.2; margin: 12px 0 14px; }
 .ch-hero p { max-width: 940px; color: var(--muted); line-height: 1.8; margin: 0; }
 .ch-hero.is-detail { padding-top: 0; }
 .ch-hero.is-detail h1 { font-size: clamp(25px, 3vw, 34px); }
@@ -155,10 +153,10 @@
 .ch-flow button { border: 0; border-bottom: 3px solid transparent; background: none; color: var(--muted); padding: 9px 14px; cursor: pointer; font-size: 12px; }
 .ch-flow button.is-on { color: var(--text); border-bottom-color: var(--c-net); font-weight: 700; }
 .ch-flow button:disabled { opacity: .4; cursor: default; }
-.ch-intake { width: 100%; overflow: auto; padding: clamp(24px, 4vw, 64px); font-family: var(--sans); }
+.ch-intake { width: 100%; overflow: auto; padding: clamp(24px, 4vw, 64px); font-family: var(--font); }
 .ch-intake > h2 { font-size: clamp(25px, 2.5vw, 36px); margin: 10px 0 30px; }
 .ch-intake section { margin: 20px 0; max-width: 1000px; }
-.ch-intake h3 { font-size: 14px; font-weight: 700; margin: 0 0 10px; }
+.ch-intake h3 { font-size: 14px; font-weight: 400; margin: 0 0 10px; }
 .ch-intake p { font-size: 15px; line-height: 1.9; }
 .ch-intake .ch-incident { border-left: 3px solid var(--c-danger); padding: 12px 20px; background: color-mix(in srgb, var(--c-danger) 4%, var(--panel)); }
 .ch-intake-columns { display: grid; grid-template-columns: 1fr 1fr; gap: 24px; max-width: 1000px; }
@@ -314,7 +312,7 @@
 .ch-roadmap-unit-toggle > svg { width: 16px; height: 16px; color: var(--muted); flex: none; }
 .ch-roadmap-unit-toggle[aria-expanded="true"] > svg { transform: rotate(180deg); }
 .ch-roadmap-unit-count { flex: none; display: grid; text-align: right; font-family: var(--mono); font-size: 12px; font-weight: 500; color: var(--muted); }
-.ch-roadmap-unit-count small { font-family: var(--sans); font-size: 10px; font-weight: 400; margin-top: 2px; }
+.ch-roadmap-unit-count small { font-family: var(--font); font-size: 10px; font-weight: 400; margin-top: 2px; }
 .ch-roadmap-unit-body { position: relative; margin: 0 0 14px 58px; padding: 12px; background: var(--panel); border: 1px solid color-mix(in srgb,var(--jc) 14%,var(--line)); border-radius: 12px; }
 .ch-roadmap-unit-body[hidden] { display: none; }
 .ch-roadmap-unit-goal { font-size: 11px; color: var(--muted); margin: 0 0 10px; }

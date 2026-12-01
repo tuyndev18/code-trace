@@ -39,7 +39,7 @@ export function LessonPractice({ lessonId, phase }: { lessonId: string; phase?: 
       {pick.map((it) => (
         <PracticeCard key={it.id} item={it} prev={state.get(it.id)} compact />
       ))}
-      <a className="btn" href={href.practice({lesson:lessonId})}>Mở phòng luyện riêng cho bài này →</a>
+      <a className="btn" href={href.practice({lesson:lessonId})}>Luyện tập bài này →</a>
       {!ready && <p className="muted small">Kết quả lưu trên trình duyệt này. Đăng nhập để dùng lịch ôn của tài khoản.</p>}
     </section>
   );

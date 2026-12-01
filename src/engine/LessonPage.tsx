@@ -22,6 +22,7 @@ import {
 } from './Icons';
 import type { Frame, InputDef, InputValues, Lesson, LogEntry } from './types';
 import { SPEEDS, usePlayer, type Player } from './usePlayer';
+import { useWorkspaceSplit } from './useWorkspaceSplit';
 import { markDone, markVisited, useProgress } from './progress';
 import { COURSES, courseLessons, courseOf, minutesOf, modulesOf } from '../lessons/courses';
 import { phaseOfLesson } from '../lessons/track';
@@ -33,8 +34,9 @@ import { useStudyTimer } from './studyTimer';
 import { AccountButton } from './AccountButton';
 import { ThemeButton } from './SiteChrome';
 import { openPalette } from './theme';
+import { OptionalContextTutor } from './OptionalContextTutor';
 
-type SideTab = 'code' | 'inputs' | 'log';
+type SideTab = 'code' | 'inputs' | 'log' | 'hint';
 type Part = 'overview' | 'sim' | 'lecture' | 'summary';
 
 const PARTS: { key: Part; label: string; hint: string; icon: ReactNode }[] = [
@@ -49,10 +51,13 @@ const SORTED_COURSES = [...COURSES].sort((a, b) => a.order - b.order);
 /** Rail bên trái: về trang chủ, nhảy giữa các chủ đề, lộ trình; tìm kiếm, giao diện, tài khoản ở đáy. */
 function Rail({ current }: { current: string }) {
   return (
-    <nav className="rail" aria-label="Chủ đề">
+    <nav className="rail" aria-label="Điều hướng học tập">
       <a href={href.home()} className="rail-btn" data-tip="Trang chủ" aria-label="Trang chủ">
         <IconHome />
       </a>
+      <span className="rail-sep" />
+        <a href={href.foundations()} className={`rail-btn sec-runtime ${current === 'foundations' ? 'is-on' : ''}`} data-tip="Foundations — Nền tảng lập trình" aria-label="Foundations"><CourseIcon sec="runtime" /></a>
+        <a href={href.algorithms()} className={`rail-btn sec-dsa ${current === 'algorithms' ? 'is-on' : ''}`} data-tip="Algorithms — Thuật toán" aria-label="Algorithms"><CourseIcon sec="dsa" /></a>
       <span className="rail-sep" />
       <div className="rail-scroll">
         {SORTED_COURSES.map((c) => (
@@ -250,7 +255,7 @@ export function LessonPage({ lesson }: { lesson: Lesson }) {
   );
 
   const shell = (top: ReactNode, body: ReactNode, left: ReactNode, right: ReactNode) => (
-    <div className="ls">
+    <div className={`ls ${part === 'sim' ? 'is-simulation' : ''}`}>
       <Rail current={lesson.section} />
       <div className="lmain">
         <header className="ltop">
@@ -312,12 +317,13 @@ export function LessonPage({ lesson }: { lesson: Lesson }) {
       )}
       {/* Giữ mô phỏng sống khi chuyển phần để không mất bước đang xem */}
       {simVisited && (
-        <div hidden={part !== 'sim'}>
+        <div className="simulation-pane" hidden={part !== 'sim'}>
           <Simulation lesson={lesson} onFinish={() => go('lecture')} active={part === 'sim'} onFramesChange={setSimulationFrames} />
         </div>
       )}
       {part === 'lecture' && <Lecture lesson={lesson} />}
       {part === 'summary' && <Summary lesson={lesson} frames={simulationFrames ?? defaultFrames} phase={phase} nextLesson={nextLesson} done={done.has(lesson.id)} />}
+      {part !== 'sim' && <OptionalContextTutor lesson={lesson} frameIndex={part === 'summary' ? Math.max(0, defaultFrames.length - 1) : 0} inputs={lesson.defaults ?? {}} />}
     </div>,
     partIdx > 0 ? (
       <button className="btn" onClick={() => go(PARTS[partIdx - 1].key)}>
@@ -547,29 +553,14 @@ function Summary({
 }
 
 /** Khối mô phỏng: hình + điều khiển bên trái; lời giải thích từng bước + Code/Inputs/Log bên phải. */
-const readNum = (k: string) => {
-  try {
-    return Number(localStorage.getItem(k)) || 0;
-  } catch {
-    return 0;
-  }
-};
-const writeNum = (k: string, v: number) => {
-  try {
-    if (v) localStorage.setItem(k, String(v));
-    else localStorage.removeItem(k);
-  } catch {
-    /* bỏ qua */
-  }
-};
-
 function Simulation({ lesson, onFinish, active, onFramesChange }: {
   lesson: Lesson;
   onFinish: () => void;
   active: boolean;
   onFramesChange: (frames: Frame<unknown>[]) => void;
 }) {
-  const [side, setSide] = useState<SideTab>('code');
+  const [side, setSide] = useState<SideTab>(() => typeof window !== 'undefined' && window.matchMedia('(max-width: 1059px)').matches ? 'hint' : 'code');
+  const tutorRef = useRef<HTMLDivElement>(null);
   const [inputs, setInputs] = useState<InputValues>(lesson.defaults ?? {});
   const frames = useMemo(() => lesson.build(inputs), [lesson, inputs]);
   useEffect(() => onFramesChange(frames), [frames, onFramesChange]);
@@ -583,48 +574,24 @@ function Simulation({ lesson, onFinish, active, onFramesChange }: {
   }, [isLast, frames.length, lesson.id]);
 
   // Bố cục chia được: kéo thanh dọc để đổi độ rộng cột phải, kéo thanh ngang để chia lời giải / code
-  const wsRef = useRef<HTMLElement>(null);
-  const noteRef = useRef<HTMLDivElement>(null);
-  const [sideW, setSideW] = useState(() => readNum('ws-side-w'));
-  const [noteH, setNoteH] = useState(() => readNum('ws-note-h'));
-  const [wide, setWide] = useState(false);
-  const drag = (axis: 'x' | 'y') => (e: React.PointerEvent) => {
-    const ws = wsRef.current;
-    const note = noteRef.current;
-    if (!ws || !note) return;
-    e.preventDefault();
-    const el = e.currentTarget as HTMLElement;
-    el.setPointerCapture(e.pointerId);
-    const r = ws.getBoundingClientRect();
-    const side = note.parentElement!.getBoundingClientRect();
-    let last = 0;
-    const move = (ev: PointerEvent) => {
-      if (axis === 'x') {
-        last = Math.round(Math.min(Math.max(r.right - ev.clientX - 6, 320), r.width - 380));
-        setWide(false);
-        setSideW(last);
-      } else {
-        last = Math.round(Math.min(Math.max(ev.clientY - side.top - 5, 110), side.height - 170));
-        setNoteH(last);
-      }
+  const { wsRef, noteRef, wide, setWide, noteH, wsStyle, drag, resetSplit } = useWorkspaceSplit();
+
+  // A selected hint tab opens the existing tutor, including after its lazy load.
+  // Keep it mounted while viewing code or inputs so an answer is not discarded.
+  useEffect(() => {
+    if (side !== 'hint' || !tutorRef.current) return;
+    const container = tutorRef.current;
+    const reveal = () => {
+      const tutor = container.querySelector<HTMLDetailsElement>('[data-testid="context-tutor"]');
+      if (!tutor) return false;
+      tutor.open = true;
+      return true;
     };
-    const up = () => {
-      el.removeEventListener('pointermove', move);
-      el.removeEventListener('pointerup', up);
-      if (last) writeNum(axis === 'x' ? 'ws-side-w' : 'ws-note-h', last);
-    };
-    el.addEventListener('pointermove', move);
-    el.addEventListener('pointerup', up);
-  };
-  const resetSplit = (axis: 'x' | 'y') => () => {
-    if (axis === 'x') setSideW(0);
-    else setNoteH(0);
-    writeNum(axis === 'x' ? 'ws-side-w' : 'ws-note-h', 0);
-  };
-  const wsStyle = {
-    ...(wide ? { '--side-w': '58%' } : sideW ? { '--side-w': `${sideW}px` } : {}),
-    ...(noteH ? { '--note-h': `${noteH}px` } : {}),
-  } as CSSProperties;
+    if (reveal()) return;
+    const observer = new MutationObserver(() => { if (reveal()) observer.disconnect(); });
+    observer.observe(container, { childList: true, subtree: true });
+    return () => observer.disconnect();
+  }, [side]);
 
   const logs = useMemo(() => {
     const out: { step: number; entry: LogEntry }[] = [];
@@ -717,6 +684,9 @@ function Simulation({ lesson, onFinish, active, onFramesChange }: {
             <button role="tab" aria-selected={side === 'log'} className={side === 'log' ? 'is-on' : ''} onClick={() => setSide('log')}>
               <IconList /> Log <span className="count">{logs.length}</span>
             </button>
+            <button role="tab" aria-selected={side === 'hint'} className={side === 'hint' ? 'is-on' : ''} onClick={() => setSide('hint')}>
+              <IconInfo /> Gợi ý
+            </button>
             <button
               className={`side-expand ${wide ? 'is-on' : ''}`}
               onClick={() => setWide((w) => !w)}
@@ -737,6 +707,9 @@ function Simulation({ lesson, onFinish, active, onFramesChange }: {
               />
             )}
             {side === 'log' && <LogPanel logs={logs} />}
+            <div className="side-tutor" ref={tutorRef} hidden={side !== 'hint'}>
+              <OptionalContextTutor lesson={lesson} frameIndex={player.index} inputs={inputs} />
+            </div>
           </div>
         </div>
       </div>
@@ -749,7 +722,7 @@ function Controls({ player, titles }: { player: Player; titles: string[] }) {
   return (
     <div className="controls sk">
       <div className="timeline" role="group" aria-label="Các bước">
-        {titles.map((t, i) => (
+        {titles.length > 80 ? <input type="range" aria-label="Tua bước mô phỏng" min={0} max={p.count - 1} value={p.index} style={{ width: '100%' }} onChange={event => p.setIndex(Number(event.target.value))} /> : titles.map((t, i) => (
           <button
             key={i}
             className={`tl-step ${i < p.index ? 'is-past' : ''} ${i === p.index ? 'is-now' : ''}`}
@@ -792,6 +765,9 @@ function Controls({ player, titles }: { player: Player; titles: string[] }) {
     </div>
   );
 }
+
+// Curriculum workspaces use the same shell and player controls as every lesson.
+export { Rail as LessonRail, Controls as LessonControls };
 
 function InputsPanel({
   defs,

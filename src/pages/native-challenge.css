@@ -1,0 +1,84 @@
+/* Share the lesson workspace primitives instead of a second simulation layout. */
+.native-lesson-layout .native-workspace.workspace {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) 12px var(--side-w, clamp(380px, 40cqw, 640px));
+  column-gap: 4px;
+  row-gap: 0;
+  padding: 16px 18px 14px;
+  min-height: 0;
+}
+.native-lesson-layout .native-canvas.ws-stage { position: relative; gap: 12px; min-height: 0; overflow: hidden; }
+.native-lesson-layout .native-stage.stage-wrap { padding: 38px 4px 0; overflow: hidden; min-height: 0; flex: 1 1 0; }
+.native-lesson-layout .native-stage > .stage { width: 100%; height: 100%; min-width: 0; max-height: 100%; max-width: 100%; }
+.native-lesson-layout .native-stage.is-compare { gap: 12px; }
+.native-lesson-layout .native-stage.is-compare > div { min-width: 0; border: 1px solid var(--line); border-radius: 8px; }
+.native-lesson-layout .native-stage.is-compare .stage { width: 100%; height: 100%; min-height: 0; }
+.native-lesson-layout .native-view-controls { position: absolute; top: 0; right: 4px; z-index: 2; padding: 0; border: 0; background: var(--bg); font-family: var(--mono); }
+.native-view-controls .seg { padding: 3px; }
+.native-view-controls .seg > button { border: 0; border-radius: 7px; background: none; padding: 5px 10px; font: 11px var(--mono); color: var(--muted); cursor: pointer; }
+.native-view-controls .seg > button.is-on { background: var(--panel); color: var(--text); box-shadow: 0 0 0 1px var(--line); }
+.native-lesson-layout .native-controls { flex: none; margin: 0 3px; font-family: var(--mono); }
+.native-lesson-layout .native-controls .icon-btn { flex: none; }
+.native-lesson-layout .native-canvas > .legend { flex: none; padding-bottom: 1px; }
+.native-lesson-layout .ws-split { display: block; position: relative; touch-action: none; cursor: col-resize; }
+.native-lesson-layout .native-side.ws-side { contain: size; min-height: 0; padding: 0; gap: 0; overflow: visible; border: 0; }
+.native-lesson-layout .native-note.note { flex: 0 1 auto; min-height: 0; max-height: 40%; overflow: visible; padding: 12px 16px; border: 0; border-radius: 12px; }
+.native-lesson-layout .native-workspace.has-note-h .native-note { flex: none; height: var(--note-h); max-height: none; }
+.native-lesson-layout .native-note .note-head { flex: none; font-family: var(--mono); }
+.native-lesson-layout .native-note .note-title { margin: 6px 0 2px; font: 21px/1.35 var(--hand); letter-spacing: 0; }
+.native-lesson-layout .native-note-body.note-body { flex: 1; min-height: 0; overflow: auto; font: 14.5px/1.65 var(--sans); }
+.native-lesson-layout .native-note-body p { margin: 0 0 8px; }
+.native-lesson-layout .native-note-actions.note-actions { flex: none; margin-top: 10px; }
+.native-lesson-layout .native-note-actions .btn { font-size: 12px; padding: 7px 12px; }
+.native-lesson-layout .ws-hsplit { display: block; position: relative; flex: none; height: 14px; touch-action: none; cursor: row-resize; }
+.native-lesson-layout .native-tool-card.side-card { flex: 1 1 0; min-height: 160px; overflow: visible; }
+.native-lesson-layout .native-tool-tabs.side-tabs { gap: 2px; padding: 4px 8px 0; border-bottom: 1px solid var(--line); overflow-x: auto; scrollbar-width: thin; }
+.native-lesson-layout .native-tool-tabs button { flex: none; white-space: nowrap; padding: 6px 8px 7px; font: 500 11px/1.5 var(--mono); }
+.native-lesson-layout .native-tool-tabs button.is-on { border-bottom-color: var(--text); color: var(--text); }
+.native-lesson-layout .native-tool-tabs button svg { width: 14px; height: 14px; flex: none; }
+.native-lesson-layout .native-tool-tabs .side-expand { margin-left: auto; font-size: 14px; }
+.native-lesson-layout .native-tools.side-body { min-height: 0; max-height: none; overflow: auto; padding: 14px 16px; font: 13px/1.8 var(--font); }
+.native-lesson-layout .native-tools h2 { font: 19px/1.4 var(--hand); letter-spacing: 0; }
+.native-lesson-layout .native-tools p:first-child { margin-top: 0; }
+.native-lesson-layout .native-tools.tool-code { overflow: hidden; padding: 0; }
+.native-lesson-layout .native-tools.tool-code > .code-panel { flex: 1; min-height: 0; }
+.native-lesson-layout .native-tools.tool-code > details { flex: none; border-top: 1px solid var(--line); padding: 8px 12px; font: 11px var(--mono); }
+.native-lesson-layout .native-tools.tool-code > details summary { cursor: pointer; color: var(--muted); }
+.native-lesson-layout .native-tools.tool-code > details pre { max-height: 160px; overflow: auto; }
+.native-lesson-layout .ch-intake { max-height: none; overflow: auto; width: 100%; }
+.native-lesson-layout .native-question-dots { flex-wrap: wrap; }
+@media (max-width: 1100px) and (min-width: 901px) {
+  .native-lesson-layout .native-workspace.workspace { padding: 12px; grid-template-columns: minmax(0, 1fr) 12px var(--side-w, 380px); }
+  .native-lesson-layout .native-tool-tabs.side-tabs { padding-left: 4px; padding-right: 4px; }
+  .native-lesson-layout .native-tool-tabs button { gap: 4px; padding-left: 6px; padding-right: 6px; font-size: 10px; }
+  .native-lesson-layout .native-tool-tabs button svg { width: 12px; height: 12px; }
+}
+@media (max-width: 900px) {
+  .native-lesson-layout .native-workspace.workspace { display: flex; flex-direction: column; padding: 12px; gap: 20px; }
+  .native-lesson-layout .native-canvas.ws-stage { min-height: 0; overflow: visible; }
+  .native-lesson-layout .native-stage.stage-wrap { flex: none; min-height: 250px; height: min(58vw, 520px); padding-top: 36px; }
+  .native-lesson-layout .native-stage > .stage { min-width: 0; width: 100%; height: 100%; }
+  .native-lesson-layout .native-stage.is-compare { height: auto; min-height: 0; }
+  .native-lesson-layout .native-stage.is-compare > div { min-height: 260px; width: 100%; }
+  .native-lesson-layout .native-stage.is-compare .stage { min-height: 220px; flex: none; }
+  .native-lesson-layout .native-side.ws-side { contain: none; min-height: 0; overflow: visible; border: 0; gap: 14px; }
+  .native-lesson-layout .native-note.note { max-height: none; min-height: 0; height: auto!important; overflow: visible; }
+  .native-lesson-layout .native-note-body.note-body { overflow: visible; }
+  .native-lesson-layout .native-tool-card.side-card { min-height: 360px; flex: none; }
+  .native-lesson-layout .native-tools.side-body { max-height: 560px; }
+  .native-lesson-layout .native-tools.tool-code { min-height: 340px; }
+  .native-lesson-layout .ws-split, .native-lesson-layout .ws-hsplit, .native-lesson-layout .native-tool-tabs .side-expand { display: none; }
+  .native-lesson-layout .native-controls { margin: 0; }
+}
+@media (max-width: 560px) {
+  .native-lesson-layout .native-workspace.workspace { padding: 10px; }
+  .native-lesson-layout .native-tool-tabs.side-tabs { padding: 4px 4px 0; }
+  .native-lesson-layout .native-tool-tabs button { gap: 4px; padding: 7px 6px; font-size: 10px; }
+  .native-lesson-layout .native-tool-tabs button svg { width: 12px; height: 12px; }
+  .native-lesson-layout .native-controls { padding: 10px; gap: 8px; }
+  .native-lesson-layout .native-controls .ctrl-buttons { gap: 4px; }
+  .native-lesson-layout .native-controls .icon-btn { width: 32px; height: 34px; }
+  .native-lesson-layout .native-controls .icon-btn.is-primary { width: 36px; }
+  .native-lesson-layout .native-stage.stage-wrap { min-height: 245px; }
+  .native-lesson-layout .native-view-controls .seg > button { padding: 5px 9px; font-size: 10px; }
+}

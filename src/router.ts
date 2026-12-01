@@ -19,6 +19,8 @@ import { useEffect, useState } from 'react';
 import { flushSync } from 'react-dom';
 import type { Lesson, Section } from './engine/types';
 import { lessonById } from './lessons';
+import { LAB_GROUPS, labById, labHref } from './curriculum';
+import type { CurriculumTrack } from './curriculum/types';
 
 /** Slug hiển thị trên URL cho từng khoá. */
 const SLUG: Record<Section, string> = {
@@ -42,11 +44,15 @@ const SECTION_BY_SLUG = Object.fromEntries(Object.entries(SLUG).map(([k, v]) => 
 
 export type Route =
   | { name: 'home' }
+  | { name: 'curriculum'; track: CurriculumTrack; group?: string; lessonId?: string }
   | { name: 'path' }
   | { name: 'library' }
   | { name: 'me' }
+  | { name: 'learn' }
+  | { name: 'workshop'; labId?: string }
   | { name: 'review' }
   | { name: 'practice' }
+  | { name: 'analysis'; caseId?: string }
   | { name: 'challenges'; challengeId?: string }
   | { name: 'incidents'; runId?: string }
   | { name: 'course'; course: Section }
@@ -55,9 +61,14 @@ export type Route =
 
 export const href = {
   home: () => '/',
+  foundations: () => '/foundations',
+  algorithms: () => '/algorithms',
   path: () => '/path',
   library: () => '/library',
   me: () => '/me',
+  learn: (tab?: 'skills' | 'stories' | 'week') => `/learn${tab ? `?tab=${tab}` : ''}`,
+  workshop: (id?: string) => id ? `/workshop/${encodeURIComponent(id)}` : '/workshop',
+  analysis: (id?: string) => id ? `/analysis/${encodeURIComponent(id)}` : '/analysis',
   practice: (params?: {phase?:string;lesson?:string;kind?:string}) => {
     const query=new URLSearchParams();
     for(const [key,value] of Object.entries(params??{})) if(value)query.set(key,value);
@@ -79,11 +90,25 @@ export function parse(rawPath: string): { route: Route; canonical?: string } {
   const parts = path.split('/').filter(Boolean);
 
   if (parts.length === 0) return { route: { name: 'home' } };
+  if (parts[0] === 'algorithms' || parts[0] === 'foundations') {
+    const track = parts[0];
+    if (parts.length === 1) return { route: { name: 'curriculum', track } };
+    const lesson = labById(track, parts[2] ?? parts[1]);
+    if (lesson && parts.length <= 3 && (parts.length === 2 || parts[1] === lesson.group)) {
+      const canonical = labHref(track, lesson);
+      return { route: { name: 'curriculum', track, group: lesson.group, lessonId: lesson.id }, canonical: canonical !== path ? canonical : undefined };
+    }
+    if (parts.length === 2 && LAB_GROUPS.some(group => group.track === track && group.id === parts[1])) return { route: { name: 'curriculum', track, group: parts[1] } };
+    return { route: { name: 'notfound', path } };
+  }
   if (parts[0] === 'path') return { route: { name: 'path' } };
   if (parts[0] === 'library') return { route: { name: 'library' } };
   if (parts[0] === 'me') return { route: { name: 'me' } };
+  if (parts[0] === 'learn' && parts.length === 1) return { route: { name: 'learn' } };
+  if (parts[0] === 'workshop' && parts.length <= 2) return { route: { name: 'workshop', labId: parts[1] } };
   if (parts[0] === 'review') return { route: { name: 'review' } };
   if (parts[0] === 'practice' && parts.length===1) return { route: { name: 'practice' } };
+  if (parts[0] === 'analysis' && parts.length <= 2) return { route: { name: 'analysis', caseId: parts[1] } };
   if (parts[0] === 'challenges' && parts.length <= 2) return { route: { name: 'challenges', challengeId: parts[1] } };
   if (parts[0] === 'incidents' && parts.length <= 2) return { route: { name: 'incidents', runId: parts[1] } };
 
@@ -133,7 +158,7 @@ const NAV_EVENT = 'codetrace:navigate';
 
 export function navigate(to: string, opts: { replace?: boolean } = {}) {
   const path = internalPath(to) ?? to;
-  if (path === window.location.pathname) return;
+  if (path === `${window.location.pathname}${window.location.search}${window.location.hash}`) return;
   if (opts.replace) history.replaceState(null, '', path);
   else history.pushState(null, '', path);
   window.dispatchEvent(new Event(NAV_EVENT));

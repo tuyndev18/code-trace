@@ -41,11 +41,22 @@ export function AccountButton() {
   const due = useDueCount();
   const [open, setOpen] = useState(false);
   const ref = useRef<HTMLDivElement>(null);
+  const trigger = useRef<HTMLButtonElement>(null);
   useEffect(() => {
     if (!open) return;
     const on = (e: MouseEvent) => !ref.current?.contains(e.target as Node) && setOpen(false);
+    const escape = (e: KeyboardEvent) => {
+      if (e.key === 'Escape') {
+        setOpen(false);
+        trigger.current?.focus();
+      }
+    };
     window.addEventListener('mousedown', on);
-    return () => window.removeEventListener('mousedown', on);
+    window.addEventListener('keydown', escape);
+    return () => {
+      window.removeEventListener('mousedown', on);
+      window.removeEventListener('keydown', escape);
+    };
   }, [open]);
 
   if (auth.status === 'loading') return null;
@@ -76,7 +87,7 @@ export function AccountButton() {
   if (unavailable) {
     return (
       <div className="account" ref={ref}>
-        <button className="login-btn is-off" onClick={() => setOpen((o) => !o)} aria-expanded={open} title={unavailable.title}>
+        <button ref={trigger} className="login-btn is-off" onClick={() => setOpen((o) => !o)} aria-expanded={open} title={unavailable.title}>
           <span>Đăng nhập</span>
         </button>
         {open && (
@@ -92,7 +103,7 @@ export function AccountButton() {
   if (auth.status === 'anon') {
     return (
       <div className="account" ref={ref}>
-        <button className="login-btn" onClick={() => setOpen((o) => !o)} aria-expanded={open} aria-haspopup="dialog">
+        <button ref={trigger} className="login-btn" onClick={() => setOpen((o) => !o)} aria-expanded={open} aria-haspopup="dialog">
           <span>Đăng nhập</span>
         </button>
         {open && (
@@ -110,6 +121,7 @@ export function AccountButton() {
   return (
     <div className="account" ref={ref}>
       <button
+        ref={trigger}
         className="account-btn"
         onClick={() => setOpen((o) => !o)}
         aria-expanded={open}
@@ -120,28 +132,27 @@ export function AccountButton() {
       </button>
       {due > 0 && <span className="account-dot" aria-hidden />}
       {open && (
-        <div className="account-menu" role="menu">
+        <div className="account-menu account-user-menu" role="menu" aria-label="Tài khoản">
           <div className="account-who">
-            <b>{u.name ?? u.login}</b>
-            <small>
+            <b title={u.name ?? u.login}>{u.name ?? u.login}</b>
+            <small title={`${u.email ?? `@${u.login}`} · qua ${u.linked.map((p) => PROVIDER_LABEL[p]).join(', ') || '—'}`}>
               {u.email ?? `@${u.login}`} · qua {u.linked.map((p) => PROVIDER_LABEL[p]).join(', ') || '—'}
             </small>
           </div>
           <a role="menuitem" href="/me" onClick={() => setOpen(false)}>
             Hồ sơ học tập
           </a>
-          <a role="menuitem" href="/review" onClick={() => setOpen(false)} className="menu-review">
-            Luyện tập hôm nay {due > 0 && <span className="menu-count">{due}</span>}
+          <a role="menuitem" href="/learn" onClick={() => setOpen(false)}>
+            Không gian cá nhân
           </a>
-          <a role="menuitem" href="/challenges" onClick={() => setOpen(false)}>
-            Thử thách sửa hệ thống
+          <a role="menuitem" href="/learn?tab=week" onClick={() => setOpen(false)}>
+            Tổng kết tuần
           </a>
-          <a role="menuitem" href="/incidents" onClick={() => setOpen(false)}>
-            Phòng điều tra sự cố
-          </a>
-          <button role="menuitem" onClick={() => void logout()}>
-            Đăng xuất
-          </button>
+          <div className="account-logout" role="none">
+            <button role="menuitem" onClick={() => void logout()}>
+              Đăng xuất
+            </button>
+          </div>
         </div>
       )}
     </div>

@@ -308,6 +308,34 @@ MIGRATIONS.push(`
   CREATE INDEX incident_history ON incident_runs(user_id, incident_id, updated_at);
 `);
 
+// v9: authenticated workbench runs, story selection and personal learning preferences.
+MIGRATIONS.push(`
+  CREATE TABLE IF NOT EXISTS workshop_runs (
+    id TEXT PRIMARY KEY,
+    user_id INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+    lab_id TEXT NOT NULL,
+    revision INTEGER NOT NULL DEFAULT 0,
+    state TEXT NOT NULL,
+    created_at TEXT NOT NULL DEFAULT (datetime('now')),
+    updated_at TEXT NOT NULL DEFAULT (datetime('now')),
+    completed_at TEXT
+  );
+  CREATE INDEX IF NOT EXISTS workshop_runs_user ON workshop_runs(user_id, updated_at);
+  CREATE TABLE IF NOT EXISTS learning_preferences (
+    user_id INTEGER PRIMARY KEY REFERENCES users(id) ON DELETE CASCADE,
+    timezone TEXT NOT NULL DEFAULT 'Asia/Bangkok',
+    weekly_minutes INTEGER NOT NULL DEFAULT 90,
+    selected_story TEXT,
+    updated_at TEXT NOT NULL DEFAULT (datetime('now'))
+  );
+  CREATE TABLE IF NOT EXISTS learning_story_selections (
+    user_id INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+    story_id TEXT NOT NULL,
+    started_at TEXT NOT NULL DEFAULT (datetime('now')),
+    PRIMARY KEY (user_id, story_id)
+  );
+`);
+
 function migrate() {
   const current = Number(db.prepare('PRAGMA user_version').get().user_version);
   for (let v = current; v < MIGRATIONS.length; v++) {

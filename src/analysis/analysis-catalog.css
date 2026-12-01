@@ -1,0 +1,52 @@
+/* Keep the catalog layout; typography and controls use the existing app. */
+.main-analysis .al-catalog{max-width:1360px;padding:44px 28px 48px;font:15px/1.65 var(--font)!important}
+.main-analysis .al-catalog :is(h1,h2,h3,h4){font-family:var(--hand)!important;font-weight:400!important;letter-spacing:normal!important}
+.main-analysis .al-catalog :is(button,input,select){font-family:var(--font)!important}
+.main-analysis .al-catalog-tools{scroll-margin-top:calc(var(--topbar-h) + 16px)}
+.main-analysis .al-catalog-head{margin:0 0 24px;align-items:center;gap:24px}
+.main-analysis .al-catalog-head .page-title{font-size:clamp(36px,4.4vw,52px)!important;line-height:1.15;margin:0}
+.main-analysis .al-catalog-head .page-sub{font:14px/1.75 var(--font);margin:10px 0 0;color:var(--muted);max-width:760px}
+.main-analysis .al-guide-entry{flex:none}
+.al-catalog-summary{display:flex;align-items:center;gap:26px;color:var(--muted);font-size:13px;margin:0 0 28px}
+.al-catalog-summary span{display:flex;align-items:center;gap:7px}
+.al-catalog-summary b{font:600 17px var(--font);color:var(--text)}
+.main-analysis .al-resume{font:13px var(--font);padding:14px 18px;border-radius:12px;margin-bottom:24px;background:var(--panel)}
+.main-analysis .al-resume>span{font-size:12px;color:var(--muted)}
+.main-analysis .al-resume>b{font-weight:600}
+.main-analysis .al-resume>small{margin-left:auto;color:var(--accent)}
+.al-catalog-layout{display:grid;grid-template-columns:205px minmax(0,1fr);gap:28px;align-items:start}
+.al-category-nav{position:sticky;top:80px}
+.al-category-nav h2{font-size:20px!important;color:var(--muted);margin:0 0 12px;padding:0 12px}
+.al-category-nav button.nav-link{display:flex;gap:12px;align-items:center;justify-content:space-between;width:100%;height:auto;min-height:34px;margin:3px 0;text-align:left;line-height:1.45;white-space:normal}
+.main-analysis .al-category-nav button.nav-link>span{display:block;flex:1;min-width:0;overflow-wrap:anywhere}
+.al-category-nav small{flex:none;font-size:11px;min-width:22px;text-align:right;opacity:.8}
+.al-catalog-results{min-width:0}
+.main-analysis .al-catalog-tools{align-items:center;gap:10px;margin:0 0 10px;scroll-margin-top:80px}
+.main-analysis .al-catalog-tools input{flex:1;min-width:140px;max-width:none;width:auto;font-size:14px;padding:10px 13px;min-height:42px}
+.main-analysis .al-catalog-tools select{width:150px;font-size:13px;padding:10px 28px 10px 12px;min-height:42px;flex:none}
+.al-catalog-results .al-results-count{font-size:12px;color:var(--muted);margin-bottom:14px}
+.main-analysis .al-catalog-results>.al-catalog-tools+.al-case-grid{margin-top:20px}
+.al-catalog-results .al-case-grid{grid-template-columns:repeat(3,minmax(0,1fr));gap:16px}
+/* .sk supplies the same sketch border as the site's course cards. */
+.main-analysis .al-catalog .al-case{border-radius:12px;box-shadow:none;padding:20px;background:var(--panel);min-width:0;transition:none}
+.main-analysis .al-catalog .al-case:hover{box-shadow:none}
+.main-analysis .al-case-top{font-size:12px;gap:8px}
+.main-analysis .al-case-top>b{font-size:11px;padding:3px 7px;border-radius:4px;line-height:1.3}
+.main-analysis .al-case-icon{width:32px;height:32px;display:grid;place-items:center;border-radius:7px;font:22px var(--font);flex:none}
+.main-analysis .al-color-0{color:var(--accent);background:var(--al-wash)}
+.main-analysis .al-color-1{color:var(--c-net);background:color-mix(in srgb,var(--c-net) 7%,var(--panel))}
+.main-analysis .al-color-2{color:var(--c-dns);background:color-mix(in srgb,var(--c-dns) 7%,var(--panel))}
+.main-analysis .al-color-3{color:var(--c-kernel);background:color-mix(in srgb,var(--c-kernel) 7%,var(--panel))}
+.main-analysis .al-catalog .al-case h2{font-size:25px!important;line-height:1.3;margin:14px 0 8px;min-height:65px;display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden}
+.main-analysis .al-case h2>a:hover{color:var(--accent);text-decoration:none}
+.main-analysis .al-case>p{font:14px/1.75 var(--font);min-height:46px;margin:0 0 16px;color:var(--muted);-webkit-line-clamp:2}
+.main-analysis .al-case-kinds{gap:8px}
+.main-analysis .al-case-kinds>.btn{font:700 13.5px/1.5 var(--font);border:1.5px solid var(--line-2);border-radius:11px;background:var(--panel);color:var(--text);padding:9px 18px;gap:8px}
+.main-analysis .al-case-kinds>.btn>span{font-size:13px}
+.main-analysis .al-case footer{margin-top:18px;padding-top:14px;border-top:1px solid var(--line)}
+.main-analysis .al-case footer>span{font:11px var(--font)}
+.al-pagination{display:flex;align-items:center;justify-content:center;gap:20px;margin-top:28px;font-size:13px;color:var(--muted)}
+.main-analysis .al-catalog-bottom{font:12px var(--font);margin-top:30px;padding-top:18px;border-top:1px solid var(--line)}
+@media(max-width:1200px){.al-catalog-results .al-case-grid{grid-template-columns:repeat(2,minmax(0,1fr))}.al-catalog-layout{grid-template-columns:185px minmax(0,1fr);gap:22px}}
+@media(max-width:850px){.main-analysis .al-catalog{padding:30px 20px}.al-catalog-layout{display:block}.al-category-nav{position:static;display:flex;gap:7px;overflow-x:auto;padding:0 0 14px;margin-bottom:8px;scrollbar-width:thin}.al-category-nav h2{display:none}.al-category-nav button.nav-link{flex:0 0 auto;width:auto;white-space:nowrap;margin:0;min-height:38px}.al-category-nav small{min-width:0}.al-catalog-summary{gap:20px;font-size:12px;margin-bottom:22px}.main-analysis .al-catalog-tools select{width:145px}.main-analysis .al-resume{gap:9px 14px}}
+@media(max-width:560px){.main-analysis .al-catalog{padding:24px 16px}.main-analysis .al-catalog-head{display:block;margin-bottom:18px}.main-analysis .al-guide-entry{margin-top:16px}.al-catalog-summary{justify-content:space-between;gap:8px;flex-wrap:wrap;font-size:11px}.al-catalog-summary span{gap:4px}.al-catalog-summary b{font-size:15px}.main-analysis .al-catalog-tools{display:flex;flex-wrap:wrap}.main-analysis .al-catalog-tools input{width:100%;flex-basis:100%}.main-analysis .al-catalog-tools select{flex:1;width:auto;min-width:0}.al-catalog-results .al-case-grid{grid-template-columns:minmax(0,1fr);gap:12px}.main-analysis .al-catalog .al-case{padding:18px}.main-analysis .al-catalog .al-case h2{min-height:0}.main-analysis .al-case>p{min-height:0}.al-pagination{gap:12px;font-size:12px}.main-analysis .al-resume{align-items:start;flex-wrap:wrap}.main-analysis .al-resume>b{flex-basis:100%;order:3;font-size:13px}}

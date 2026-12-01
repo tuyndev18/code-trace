@@ -4,6 +4,7 @@ import { KIND_META, fmtNumber, gradeAnswers, gradeEstimate, gradeOrder, gradeSet
 import { lessonById } from '../lessons';
 import { href } from '../router';
 import { nextInterval, recordPractice, type PState } from './me';
+import { FieldLabBody } from './FieldLabBody';
 
 const KIND = KIND_META;
 const RESULT = [
@@ -50,7 +51,9 @@ export function PracticeCard({ item, prev: prevLive, onNext, compact }: { item: 
       </header>
       {item.context && <p className="pc-context">{item.context}</p>}
       <h3 className="pc-q">{item.prompt}</h3>
-      {item.kind === 'boolean' || item.kind === 'match' || item.kind === 'cloze' || item.kind === 'numeric' || item.kind === 'incident' ? (
+      {item.kind === 'query' || item.kind === 'testlab' || item.kind === 'investigation' ? (
+        <FieldLabBody item={item} renderResult={(grade,retry)=><Footer result={grade.result} prev={prev} lesson={lesson} onNext={onNext} onRetry={onNext?undefined:retry}/>}/>
+      ) : item.kind === 'boolean' || item.kind === 'match' || item.kind === 'cloze' || item.kind === 'numeric' || item.kind === 'incident' ? (
         <StructuredBody item={item} prev={prev} lesson={lesson} onNext={onNext} />
       ) : item.kind === 'open' ? (
         <OpenBody item={item} prev={prev} lesson={lesson} onNext={onNext} />

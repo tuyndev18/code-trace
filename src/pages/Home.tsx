@@ -4,6 +4,7 @@ import type { Lesson, Section } from '../engine/types';
 import { SECTION_SHORT } from '../engine/types';
 import { lastVisited, useProgress } from '../engine/progress';
 import { useDueCount } from '../engine/me';
+import { useAuth } from '../engine/auth';
 import { CourseIcon, IconArrow, IconGrid, IconRoute, IconSparkle } from '../engine/Icons';
 import { LESSONS, lessonById } from '../lessons';
 import { COURSES, courseLessons, courseLevelRange, modulesOf, type Course } from '../lessons/courses';
@@ -116,6 +117,7 @@ function ExploreCard({ l }: { l: Lesson }) {
 }
 
 export function Home() {
+  const auth = useAuth();
   const done = useProgress();
   const due = useDueCount();
   const last = lastVisited();
@@ -158,6 +160,19 @@ export function Home() {
           <path d="M2 8 C 120 3, 300 4, 438 6 M6 9 C 150 6, 290 7, 432 5" />
         </svg>
       </section>
+
+      <section className="page" aria-label="Nền tảng và thuật toán"><div className="course-grid">
+        <a className="course-card sk sec-runtime" href={href.foundations()}><span className="course-ic"><CourseIcon sec="runtime" /></span><h3>Foundations</h3><p>Nắm vững cách code thực thi: biến, bộ nhớ, vòng lặp, đệ quy và Big-O.</p><span className="course-meta">7 bài mô phỏng tương tác</span></a>
+        <a className="course-card sk sec-dsa" href={href.algorithms()}><span className="course-ic"><CourseIcon sec="dsa" /></span><h3>Algorithms</h3><p>Khám phá cấu trúc dữ liệu và thuật toán bằng mô phỏng từng bước.</p><span className="course-meta">60 bài mô phỏng tương tác</span></a>
+        </div>
+      </section>
+
+      {auth.status === 'user' && (
+        <section className="home-personal sk" aria-label="Không gian cá nhân">
+          <div><small>KHÔNG GIAN CỦA BẠN</small><h2>Học tiếp từ điều bạn đã làm được.</h2><p>Bản đồ kỹ năng, câu chuyện thực chiến và bằng chứng từ các lab được lưu cùng tài khoản.</p></div>
+          <div className="home-personal-actions"><a className="btn is-primary" href={href.learn()}>Mở không gian cá nhân →</a><a className="btn" href={href.workshop()}>Vào Xưởng Backend</a></div>
+        </section>
+      )}
 
       <section className="explore">
         <div className="explore-head">

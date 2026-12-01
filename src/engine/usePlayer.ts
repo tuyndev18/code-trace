@@ -68,8 +68,9 @@ export function usePlayer(count: number, resetKey: unknown, keyboard = true): Pl
   useEffect(() => {
     if (!keyboard) return;
     const onKey = (e: KeyboardEvent) => {
-      const el = e.target as HTMLElement | null;
-      if (el && (el.tagName === 'INPUT' || el.tagName === 'SELECT' || el.tagName === 'TEXTAREA')) return;
+      const el = e.target instanceof Element ? e.target : null;
+      // Native controls and editable content keep their own keyboard behavior.
+      if (e.defaultPrevented || el?.closest('input, select, textarea, button, a, summary, [role="button"], [contenteditable]:not([contenteditable="false"])')) return;
       if (e.key === ' ') {
         e.preventDefault();
         toggle();

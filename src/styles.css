@@ -146,6 +146,17 @@ body {
 a { color: var(--accent); text-decoration: none; }
 a:hover { text-decoration: underline; }
 button, select, input, textarea { font: inherit; color: inherit; }
+/* Placeholder text is a hint, including in fields reused from numeric exercises. */
+input::placeholder, textarea::placeholder {
+  color: var(--muted);
+  font-family: var(--font);
+  font-size: 14px;
+  font-weight: 400;
+  font-style: normal;
+  letter-spacing: normal;
+  opacity: 1;
+}
+.pc-est input[type='search'] { min-width: 0; font: 400 14px/1.6 var(--font); }
 code, kbd, pre { font-family: var(--mono); font-size: 0.92em; }
 kbd { border: 1px solid var(--line-2); border-bottom-width: 2px; border-radius: 5px; padding: 0 5px; background: var(--panel); font-size: 11px; color: var(--muted); }
 h1, h2, h3 { font-family: var(--hand); font-weight: 400; letter-spacing: 0; line-height: 1.15; }
@@ -323,14 +334,14 @@ h1, h2, h3 { font-family: var(--hand); font-weight: 400; letter-spacing: 0; line
   backdrop-filter: blur(10px);
   border-bottom: 1px solid color-mix(in srgb, var(--text) 6%, transparent);
 }
-.site-header-in { max-width: 1232px; height: 100%; margin: 0 auto; padding: 0 24px; display: grid; grid-template-columns: 1fr auto 1fr; align-items: center; gap: 16px; }
+.site-header-in { max-width: 1400px; height: 100%; margin: 0 auto; padding: 0 24px; display: grid; grid-template-columns: auto 1fr auto; align-items: center; gap: 16px; }
 .brand { display: inline-flex; align-items: center; gap: 8px; color: var(--text); font-family: var(--hand); font-size: 23px; line-height: 1; justify-self: start; }
 .brand:hover { text-decoration: none; }
 .logo-mark { flex: none; }
 .logo-mark .logo-bg { fill: var(--accent); }
 .logo-mark .logo-fg { fill: var(--bg); }
 .logo-mark .logo-fg-stroke { stroke: var(--bg); }
-.site-nav { display: flex; align-items: center; gap: 2px; }
+.site-nav { display: flex; align-items: center; justify-content: center; gap: 2px; min-width: 0; }
 .nav-link {
   display: inline-flex;
   align-items: center;
@@ -350,7 +361,7 @@ h1, h2, h3 { font-family: var(--hand); font-weight: 400; letter-spacing: 0; line
 .nav-search kbd { margin-left: 2px; }
 @media (max-width: 560px) { .site-header .brand span { display: none; } }
 .site-actions { justify-self: end; display: flex; align-items: center; gap: 6px; }
-@media (max-width: 860px) {
+@media (max-width: 1080px) {
   .site-header-in { grid-template-columns: auto 1fr auto; padding: 0 14px; gap: 8px; }
   .site-nav { justify-content: center; }
   .nav-link span, .nav-link kbd { display: none; }
@@ -621,6 +632,38 @@ input[type='range'] { accent-color: var(--text); }
   .j-row.is-left .j-head { text-align: left; }
   .j-circle { width: 50px; height: 50px; font-size: 24px; }
   .j-wire { top: 48px; height: calc(100% - 46px); }
+}
+
+/* Curriculum directory: layout only; native controls, colors and type remain shared. */
+.curriculum-directory { padding-top: 24px; padding-bottom: 24px; }
+.curriculum-directory > .page-head { margin-bottom: 16px; }
+.curriculum-tools { align-items: flex-start; margin-bottom: 16px; }
+.curriculum-tools > input { flex: 1; width: 100%; max-width: none; min-width: 180px; }
+.curriculum-filters > summary { cursor: pointer; padding: 9px 0; }
+.curriculum-filters > .pc-est { margin-top: 8px; }
+.curriculum-layout { display: grid; grid-template-columns: 220px minmax(0, 1fr); gap: 20px; align-items: start; }
+.curriculum-groups { display: flex; flex-direction: column; gap: 2px; }
+.curriculum-groups .nav-link { width: 100%; min-height: 32px; height: auto; padding: 6px 10px; justify-content: space-between; text-align: left; white-space: normal; }
+.curriculum-groups small { flex: none; }
+.curriculum-layout > .curriculum-group-select { display: none; grid-area: auto; justify-self: stretch; }
+.curriculum-results { min-width: 0; }
+.curriculum-results .j-card-title { justify-content: space-between; flex-wrap: wrap; gap: 8px 12px; margin-bottom: 8px; }
+.curriculum-items { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 8px 16px; align-items: stretch; }
+.curriculum-items > .j-lesson { display: flex; align-items: center; gap: 4px; min-width: 0; }
+.curriculum-items > .j-lesson > a { flex: 1; min-width: 0; min-height: 72px; align-items: center; padding: 4px 6px; }
+.curriculum-preview { display: flex; align-items: center; justify-content: center; width: 104px; height: 60px; flex: 0 0 104px; overflow: hidden; }
+.curriculum-preview > .stage { width: 100%; height: 100%; }
+.curriculum-items .j-title { display: flex; flex-direction: column; gap: 3px; overflow: hidden; }
+.curriculum-items .j-title small { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.curriculum-pagination { justify-content: space-between; flex-wrap: wrap; gap: 8px; margin-top: 14px; }
+@media (max-width: 760px) {
+  .curriculum-layout { grid-template-columns: minmax(0, 1fr); gap: 12px; }
+  .curriculum-groups { display: none; }
+  .curriculum-layout > .curriculum-group-select { display: grid; gap: 6px; }
+  .curriculum-group-select select { width: 100%; }
+  .curriculum-items { grid-template-columns: minmax(0, 1fr); gap: 4px; }
+  .curriculum-items > .j-lesson > a { min-height: 62px; }
+  .curriculum-preview { width: 80px; height: 54px; flex-basis: 80px; }
 }
 
 /* ============ 9. Khung trang bài học ============ */
@@ -1598,3 +1641,73 @@ a.chip:hover { text-decoration: none; background: var(--line); }
 .j-lesson.is-mastered .j-title { color: var(--muted); }
 .lp-mastery { margin: 0 0 10px; font-size: 13px; color: var(--muted); }
 .lp-mastery.is-mastered { color: var(--c-dns); font-weight: 600; }
+
+.me-learning-links { display: flex; flex-wrap: wrap; gap: 8px; margin: 0 0 22px; }
+.quiz-return { display: flex; align-items: center; flex-wrap: wrap; gap: 16px; padding: 20px; margin: 20px 0; border: 1px solid var(--accent); border-radius: var(--radius); background: color-mix(in srgb, var(--accent) 6%, var(--panel)); }
+.quiz-return > div { flex: 1 1 340px; }
+.quiz-return p { font-size: 13px; color: var(--muted); margin: 6px 0 0; }
+.quiz-return > a { font-size: 12px; }
+.home-personal { max-width: 1184px; margin: 0 auto 40px; padding: 28px; display: flex; align-items: center; justify-content: space-between; gap: 24px; border: 1px solid var(--line-2); background: var(--panel); border-radius: var(--radius); }
+.home-personal small { color: var(--accent); font-size: 11px; letter-spacing: .1em; }
+.home-personal h2 { font-family: var(--hand); margin: 8px 0; font-size: 30px; }
+.home-personal p { color: var(--muted); font-size: 13px; max-width: 640px; margin: 0; }
+.home-personal-actions { display: flex; flex-direction: column; gap: 8px; flex-shrink: 0; }
+@media (max-width: 760px) {
+  .home-personal { margin: 0 16px 28px; padding: 20px; align-items: stretch; flex-direction: column; }
+  .home-personal h2 { font-size: 26px; }
+  .home-personal-actions { align-items: flex-start; }
+}
+@media (max-width: 400px) {
+  .site-header-in { padding: 0 8px; gap: 4px; }
+  .site-nav .nav-link { padding: 0 8px; }
+}
+
+/* Simulation fits the viewport; its tools scroll without moving the stage. */
+.ls.is-simulation { height: 100dvh; min-height: 0; overflow: hidden; }
+.ls.is-simulation > .rail { height: 100dvh; }
+.ls.is-simulation > .lmain { height: 100%; min-height: 0; display: grid; grid-template-columns: minmax(0, 1fr); grid-template-rows: var(--topbar-h) minmax(0, 1fr) auto; overflow: hidden; }
+.ls.is-simulation .ltop, .ls.is-simulation .part-nav { position: relative; }
+.ls.is-simulation .lbody { height: 100%; min-height: 0; overflow: hidden; }
+.ls.is-simulation .part-body, .ls.is-simulation .simulation-pane { height: 100%; min-height: 0; }
+.ls.is-simulation .workspace { height: 100%; min-height: 0; grid-template-rows: minmax(0, 1fr); }
+.ls.is-simulation .ws-stage { min-height: 0; overflow: hidden; }
+.ls.is-simulation .stage-wrap { flex: 1 1 0; min-height: 0; min-width: 0; overflow: hidden; }
+.ls.is-simulation .ws-stage .stage { width: 100%; height: 100%; max-width: 100%; max-height: 100%; margin: 0; }
+.ls.is-simulation .controls, .ls.is-simulation .legend { flex-shrink: 0; }
+.ls.is-simulation .ws-side { height: 100%; min-height: 0; gap: 0; overflow: hidden; }
+.ls.is-simulation .note { min-height: 0; overflow: hidden; }
+.ls.is-simulation .note-head, .ls.is-simulation .note-title, .ls.is-simulation .note-actions { flex-shrink: 0; }
+.ls.is-simulation .note-body { min-height: 0; overflow: auto; overscroll-behavior: contain; }
+.ls.is-simulation .workspace.has-note-h .note { height: min(var(--note-h), 55%); max-height: 55%; }
+.ls.is-simulation .ws-side > .side-card { flex: 1 1 0; min-height: 0; overflow: hidden; }
+.ls.is-simulation .side-tabs { flex-wrap: wrap; }
+.ls.is-simulation .side-body, .ls.is-simulation .code-panel, .ls.is-simulation .code-body, .ls.is-simulation .log { min-height: 0; max-height: none; }
+.ls.is-simulation .code-body, .ls.is-simulation .inputs, .ls.is-simulation .log { overscroll-behavior: contain; }
+.ls.is-simulation .side-tutor { flex: 1; min-height: 0; overflow: auto; overscroll-behavior: contain; padding: 3px; }
+.ls.is-simulation .side-tutor .context-tutor { margin: 0; }
+@container (max-width: 959px) {
+  .ls.is-simulation .workspace { grid-template-columns: minmax(0, 1fr); grid-template-rows: minmax(0, 1fr) minmax(0, 1fr); gap: 12px; }
+  .ls.is-simulation .ws-side { contain: size; }
+  .ls.is-simulation .ws-side > .note, .ls.is-simulation .ws-split, .ls.is-simulation .ws-hsplit { display: none; }
+}
+/* Short screens reserve room for the scene before distributing tool space. */
+@media (max-height: 600px) {
+  .ls.is-simulation .lbody { padding-top: 8px; padding-bottom: 10px; }
+  .ls.is-simulation .ws-stage { gap: 6px; }
+  .ls.is-simulation .controls { padding: 6px 8px; gap: 4px 6px; }
+  .ls.is-simulation .timeline { height: 12px; min-width: 0; overflow: hidden; }
+  .ls.is-simulation .legend { flex-wrap: nowrap; justify-content: flex-start; overflow-x: auto; white-space: nowrap; }
+  .ls.is-simulation .legend > span { flex-shrink: 0; }
+  @container (max-width: 959px) {
+    .ls.is-simulation .workspace { grid-template-rows: minmax(0, 3fr) minmax(0, 2fr); gap: 8px; }
+    .ls.is-simulation .controls { grid-template-columns: minmax(0, 1fr) auto; grid-template-areas: 'tl tl' 'btns speed'; }
+    .ls.is-simulation .ctrl-step { display: none; }
+    .ls.is-simulation .ctrl-buttons { gap: 4px; }
+    .ls.is-simulation .controls .icon-btn:not(.is-primary) { width: 32px; height: 34px; }
+  }
+}
+@media (max-height: 600px) and (min-width: 640px) {
+  @container (max-width: 959px) {
+    .ls.is-simulation .workspace { grid-template-columns: minmax(0, 1fr) minmax(260px, 42%); grid-template-rows: minmax(0, 1fr); gap: 12px; }
+  }
+}

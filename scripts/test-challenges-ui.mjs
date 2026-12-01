@@ -50,68 +50,67 @@ try {
   page.on('pageerror', (e) => errors.push(e.message));
   const go = (path) => page.goto(base + path, { waitUntil: 'domcontentloaded', timeout: 60000 });
   await go('/challenges');
-  await visible(page.locator('.ch-roadmap-node').first());
-  assert.equal(await page.locator('.ch-roadmap-node').count(), catalog.length + CHALLENGES.length);
+  await visible(page.locator('.ch-roadmap-unit .j-lesson a').first());
+  assert.equal(await page.locator('.ch-roadmap-unit .j-lesson a').count(), catalog.length + CHALLENGES.length);
   assert.equal(await page.getByRole('tablist').count(), 0, 'Roadmap must be continuous, not tabs');
   assert.equal(await page.locator('.ch-roadmap-map').count(), 1);
   assert.equal(await page.locator('.ch-roadmap-unit.is-expanded').count(), 1, 'Open the current chapter by default');
+  assert.ok(await page.locator('.ch-roadmap-unit:not(.is-expanded) .ch-roadmap-unit-body').evaluateAll(bodies => bodies.every(body => body.hidden)), 'Other chapters use native hidden content');
+  assert.equal(await page.locator('.ch-roadmap-grid,.ch-roadmap-wires,.ch-roadmap-node').count(), 0, 'Use compact native lesson rows instead of diagram nodes');
+  const difficulty = page.getByRole('group', { name: 'Độ khó thử thách', exact: true });
+  assert.equal(await difficulty.getByRole('button').count(), 5, 'One compact choice for all levels and each experience level');
+  assert.equal(await difficulty.locator('[aria-pressed="true"]').count(), 1);
+  for (const name of ['Tìm bài toán', 'Nhóm kiến thức', 'Tiến độ']) await visible(page.getByLabel(name, { exact: true }));
   const compactHeight = await page.evaluate(() => document.documentElement.scrollHeight);
   assert.ok(compactHeight < 5000, 'The overview must not require scrolling through every exercise');
-  await visible(page.locator('.ch-roadmap-wires path').first());
   await noOverflow(page);
   await page.screenshot({ path: path.join(out,'roadmap-desktop.png') });
   const lastKey = await page.locator('.ch-roadmap-unit').last().getAttribute('id');
   await page.getByLabel('Nhảy đến chặng',{exact:true}).selectOption(lastKey.slice(5));
   await page.waitForFunction((id) => { const r=document.getElementById(id)?.querySelector('header').getBoundingClientRect();return r&&r.top>=0&&r.bottom<=innerHeight; },lastKey);
   assert.equal(await page.locator('.ch-roadmap-unit').last().locator('.ch-roadmap-unit-toggle').getAttribute('aria-expanded'),'true');
-  await page.getByRole('button',{name:'◎ Về bài đang học',exact:true}).click();
-  await page.waitForFunction(() => { const r=document.querySelector('.ch-roadmap-node.is-next').getBoundingClientRect();return r.top>=0&&r.bottom<=innerHeight; });
+  await page.locator('.ch-map-tools').getByRole('button',{name:'◎ Bài đang học',exact:true}).click();
+  await page.waitForFunction(() => { const r=document.querySelector('.ch-roadmap-unit .j-lesson.is-next a')?.getBoundingClientRect();return r&&r.top>=0&&r.bottom<=innerHeight; });
   await page.locator('.ch-roadmap-unit-toggle').nth(1).focus();
   await page.locator('.ch-roadmap-unit-toggle').nth(1).press('Enter');
   assert.equal(await page.locator('.ch-roadmap-unit-toggle').nth(1).getAttribute('aria-expanded'),'true');
   await page.locator('.ch-roadmap-unit-toggle').nth(1).press('Enter');
   assert.equal(await page.locator('.ch-roadmap-unit-toggle').nth(1).getAttribute('aria-expanded'),'false');
   await page.getByRole('button',{name:'Mở toàn bộ chặng',exact:true}).click();
-  await visible(page.locator('.ch-roadmap-node').last());
-  assert.equal(await page.locator('.ch-roadmap-node:visible').count(), catalog.length + CHALLENGES.length);
-  // Density must stay compact as the catalog grows; a fixed total height assumed 202 lessons.
-  const expanded = await page.evaluate(() => {
-    const grids = [...document.querySelectorAll('.ch-roadmap-grid')];
-    const rows = grids.reduce((sum, grid) => sum + Math.ceil(grid.children.length / 6), 0);
-    return {
-      height: document.documentElement.scrollHeight,
-      budget: 1000 + rows * 180 + grids.length * 150,
-      maxNodeHeight: Math.max(...[...document.querySelectorAll('.ch-roadmap-node')].map(node => node.getBoundingClientRect().height)),
-    };
-  });
-  assert.ok(expanded.maxNodeHeight <= 170, `Roadmap nodes remain compact: ${JSON.stringify(expanded)}`);
-  assert.ok(expanded.height < expanded.budget, `Expanded roadmap density: ${JSON.stringify(expanded)}`);
-  const firstGrid = page.locator('.ch-roadmap-grid').first();
-  await page.waitForFunction(()=>getComputedStyle(document.querySelector('.ch-roadmap-grid')).gridTemplateColumns.split(' ').length===6);
-  const pins = await firstGrid.locator('.ch-roadmap-node-icon').evaluateAll((els)=>els.slice(0,7).map((el)=>({x:el.getBoundingClientRect().x,y:el.getBoundingClientRect().y})));
-  assert.ok(pins[5].x>pins[0].x&&pins[6].y>pins[5].y,'The path wraps into the next row');
-  assert.ok(Math.abs(pins[6].x-pins[5].x)<2,'The connection continues from the end of the previous row');
+  await visible(page.locator('.ch-roadmap-unit .j-lesson a').last());
+  assert.equal(await page.locator('.ch-roadmap-unit .j-lesson a:visible').count(), catalog.length + CHALLENGES.length);
+  const links = await page.locator('.ch-roadmap-unit .j-lesson a').evaluateAll(anchors => anchors.map(anchor => ({ href: anchor.getAttribute('href'), height: anchor.getBoundingClientRect().height, title: anchor.querySelector('.j-title')?.textContent })));
+  assert.equal(new Set(links.map(link => link.href)).size, catalog.length + CHALLENGES.length, 'Every exercise remains reachable once');
+  assert.ok(links.every(link => link.href.startsWith('/challenges/') && link.title && link.height > 0 && link.height <= 160), 'Expanded chapters contain readable, compact native lesson rows');
+  assert.equal(await page.locator('ul[aria-label="Bài trong chặng"]').count(), await page.locator('.ch-roadmap-unit').count());
   await page.mouse.wheel(0,800);
   await page.waitForFunction(() => scrollY > 300);
-  assert.ok(await page.locator('.ch-hero').evaluate((el)=>el.getBoundingClientRect().bottom < 0),'The introduction scrolls away naturally');
+  assert.ok(await page.locator('.challenge-page > .page-head').evaluate((el)=>el.getBoundingClientRect().bottom < 0),'The introduction scrolls away naturally');
   assert.equal(await page.locator('.ch-roadmap-stages').evaluate((el)=>getComputedStyle(el).overflowY),'visible','The map has no nested scroller');
   await page.screenshot({path:path.join(out,'roadmap-expanded-desktop.png')});
   await page.getByRole('button',{name:'Thu gọn các chặng',exact:true}).click();
   assert.equal(await page.locator('.ch-roadmap-unit.is-expanded').count(),1);
-  await page.locator('.ch-roadmap-levels a').last().click();
-  const senior = page.locator('.ch-roadmap-unit').filter({has:page.locator('.ch-roadmap-unit-kicker').filter({hasText:/Senior/})}).first();
+  await difficulty.getByRole('button', { name: 'Senior', exact: true }).click();
+  const senior = page.locator('.ch-roadmap-unit').first();
   await visible(senior.locator('.ch-roadmap-unit-body'));
   assert.equal(await senior.locator('.ch-roadmap-unit-toggle').getAttribute('aria-expanded'),'true');
-  await page.waitForFunction((id) => document.getElementById(id)?.getBoundingClientRect().top < 40,await senior.getAttribute('id'));
-  console.log(`✓ Roadmap covers ${catalog.length} lessons + ${CHALLENGES.length} cases; compact overview, chapter/level jumps, keyboard expansion and continuous paths`);
+  assert.ok((await page.locator('.ch-roadmap-unit-kicker').allTextContents()).every(label => label.includes('Senior')), 'Level filter retains the selected chapters');
+  await difficulty.getByRole('button', { name: 'Tất cả', exact: true }).click();
+  assert.equal(await page.locator('.ch-roadmap-unit .j-lesson a').count(), catalog.length + CHALLENGES.length);
+  console.log(`✓ Catalog covers ${catalog.length} lessons + ${CHALLENGES.length} cases; compact native rows, chapter jumps, keyboard expansion and visible filters`);
 
   // Native simulations preserve the actual lesson view, highlighted source and frame narration.
   for (const id of ['binary-numbers','tcp-handshake','transactions-acid','event-loop','raft','collab-editing']) {
     await go(`/challenges/lab-${id}`);
     await visible(page.getByRole('button',{name:'Tái hiện bài toán →',exact:true}));
+    assert.equal(await page.locator('.native-tool-card').count(), 0, 'Do not show advanced tools before the learner starts');
+    const steps = page.getByRole('navigation', { name: 'Các bước thử thách', exact: true });
+    for (const label of ['1. Đọc đề', '2. Quan sát vấn đề', '3. Thử cách sửa', '4. Tự kiểm tra']) await visible(steps.getByRole('button', { name: label, exact: true }));
+    assert.equal(await page.locator('.ch-intake details').filter({ hasText: 'Chưa biết bắt đầu? Xem hướng dẫn' }).getAttribute('open'), null, 'Guidance is available without crowding the initial task');
     assert.ok((await page.locator('.ch-incident').innerText()).length > 70);
     await page.getByRole('button',{name:'Tái hiện bài toán →',exact:true}).click();
     await visible(page.locator('.native-stage svg'));
+    assert.equal(await page.locator('.native-tool-card').count(), 1);
     await page.getByRole('button',{name:'Bước tiếp',exact:true}).click();
     await page.getByRole('button',{name:'Code & log',exact:true}).click();
     assert.ok((await page.locator('.native-tools').innerText()).length > 100);
@@ -126,7 +125,7 @@ try {
   assert.equal((await page.request.get(`${base}/api/me`)).status(),200,'Test session must be authenticated');
   await go('/challenges/lab-id-generation');
   await page.getByRole('button',{name:'Tái hiện bài toán →',exact:true}).click();
-  await page.getByRole('button',{name:'3. Thử phương án',exact:true}).click();
+  await page.getByRole('button',{name:'3. Thử cách sửa',exact:true}).click();
   await page.locator('#native-hypothesis').fill('Hai node cùng worker ID có thể phát ID trùng khi timestamp và sequence trùng.');
   await page.getByRole('button',{name:'Đối chiếu và kiểm chứng →',exact:true}).click();
   const savedPractice = (id) => page.waitForResponse((r) => r.url().endsWith(`/practice/${id}`) && r.request().method()==='PUT');
@@ -213,7 +212,8 @@ try {
   await visible(page.locator('.ch-roadmap-map'));
   await noOverflow(page);
   assert.ok(await page.evaluate(()=>document.documentElement.scrollHeight)<6500,'Mobile overview must remain compact');
-  await visible(page.locator('.ch-roadmap-wires path').first());
+  await visible(page.locator('.ch-roadmap-unit .j-lesson a').first());
+  assert.equal(await page.locator('.ch-roadmap-grid,.ch-roadmap-wires').count(), 0);
   await page.screenshot({path:path.join(out,'roadmap-mobile.png')});
   await page.setViewportSize({width:1600,height:1000});
   await page.getByRole('button',{name:'Đổi giao diện sáng/tối',exact:true}).click();

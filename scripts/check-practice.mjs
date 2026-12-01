@@ -16,7 +16,8 @@ const fail = (msg) => {
 try {
   const { lessonById } = await vite.ssrLoadModule('/src/lessons/index.ts');
   const { PHASES } = await vite.ssrLoadModule('/src/lessons/track.ts');
-  const { ITEMS } = await vite.ssrLoadModule('/src/practice/index.ts');
+  const { ALL_ITEMS: ITEMS, ITEMS: active, PRACTICE_CURATION } = await vite.ssrLoadModule('/src/practice/index.ts');
+  if(PRACTICE_CURATION.calculation>active.length*.1)fail('Kho chính vượt giới hạn 10% tính toán');
   const phases = new Set(PHASES.map((p) => p.key));
   const ids = new Set();
   const pos = [0, 0, 0, 0];
@@ -32,7 +33,21 @@ try {
     if (!it.prompt?.trim()) fail(`${it.id}: thiếu câu hỏi`);
     kinds[it.kind] = (kinds[it.kind] ?? 0) + 1;
     if (it.moduleOnly && (!it.family || !it.context?.trim() || !['case','model'].includes(it.origin))) fail(`${it.id}: thiếu nguồn, họ tình huống hoặc bối cảnh`);
-    if (it.kind === 'boolean') {
+    if(it.kind==='query') {
+      if(it.dialect!=='SQLite'||!it.tables?.length||!it.columns?.length||!it.setup?.trim()||!it.explain?.trim()||!/^\s*(SELECT|WITH)\b/i.test(it.sql)||!/\bORDER BY\b/i.test(it.sql))fail(`${it.id}: SQL fixture thiếu dữ kiện, thứ tự hoặc lời giải`);
+      for(const row of it.expected??[])if(row.length!==it.columns.length||row.some((c)=>!(c===null||typeof c==='string'||typeof c==='number'&&Number.isFinite(c))))fail(`${it.id}: hàng đáp án SQL không hợp lệ`);
+      for(const t of it.tables??[])if(!t.name?.trim()||!t.columns?.length||t.rows.some((r)=>r.length!==t.columns.length))fail(`${it.id}: bảng fixture không hợp lệ`);
+    } else if(it.kind==='testlab') {
+      if(!it.contract?.trim()||!it.explain?.trim()||!(it.budget>0)||!(it.faults?.length>=2)||!(it.tests?.length>=3&&it.tests.length<=12))fail(`${it.id}: thiếu hợp đồng/test/budget`);
+      const faultIds=new Set(it.faults.map((f)=>f.id));
+      if(faultIds.size!==it.faults.length)fail(`${it.id}: fault ID trùng`);
+      for(const t of it.tests)if(!t.input?.trim()||!t.expected?.trim()||!t.why?.trim()||!(t.cost>0)||t.catches.some((id)=>!faultIds.has(id)))fail(`${it.id}: test case không hợp lệ`);
+    } else if(it.kind==='investigation') {
+      if(!it.symptoms?.trim()||!it.explain?.trim()||!(it.budget>0)||!(it.tools?.length>=2)||it.hypotheses?.filter((h)=>h.correct).length!==1)fail(`${it.id}: ca điều tra thiếu dữ kiện hoặc đáp án`);
+      if(new Set(it.tools.map((t)=>t.id)).size!==it.tools.length)fail(`${it.id}: tool ID trùng`);
+      for(const t of it.tools)if(!t.label?.trim()||!t.output?.trim()||!(t.cost>0))fail(`${it.id}: tool không hợp lệ`);
+      if(!it.evidenceSets?.length||it.evidenceSets.some((set)=>!set.length||set.some((id)=>!it.tools.some((t)=>t.id===id))))fail(`${it.id}: chuỗi bằng chứng không hợp lệ`);
+    } else if (it.kind === 'boolean') {
       if (!(it.statements?.length >= 2 && it.statements.length <= 8)) fail(`${it.id}: cần 2–8 nhận định`);
       for(const s of it.statements??[]) if(!s.text?.trim()||typeof s.correct!=='boolean'||!s.why?.trim()) fail(`${it.id}: nhận định thiếu nội dung/đáp án/giải thích`);
     } else if(it.kind==='match') {
@@ -97,6 +112,7 @@ try {
   const choice = pos.reduce((a, b) => a + b, 0);
   // Giao diện xáo lựa chọn mỗi lần làm, nhưng vẫn cảnh báo nếu nội dung viết lệch quá (dễ lộ khi đọc mã nguồn/xuất dữ liệu)
   console.log(`${ITEMS.length} câu · theo dạng: ${JSON.stringify(kinds)} · vị trí đáp án đúng (một đáp án): ${pos.join('/')}`);
+  console.log(`Kho chính: ${active.length}; suy luận: ${PRACTICE_CURATION.reasoning}; tính toán: ${PRACTICE_CURATION.calculation} (${(100*PRACTICE_CURATION.calculation/active.length).toFixed(2)}%); kho bổ trợ giữ ID: ${PRACTICE_CURATION.archived.length}`);
   for (const p of PHASES) {
     const its = ITEMS.filter((it) => it.phase === p.key);
     const adv = its.filter((it) => ['multi', 'order', 'estimate', 'review'].includes(it.kind)).length;

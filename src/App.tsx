@@ -1,4 +1,5 @@
-import { useEffect, useState } from 'react';
+import { lazy, Suspense, useEffect, useState } from 'react';
+import type { ComponentType, LazyExoticComponent } from 'react';
 import { CommandPalette } from './engine/CommandPalette';
 import { LessonPage } from './engine/LessonPage';
 import { SiteFooter, SiteHeader } from './engine/SiteChrome';
@@ -12,8 +13,34 @@ import { PracticePage } from './pages/Practice';
 import { ChallengesPage } from './pages/Challenges';
 import { NativeChallengePage } from './pages/NativeChallenge';
 import { IncidentsPage } from './pages/Incidents';
+import { OptionalWorkspace } from './pages/OptionalWorkspace';
 import { href, useRoute } from './router';
 import { applyMeta } from './seo';
+
+const CurriculumPage = lazy(() => import('./pages/Curriculum').then(module => ({ default: module.CurriculumPage })));
+
+// In-progress workspaces must not prevent the rest of the application from loading.
+// Vite adds a matching module to this map when its source file becomes available.
+const workspaceModules = import.meta.glob<Record<string, unknown>>([
+  './pages/Learning.tsx',
+  './pages/Workshop.tsx',
+  './pages/Analysis.tsx',
+]);
+
+function optionalWorkspace<Props extends object>(path: string, exportName: string, title: string): ComponentType<Props> | LazyExoticComponent<ComponentType<Props>> {
+  const load = workspaceModules[path];
+  if (!load) return () => <OptionalWorkspace title={title} />;
+  return lazy(async () => {
+    const module = await load();
+    const Page = module[exportName] as ComponentType<Props> | undefined;
+    if (!Page) throw new Error(`Workspace module ${path} does not export ${exportName}`);
+    return { default: Page };
+  });
+}
+
+const LearningPage = optionalWorkspace<Record<string, never>>('./pages/Learning.tsx', 'LearningPage', 'Không gian cá nhân');
+const WorkshopPage = optionalWorkspace<{ labId?: string }>('./pages/Workshop.tsx', 'WorkshopPage', 'Xưởng Backend');
+const AnalysisPage = optionalWorkspace<{ caseId?: string }>('./pages/Analysis.tsx', 'AnalysisPage', 'Phân tích Backend');
 
 export function App() {
   const route = useRoute();
@@ -46,6 +73,10 @@ export function App() {
   }, []);
 
   // Trang bài học là một "ứng dụng" riêng: rail chủ đề + mục lục + vùng học, không có header/footer của site
+  if (route.name === 'curriculum' && route.lessonId) {
+    return <><Suspense fallback={<div className="page" role="status">Đang mở không gian học…</div>}><CurriculumPage track={route.track} group={route.group} lessonId={route.lessonId} /></Suspense><CommandPalette open={palette} onClose={() => setPalette(false)} /></>;
+  }
+
   if (route.name === 'lesson') {
     return (
       <>
@@ -67,11 +98,18 @@ export function App() {
       <SiteHeader route={route} />
       <main className={`main main-${route.name}`}>
         {route.name === 'home' && <Home />}
+        {route.name === 'curriculum' && <Suspense fallback={<div className="page" role="status">Đang mở không gian học…</div>}><CurriculumPage track={route.track} group={route.group} /></Suspense>}
         {route.name === 'path' && <PathPage />}
         {route.name === 'library' && <Library />}
         {route.name === 'me' && <MePage />}
+        {(route.name === 'learn' || route.name === 'workshop') && (
+          <Suspense fallback={<div className="page" role="status">Đang mở không gian học…</div>}>
+            {route.name === 'learn' ? <LearningPage /> : <WorkshopPage key={route.labId ?? 'catalog'} labId={route.labId} />}
+          </Suspense>
+        )}
         {route.name === 'review' && <ReviewPage />}
         {route.name === 'practice' && <PracticePage />}
+        {route.name === 'analysis' && <Suspense fallback={<div className="page" role="status">Đang mở bài phân tích…</div>}><AnalysisPage key={route.caseId ?? 'catalog'} caseId={route.caseId} /></Suspense>}
         {route.name === 'challenges' && <ChallengesPage id={route.challengeId} />}
         {route.name === 'incidents' && <IncidentsPage />}
         {route.name === 'course' && <CoursePage key={route.course} sec={route.course} />}

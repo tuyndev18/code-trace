@@ -1,0 +1,11 @@
+/* The drawing workspace shares the site's design system, independently of its
+   evolving canvas layout. No layout or diagram behavior is defined here. */
+.al-page,.al-studio { font-family: var(--font)!important; }
+:is(.al-page,.al-studio) :is(button,input,select,textarea) { font-family: var(--font)!important; }
+:is(.al-page,.al-studio) :is(h1,h2,h3,h4) { font-family: var(--hand)!important; font-weight: 400!important; letter-spacing: normal!important; }
+:is(.al-page,.al-studio) [data-analysis-diagram] { font-family: var(--hand)!important; }
+:is(.al-page,.al-studio) .btn { padding: 9px 18px; border: 1.5px solid var(--line-2); border-radius: 11px; font-size: 13.5px; font-weight: 700; background: var(--panel); color: var(--text); }
+:is(.al-page,.al-studio) .btn:not(.is-primary)::after { display: block; }
+:is(.al-page,.al-studio) .btn.is-primary { background: var(--text); border-color: var(--text); color: var(--bg); border-radius: 12px; }
+:is(.al-page,.al-studio) .btn:hover { background: var(--panel-2); text-decoration: none; }
+:is(.al-page,.al-studio) .btn.is-primary:hover { background: color-mix(in srgb,var(--text) 86%,var(--bg)); border-color: var(--text); }

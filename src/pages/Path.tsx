@@ -1,7 +1,7 @@
 import { useState } from 'react';
 import { useProgress } from '../engine/progress';
 import { useMastered } from '../engine/mastery';
-import { LEVEL_COLOR, PHASES, TRACK, phaseLessons, trackLessons, type Level, type Phase } from '../lessons/track';
+import { LEVEL_COLOR, PHASES, phaseLessons, trackLessons, type Level, type Phase } from '../lessons/track';
 import type { Lesson } from '../engine/types';
 import { mastery, todayKey, useMeReady, usePractice, useServerToday } from '../engine/me';
 import { phaseItems } from '../practice';
@@ -12,8 +12,6 @@ import { IconArrow } from '../engine/Icons';
 import { ProgressBar } from './Home';
 import { KIND_META, KIND_ORDER } from '../practice/grade';
 import { Journey, type JRow, type JState } from './Journey';
-
-const LEVELS: Level[] = LEVEL_INFO.map((l) => l.id);
 
 /**
  * Cuối mỗi chặng: luyện tập có đáp án (chấm màu = mức nắm vững từng câu), mini project, bài đọc thêm.
@@ -121,11 +119,7 @@ export function PathPage() {
     <div className="page path-page">
       <header className="page-head">
         <h1 className="page-title">Lộ trình học</h1>
-        <p className="page-sub">{TRACK.description}</p>
-        <p className="page-note">
-          Lộ trình chọn sẵn bài cốt lõi từ nhiều <a href={href.library()}>chủ đề</a> và xếp theo thứ tự nên học. Muốn học sâu một mảng thì vào
-          từng chủ đề.
-        </p>
+        <p className="page-sub">Học theo thứ tự từ nền tảng đến thiết kế hệ thống, qua các bài học và luyện tập.</p>
         <div className="path-progress">
           <div>
             <ProgressBar value={d} total={all.length} />
@@ -142,39 +136,27 @@ export function PathPage() {
         </div>
       </header>
 
-      <div className="level-ladder" role="tablist" aria-label="Lọc theo cấp độ">
-        <button role="tab" aria-selected={level === 'all'} className={`ladder-step ${level === 'all' ? 'is-on' : ''}`} onClick={() => setLevel('all')}>
-          <b>Tất cả</b>
-          <small>{PHASES.length} chặng</small>
+      <div className="seg" role="tablist" aria-label="Lọc theo cấp độ" style={{ flexWrap: 'wrap' }}>
+        <button role="tab" aria-selected={level === 'all'} className={level === 'all' ? 'is-on' : ''} onClick={() => setLevel('all')}>
+          Tất cả
         </button>
-        {LEVEL_INFO.map((lv) => {
-          const phases = PHASES.filter((p) => p.level === lv.id);
-          const core = phases.flatMap((p) => p.core);
-          const d = core.filter((id) => done.has(id)).length;
-          return (
-            <button
-              key={lv.id}
-              role="tab"
-              aria-selected={level === lv.id}
-              className={`ladder-step lvl-${lv.id.toLowerCase()} ${level === lv.id ? 'is-on' : ''}`}
-              onClick={() => setLevel(lv.id)}
-              title={lv.desc}
-            >
-              <b>{lv.id}</b>
-              <small>{lv.years}</small>
-              <ProgressBar value={d} total={core.length} />
-              <small>
-                {phases.length} chặng · {d}/{core.length} đã xem
-                {signedIn && <> · {core.filter((id) => mastered.has(id)).length} nắm</>}
-              </small>
-            </button>
-          );
-        })}
+        {LEVEL_INFO.map((lv) => (
+          <button
+            key={lv.id}
+            role="tab"
+            aria-selected={level === lv.id}
+            className={level === lv.id ? 'is-on' : ''}
+            onClick={() => setLevel(lv.id)}
+            title={lv.desc}
+          >
+            {lv.id}
+          </button>
+        ))}
       </div>
       <p className="seg-desc">
         {level === 'all'
-          ? `${PHASES.length} chặng qua ${LEVELS.length} cấp độ: ${LEVELS.join(' → ')}. Chọn một cấp độ để xem riêng.`
-          : `${level} (${LEVEL_INFO.find((l) => l.id === level)!.years}): ${LEVEL_INFO.find((l) => l.id === level)!.desc.toLowerCase()}.`}
+          ? 'Học lần lượt từ Fresher đến Senior, hoặc chọn cấp độ muốn xem.'
+          : `${level}: ${LEVEL_INFO.find((l) => l.id === level)!.desc}.`}
       </p>
 
       <Journey rows={rows} />

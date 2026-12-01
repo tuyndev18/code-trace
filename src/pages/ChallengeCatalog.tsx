@@ -15,7 +15,7 @@ export function ChallengeCatalog({ data }: { data: ChallengeData }) {
   const [topic, setTopic] = useState('Tất cả');
   const [query, setQuery] = useState('');
   const [status, setStatus] = useState('all');
-  const [destination, setDestination] = useState<{ key: string; serial: number }>();
+  const [level, setLevel] = useState('all');
   const nativeProgress = (data.lessonProgress ?? []).filter((p) => !p.needsRecheck);
   const done = nativeProgress.length + data.progress.filter((p) => p.solved).length;
   const total = NATIVE_LESSONS.length + CHALLENGES.length;
@@ -24,7 +24,8 @@ export function ChallengeCatalog({ data }: { data: ChallengeData }) {
   const nativeDone = (id: string) => nativeProgress.find((p) => p.lessonId === id);
   const bonusDone = (id: string) => data.progress.find((p) => p.challengeId === id);
   const matches = (title: string, description: string, section: string, complete: boolean, due?: string) => (topic === 'Tất cả' || section === topic) && fold(`${title} ${description}`).includes(fold(query)) && (status === 'all' || (status === 'new' ? !complete : Boolean(due && due <= data.today)));
-  const rows: JRow[] = CHALLENGE_GROUPS.map((g, i) => {
+  const rows: JRow[] = CHALLENGE_GROUPS.filter(g => level === 'all' || g.level === level).map((g) => {
+    const i = CHALLENGE_GROUPS.indexOf(g);
     const lessons = g.ids.map(lessonById).filter((l) => l !== undefined);
     const bonus = g.cases;
     const visible = lessons.filter((l) => matches(l.title, l.summary, l.section, Boolean(nativeDone(l.id)), nativeDone(l.id)?.dueDay));
@@ -42,12 +43,10 @@ export function ChallengeCatalog({ data }: { data: ChallengeData }) {
   }).filter((r) => r.groups.length > 0);
   return <>
     <div className="path-progress ch-roadmap-progress"><div><ProgressBar value={done} total={total} /><small>Đã hoàn thành {done}/{total} thử thách</small></div>{next && <a className="btn is-primary" href={href.challenges(`lab-${next.id}`)}>{done ? 'Tiếp tục lộ trình →' : 'Bắt đầu lộ trình →'}</a>}</div>
-    <div className="ch-roadmap-levels ch-four-levels" aria-label="Từ cơ bản đến nâng cao">{LEVELS.map((level, i) => {
-      const group = NATIVE_GROUPS.find((g) => g.level === level.id);
-      return <a key={level.id} href={`#step-${group?.key}`} onClick={(e) => { if (group && !e.metaKey && !e.ctrlKey && !e.shiftKey && !e.altKey) { e.preventDefault(); setDestination((old) => ({ key: group.key, serial: (old?.serial ?? 0) + 1 })); } }} style={{ color: LEVEL_COLOR[level.id] }}><span>{i+1}</span><b>{level.id}</b><small>{level.years} · {NATIVE_LESSONS.filter((l) => l.level === level.id).length} thử thách theo bài</small></a>;
-    })}</div>
-    <details className="ch-roadmap-filters"><summary>Tìm nhanh hoặc lọc theo nhóm kiến thức</summary><div className="ch-catalog-tools"><label>Tìm bài toán<input type="search" value={query} onChange={(e) => setQuery(e.target.value)} placeholder="Ví dụ: mất cập nhật, deadlock, cache…" /></label><label>Nhóm kiến thức<select value={topic} onChange={(e) => setTopic(e.target.value)}><option>Tất cả</option>{Object.entries(SECTION_LABEL).filter(([id]) => NATIVE_LESSONS.some((l) => l.section === id)).map(([id,title]) => <option key={id} value={id}>{title}</option>)}</select></label><label>Tiến độ<select value={status} onChange={(e) => setStatus(e.target.value)}><option value="all">Tất cả</option><option value="new">Chưa giải xong</option><option value="due">Đến hạn ôn</option></select></label></div></details>
-    <ChallengeRoadmap rows={rows} destination={destination} />
+    <div className="seg chip-row" role="group" aria-label="Độ khó thử thách"><button className={level === 'all' ? 'is-on' : ''} aria-pressed={level === 'all'} onClick={() => setLevel('all')}>Tất cả</button>{LEVELS.map(item => <button key={item.id} className={level === item.id ? 'is-on' : ''} aria-pressed={level === item.id} onClick={() => setLevel(item.id)}>{item.id}</button>)}</div>
+    <p className="muted small">Mới bắt đầu? Chọn Fresher và làm lần lượt từng bài trong chặng đang mở.</p>
+    <div className="ch-catalog-tools"><label>Tìm bài toán<input type="search" value={query} onChange={(e) => setQuery(e.target.value)} placeholder="Ví dụ: mất dữ liệu, phản hồi chậm…" /></label><label>Nhóm kiến thức<select value={topic} onChange={(e) => setTopic(e.target.value)}><option>Tất cả</option>{Object.entries(SECTION_LABEL).filter(([id]) => NATIVE_LESSONS.some((l) => l.section === id)).map(([id,title]) => <option key={id} value={id}>{title}</option>)}</select></label><label>Tiến độ<select value={status} onChange={(e) => setStatus(e.target.value)}><option value="all">Tất cả</option><option value="new">Chưa giải xong</option><option value="due">Đến hạn ôn</option></select></label></div>
+    <ChallengeRoadmap rows={rows} />
     {rows.length === 0 && <p className="ch-empty">Không có bài phù hợp bộ lọc. Hãy đổi từ khóa hoặc nhóm kiến thức.</p>}
   </>;
 }

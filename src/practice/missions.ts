@@ -27,7 +27,7 @@ export const MISSIONS:Mission[]=[
   flow('outbox','transactional-outbox','Đơn hàng không làm mất sự kiện','DB và broker là hai hệ thống riêng. Ráp luồng transactional outbox; relay có thể gửi lại, consumer phải chống trùng.', ['BEGIN transaction DB','Ghi đơn hàng và bản ghi outbox trong cùng transaction','COMMIT transaction DB','Relay đọc outbox đã commit và gửi broker','Consumer xử lý idempotent theo event_id'],'Không gửi broker trước commit. Outbox vẫn có thể phát lặp; tính đúng còn cần consumer idempotent.'),
   flow('cache','cache-aside','Dựng cache từ một lượt miss','Ráp luồng cache-aside khi key chưa tồn tại. Bài này chỉ có một request; chưa xét stampede.', ['Đọc cache theo key','Xác nhận cache miss','Đọc dữ liệu từ database','Ghi dữ liệu hoàn chỉnh vào cache kèm TTL','Trả dữ liệu cho client'],'Chỉ cache kết quả đã dựng hoàn chỉnh. Với nhiều request đồng thời cần cơ chế chống dựng trùng.'),
   patch('sql','web-security','Khóa đường SQL injection','Giá trị email đến từ request. Chọn các mảnh để truyền dữ liệu tách khỏi SQL; đây là bài ráp bản vá, không chạy code.', 'const sql = {{query}};\nconst rows = await db.query(sql, {{values}});', [
-    {key:'query',label:'Câu SQL',options:['"SELECT id FROM users WHERE email = $1"','"SELECT id FROM users WHERE email = " + email'],answer:0,why:'Placeholder tách cấu trúc SQL khỏi dữ liệu người dùng.'},
+    {key:'query',label:'Câu SQL',options:['"SELECT id FROM users WHERE email = $1"',`"SELECT id FROM users WHERE email = '" + email + "'"`],answer:0,why:'Placeholder tách cấu trúc SQL khỏi dữ liệu người dùng.'},
     {key:'values',label:'Tham số',options:['email.trim()','[email]'],answer:1,why:'Truyền mảng giá trị theo giao thức query parameter của driver trong ví dụ.'},
   ]),
   patch('counter','threads-sync','Không làm mất lượt tăng','Nhiều request cùng tăng counter trong PostgreSQL. Hoàn thiện một câu cập nhật nguyên tử.', 'UPDATE posts\nSET likes = {{increment}}\nWHERE id = {{id}}\nRETURNING likes;', [
@@ -53,5 +53,6 @@ export function gradeMission(m:Mission,answer:number[]) {
 export function missionPlan(mode:MissionMode,state:Map<string,{result:number}>,random= Math.random):string[] {
   const pool=MISSIONS.filter(m=>mode==='mix'||m.mode===mode).map(m=>({m,rank:state.has(m.id)?state.get(m.id)!.result===2?3:state.get(m.id)!.result/2:1,tie:random()})).sort((a,b)=>a.rank-b.rank||a.tie-b.tie);
   if(mode!=='mix')return pool.map(x=>x.m.id);
-  const plan:string[]=[];for(let round=0;round<2;round++)for(const kind of ['flow','patch','capacity']){const pick=pool.find(x=>x.m.mode===kind&&!plan.includes(x.m.id));if(pick)plan.push(pick.m.id);}return plan;
+  // Phiên 6 lượt không có chỗ cho một bài tính nếu giữ ngưỡng 10%; capacity là sân chọn riêng.
+  const plan:string[]=[];for(let round=0;round<3;round++)for(const kind of ['flow','patch']){const pick=pool.find(x=>x.m.mode===kind&&!plan.includes(x.m.id));if(pick)plan.push(pick.m.id);}return plan;
 }

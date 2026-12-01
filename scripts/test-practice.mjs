@@ -68,7 +68,7 @@ try {
   const byId=new Map(items.map((x)=>[x.id,x]));
   assert.equal(new Set(ids.map((id)=>byId.get(id).family)).size,40,'Avoid repeated parameter family while other families remain');
   const oneFamily=items.filter((it)=>it.family==='model-worker-pool');
-  assert.equal(selectQuestions(oneFamily,40).length,40,'Narrow filters still fill sessions');
+  assert.equal(selectQuestions(oneFamily,40).length,0,'A calculation-only filter must not bypass the 10% reasoning-first quiz policy');
   assert.equal(selectQuestions([],10).length,0);
   const known=new Set(items.map((it)=>it.id)),run={version:1,ids:ids.slice(0,3),results:[2,1],startedAt:'2026-11-30T00:00:00Z',label:'Quiz'};
   assert.deepEqual(parseRun(JSON.stringify(run),known),run);

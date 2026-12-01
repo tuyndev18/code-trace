@@ -20,7 +20,7 @@ const plugins=isolated?[{name:'practice-isolated-fixture',enforce:'pre',load(id)
 }}]:[];
 const content=await createServer({plugins,server:{middlewareMode:true,hmr:false},appType:'custom',logLevel:'error'});
 let items;
-try{items=(await content.ssrLoadModule('/src/practice/index.ts')).ITEMS;}finally{await content.close();}
+try{items=(await content.ssrLoadModule('/src/practice/index.ts')).ALL_ITEMS;}finally{await content.close();}
 const env={...process.env,PORT:'8813',DATABASE_PATH:dbPath,SERVE_STATIC:'false',AUTO_BUILD:'false',COOKIE_SECURE:'false',APP_URL:base,API_URL:backend,GITHUB_CLIENT_ID:'practice-test',GITHUB_CLIENT_SECRET:'practice-test',GOOGLE_CLIENT_ID:'',GOOGLE_CLIENT_SECRET:''};
 function start(args){
   const proc=spawn(process.execPath,args,{env,stdio:['ignore','pipe','pipe']});let logs='';
@@ -34,7 +34,7 @@ async function noOverflow(page){const size=await page.evaluate(()=>({width:inner
 async function go(page,route='/practice'){
   await page.goto(base+route,{waitUntil:'domcontentloaded',timeout:60000});
   await page.locator('.quiz-hero').waitFor({state:'visible',timeout:30000});
-  await page.locator('.quiz-bank-details > summary').click();
+  if(await page.locator('.quiz-bank-details').getAttribute('open')===null)await page.locator('.quiz-bank-details > summary').click();
 }
 async function injectRun(page,chosen,account='guest',results=[]){
   const run={version:1,ids:chosen.map((it)=>it.id),results,startedAt:new Date().toISOString(),label:'Kiểm thử tương tác'};
@@ -71,6 +71,25 @@ async function answer(page,item,correct=true){
       await card.locator('fieldset').nth(i).getByRole('radio',{name:opt.text,exact:true}).check();
     }
     await card.getByRole('button',{name:/Nộp bài/}).click();
+  }else if(item.kind==='query'){
+    if(correct&&item.expected.length===0)await card.getByRole('checkbox',{name:'Không có hàng kết quả',exact:true}).check();
+    else{
+      const rows=correct?item.expected:[item.columns.map(()=> 'WRONG')];
+      while(await card.locator('.field-answer-table tbody tr').count()<rows.length)await card.getByRole('button',{name:'+ Thêm hàng',exact:true}).click();
+      for(let i=0;i<rows.length;i++)for(let j=0;j<item.columns.length;j++)await card.getByRole('textbox',{name:`Hàng ${i+1}, ${item.columns[j]}`,exact:true}).fill(rows[i][j]===null?'NULL':String(rows[i][j]));
+    }
+    await card.getByRole('button',{name:'Kiểm tra kết quả SQL',exact:true}).click();
+  }else if(item.kind==='testlab'){
+    let picked=[];
+    if(correct){for(let mask=1;mask<2**item.tests.length;mask++){const indexes=item.tests.flatMap((_,i)=>mask&(1<<i)?[i]:[]),cost=indexes.reduce((n,i)=>n+item.tests[i].cost,0),covered=new Set(indexes.flatMap((i)=>item.tests[i].catches));if(cost<=item.budget&&item.faults.every((f)=>covered.has(f.id))){picked=indexes;break;}}}
+    else picked=[item.tests.findIndex((t)=>t.catches.length===0)];
+    for(const i of picked)await card.locator('.field-test').filter({has:page.locator('strong',{hasText:item.tests[i].input})}).getByRole('checkbox').check();
+    await card.getByRole('button',{name:'Chấm bộ kiểm thử',exact:true}).click();
+  }else if(item.kind==='investigation'){
+    const evidence=correct?item.evidenceSets[0]:[item.tools[0].id];
+    for(const id of evidence){const t=item.tools.find((x)=>x.id===id);await card.getByRole('button',{name:`${t.label} · ${t.cost} điểm`,exact:true}).click();}
+    const h=item.hypotheses.find((h)=>Boolean(h.correct)===correct);await card.getByRole('radio',{name:h.text,exact:true}).check();
+    await card.getByRole('button',{name:'Chốt kết luận',exact:true}).click();
   }else if(item.kind==='multi'){
     for(const opt of item.options.filter((o)=>o.correct))await card.getByRole('button').filter({hasText:opt.text}).click();
     await card.locator('.pc-submit button').click();
@@ -99,9 +118,10 @@ try{
   const context=await browser.newContext({viewport:{width:1440,height:1000},reducedMotion:'reduce'}),page=await context.newPage(),errors=[];
   page.on('pageerror',(e)=>errors.push(e.message));
   await go(page);
-  assert.match(await page.locator('.quiz-pills').innerText(),/13 dạng/);
+  assert.equal(await page.getByLabel('Dạng câu').locator('option').count(),17);
+  assert.equal(await page.locator('.quiz-fieldwork-grid > button').count(),3);
   assert.equal(await page.locator('.quiz-question-row').count(),12);
-  assert.equal(await page.locator('.site-nav').getByRole('link',{name:'Luyện tập',exact:true}).count(),1);
+  assert.equal(await page.locator('.site-nav').getByRole('button',{name:'Luyện tập',exact:true}).count(),1);
   await noOverflow(page);await page.screenshot({path:path.join(out,'practice-desktop.png'),fullPage:true});
   await page.locator('.quiz-modes').getByRole('button',{name:/Đến hạn ôn/}).click();
   assert.equal(await page.locator('.quiz-question-row').count(),0);
@@ -118,7 +138,7 @@ try{
   assert.equal(JSON.parse(await page.evaluate(()=>localStorage.getItem('codetrace.quiz.guest.v1'))).startedAt,initial.startedAt);
   console.log('✓ Public hub, filters/search, pagination, balanced quiz, pause and reload recovery');
 
-  for(const kind of ['predict','debug','tradeoff','multi','order','estimate','review','open','boolean','match','cloze','numeric','incident']){
+  for(const kind of ['predict','debug','tradeoff','multi','order','estimate','review','open','boolean','match','cloze','numeric','incident','query','testlab','investigation']){
     const item=kind==='numeric'?items.find((it)=>it.kind===kind&&it.fields.some((f)=>f.answer<0)):items.find((it)=>it.kind===kind);
     await injectRun(page,[item]);
     await answer(page,item);
@@ -126,7 +146,7 @@ try{
     assert.match(await page.locator('.quiz-result h1').innerText(),/1\/1/);
     const saved=await page.evaluate((id)=>JSON.parse(localStorage.getItem('codetrace.practice.guest.v1')).find((p)=>p.id===id),item.id);
     assert.equal(saved.result,2,`${kind} persists guest result`);
-    if(['boolean','match','cloze','numeric','incident'].includes(kind)){
+    if(['boolean','match','cloze','numeric','incident','query','testlab','investigation'].includes(kind)){
       await injectRun(page,[item]);await answer(page,item,false);await page.locator('.quiz-result').waitFor();
       assert.match(await page.locator('.quiz-result h1').innerText(),/0\/1/);
     }
@@ -151,7 +171,7 @@ try{
   await page.getByRole('button',{name:'← Tạm dừng',exact:true}).click();await noOverflow(page);
   await page.screenshot({path:path.join(out,'practice-mobile.png'),fullPage:true});
   await page.evaluate(()=>document.documentElement.dataset.theme='dark');await noOverflow(page);await page.screenshot({path:path.join(out,'practice-dark.png'),fullPage:true});
-  for(const kind of ['cloze','match','numeric','incident']){
+  for(const kind of ['cloze','match','numeric','incident','query','testlab','investigation']){
     await injectRun(page,[items.find((it)=>it.kind===kind)]);await noOverflow(page);
     if(kind==='incident')await page.screenshot({path:path.join(out,'practice-mobile-incident.png'),fullPage:true});
   }
@@ -169,7 +189,7 @@ try{
   const signedPage=await signed.newPage();
   await go(signedPage);
   // Cookie name is deliberately read from the app contract below if changed.
-  assert.match(await signedPage.locator('.quiz-overview').innerText(),/Đồng bộ kết quả/);
+  assert.match(await signedPage.locator('.quiz-compact-stats').innerText(),/Đồng bộ tài khoản/);
   const accountItem=items.find((it)=>it.kind==='cloze');
   await injectRun(signedPage,[accountItem],`user-${uid}`);await answer(signedPage,accountItem);await signedPage.locator('.quiz-result').waitFor();
   await signedPage.waitForTimeout(200);

@@ -2,7 +2,7 @@
  * Chấm điểm các dạng câu luyện tập. Hàm thuần, không phụ thuộc giao diện.
  * Mọi hàm trả về `result` (0 sai / 1 đúng một phần / 2 đúng) và `score` trong [0, 1] để lưu lên server.
  */
-import type { PracticeKind } from './types';
+import type { Cell, InvestigationItem, PracticeKind, QueryItem, TestLabItem } from './types';
 
 export interface Grade {
   result: 0 | 1 | 2;
@@ -41,7 +41,7 @@ export function gradeSet(picked: Iterable<number>, correct: Iterable<number>): G
   const wrong = p.size - hits;
   const missed = c.size - hits;
   const score = c.size ? Math.max(0, (hits - wrong) / c.size) : 0;
-  const result = wrong === 0 && missed === 0 ? 2 : score >= 0.5 ? 1 : 0;
+  const result = c.size > 0 && wrong === 0 && missed === 0 ? 2 : score >= 0.5 ? 1 : 0;
   return { result, score: round2(score), hits, wrong, missed };
 }
 
@@ -68,7 +68,7 @@ function lis(a: number[]): number {
 export function gradeOrder(answer: number[]): Grade & { keep: number } {
   const n = answer.length;
   const keep = lis(answer);
-  const exact = answer.every((x, i) => x === i);
+  const exact = n > 0 && answer.every((x, i) => x === i);
   const score = n ? keep / n : 0;
   return { result: exact ? 2 : score >= 0.6 ? 1 : 0, score: round2(exact ? 1 : score), keep };
 }
@@ -142,10 +142,43 @@ export const KIND_META: Record<PracticeKind, { icon: string; label: string; hint
   cloze: { icon: '⌨', label: 'Điền bản vá', hint: 'Hoàn thiện code, SQL hoặc cấu hình theo hợp đồng' },
   numeric: { icon: '∑', label: 'Tính ngân sách', hint: 'Tính nhiều đại lượng và kiểm tra đơn vị, ngưỡng tài nguyên' },
   incident: { icon: '⌁', label: 'Xử lý sự cố', hint: 'Chẩn đoán, khắc phục và chọn bằng chứng kiểm chứng' },
+  query: { icon: '▤', label: 'Đọc kết quả SQL', hint: 'Suy luận bảng kết quả từ dữ liệu, NULL, JOIN và window' },
+  testlab: { icon: '⚑', label: 'Thiết kế kiểm thử', hint: 'Chọn bộ test đủ phát hiện lỗi trong ngân sách' },
+  investigation: { icon: '⌕', label: 'Điều tra bằng chứng', hint: 'Chọn phép đo, mở log rồi chứng minh kết luận' },
 };
 
 /** Thứ tự hiển thị các dạng câu. */
-export const KIND_ORDER: PracticeKind[] = ['predict', 'debug', 'tradeoff', 'multi', 'order', 'estimate', 'review', 'boolean', 'match', 'cloze', 'numeric', 'incident', 'open'];
+export const KIND_ORDER: PracticeKind[] = ['predict', 'debug', 'tradeoff', 'multi', 'order', 'estimate', 'review', 'boolean', 'match', 'cloze', 'numeric', 'incident', 'query', 'testlab', 'investigation', 'open'];
 
 /** Dạng câu "phân hoá": không đoán mò được bằng loại trừ. */
-export const ADVANCED_KINDS = new Set<PracticeKind>(['multi', 'order', 'estimate', 'review']);
+export const ADVANCED_KINDS = new Set<PracticeKind>(['multi', 'order', 'estimate', 'review', 'query', 'testlab', 'investigation']);
+
+function cellMatches(raw:string,cell:Cell):boolean {
+  if(cell===null)return raw.trim().toUpperCase()==='NULL';
+  if(typeof cell==='number')return numericCorrect(parseDecimal(raw),cell,1e-9,1e-9);
+  return cell===''?raw.trim()==="''":raw===cell;
+}
+export function gradeQuery(item:QueryItem,rows:string[][]):Grade {
+  if(item.expected.length===0)return {result:rows.length===0?2:0,score:rows.length===0?1:0};
+  const denominator=Math.max(rows.length,item.expected.length)*item.columns.length;
+  let hits=0;
+  for(let r=0;r<item.expected.length;r++)for(let c=0;c<item.columns.length;c++)if(rows[r]?.[c]!==undefined&&cellMatches(rows[r][c],item.expected[r][c]))hits++;
+  const exact=rows.length===item.expected.length&&rows.every((r)=>r.length===item.columns.length)&&hits===denominator;
+  const score=denominator?hits/denominator:0;
+  return {result:exact?2:score>=.5?1:0,score:round2(score)};
+}
+export function gradeTestLab(item:TestLabItem,picked:Iterable<number>):Grade & {cost:number;covered:string[]} {
+  const indexes=[...new Set(picked)];
+  if(indexes.some((i)=>!Number.isInteger(i)||!item.tests[i]))return {result:0,score:0,cost:0,covered:[]};
+  const cost=indexes.reduce((n,i)=>n+item.tests[i].cost,0);
+  const covered=[...new Set(indexes.flatMap((i)=>item.tests[i].catches))].filter((id)=>item.faults.some((f)=>f.id===id));
+  const grade=cost>item.budget?{result:0 as const,score:0}:gradeAnswers(item.faults.map((f)=>covered.includes(f.id)));
+  return {...grade,cost,covered};
+}
+export function gradeInvestigation(item:InvestigationItem,picked:Iterable<string>,hypothesis:number):Grade & {cost:number;supported:boolean} {
+  const ids=[...new Set(picked)],cost=ids.reduce((n,id)=>n+(item.tools.find((t)=>t.id===id)?.cost??0),0);
+  const invalid=ids.some((id)=>!item.tools.some((t)=>t.id===id));
+  const supported=item.evidenceSets.some((set)=>set.every((id)=>ids.includes(id)));
+  if(invalid||cost>item.budget||!Number.isInteger(hypothesis)||!item.hypotheses[hypothesis]?.correct)return {result:0,score:0,cost,supported};
+  return {result:supported?2:1,score:supported?1:.5,cost,supported};
+}
