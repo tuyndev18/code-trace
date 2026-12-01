@@ -1232,7 +1232,7 @@ function Explain() {
 
       <h2>Chọn shard key cho bảng đơn hàng</h2>
       <p>
-        <b>Trả lời câu hỏi tự kiểm tra</b>: chọn key xuất hiện trong hầu hết truy vấn và chia tải đều. Với đơn hàng thương mại điện tử,{' '}
+        <b>Trả lời câu hỏi luyện tập</b>: chọn key xuất hiện trong hầu hết truy vấn và chia tải đều. Với đơn hàng thương mại điện tử,{' '}
         <code>user_id</code> (người mua) thường hợp: "đơn của tôi" chỉ chạm một shard, mọi đơn của một người nằm chung. Tránh:
       </p>
       <ul>

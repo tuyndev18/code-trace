@@ -3,6 +3,7 @@
 import { Router } from 'express';
 import { db, tx } from './db.mjs';
 import { requireUser } from './auth.mjs';
+import { exportIncidentRuns } from './incidents.mjs';
 
 export const meRouter = Router();
 meRouter.use(requireUser);
@@ -284,6 +285,9 @@ meRouter.get('/export', (req, res) => {
     answers: pick('SELECT phase_key, q_index, body, updated_at FROM answers WHERE user_id = ?'),
     practice: pick('SELECT item_id, result, score, choice, answer, attempts, correct, interval_days, due_day, updated_at FROM practice WHERE user_id = ?'),
     studyTime: pick('SELECT day, lesson_id, seconds FROM study_time WHERE user_id = ?'),
+    challengeAttempts: pick('SELECT attempt_id, challenge_id, variant, config, hypothesis, prediction, hints, result, reflection, created_at, completed_at FROM challenge_attempts WHERE user_id = ?'),
+    lessonChallenges: pick('SELECT lesson_id, run_id, before_config, after_config, hypothesis, reflection, verified_ids, completed_at FROM lesson_challenges WHERE user_id = ?'),
+    incidentRuns: exportIncidentRuns(uid),
   });
 });
 

@@ -2,7 +2,7 @@ import { useEffect, useState } from 'react';
 import { api } from './auth';
 
 /**
- * Dữ liệu riêng của người học đã đăng nhập: bookmark, kết quả luyện tập (kèm lịch ôn tập), ghi chú, hồ sơ.
+ * Dữ liệu riêng của người học: kết quả guest lưu cục bộ; bookmark, ghi chú và hồ sơ dùng tài khoản.
  * Bookmark và kết quả luyện tập được nạp một lần sau khi đăng nhập rồi giữ trong bộ nhớ (store nhỏ, không cần thư viện).
  */
 function store<T>(initial: T) {
@@ -47,6 +47,9 @@ export interface PState {
   /** Ngày đến hạn ôn lại 'YYYY-MM-DD' (giờ máy chủ). */
   dueDay: string;
   updatedAt: string;
+  /** Cơ sở lịch ôn trong ngày cho kết quả lưu cục bộ; server tự tính hai giá trị này. */
+  localDay?: string;
+  localPrevInterval?: number;
 }
 
 /**
@@ -62,13 +65,24 @@ export function mastery(p?: Pick<PState, 'result' | 'interval'>): 0 | 1 | 2 | un
 /** Đã nạp dữ liệu cá nhân (tức là đang đăng nhập). */
 const ready = store(false);
 const bookmarks = store<Set<string>>(new Set());
-const practice = store<Map<string, PState>>(new Map());
+const GUEST_PRACTICE_KEY = 'codetrace.practice.guest.v1';
+function readGuestPractice(): Map<string, PState> {
+  try {
+    if (typeof localStorage === 'undefined') return new Map();
+    const parsed: unknown = JSON.parse(localStorage.getItem(GUEST_PRACTICE_KEY) ?? '[]');
+    if (!Array.isArray(parsed)) return new Map();
+    return new Map(parsed.filter((p): p is PState => p && typeof p.id === 'string' && /^[a-z0-9-]+\.[a-z0-9-]+$/.test(p.id) && [0,1,2].includes(p.result) && Number.isInteger(p.attempts) && p.attempts>0 && Number.isInteger(p.correct) && p.correct>=0 && p.correct<=p.attempts && Number.isFinite(p.interval) && typeof p.dueDay==='string').map((p)=>[p.id,p]));
+  } catch { return new Map(); }
+}
+const practice = store<Map<string, PState>>(readGuestPractice());
+const practiceSaveError = store('');
 /** "Hôm nay" theo máy chủ, để so ngày đến hạn đúng quy ước với server. */
 const serverToday = store<string>('');
 
 export const useMeReady = ready.use;
 export const useBookmarks = bookmarks.use;
 export const usePractice = practice.use;
+export const usePracticeSaveError = practiceSaveError.use;
 export const useServerToday = serverToday.use;
 
 /** Ngày hôm nay theo máy chủ (dự phòng: theo trình duyệt). */
@@ -107,7 +121,8 @@ export async function loadMe() {
 
 export function clearMe() {
   bookmarks.set(new Set());
-  practice.set(new Map());
+  practice.set(readGuestPractice());
+  practiceSaveError.set('');
   ready.set(false);
 }
 
@@ -126,14 +141,27 @@ export async function toggleBookmark(lessonId: string) {
   }
 }
 
-/** Ghi kết quả một lần làm bài luyện tập; server trả về lịch ôn mới. Lỗi mạng thì bỏ qua (người học vẫn thấy đáp án). */
+/** Guest lưu trên trình duyệt; tài khoản nhận lịch ôn từ server. Lỗi lưu được báo cho phòng luyện. */
 export async function recordPractice(id: string, body: { result: 0 | 1 | 2; score?: number; choice?: number; answer?: string }) {
-  if (!ready.get()) return;
+  practiceSaveError.set('');
+  if (!ready.get()) {
+    const old=practice.get().get(id), date=new Date(), day=todayKey('');
+    const base=old?.localDay===day?(old.localPrevInterval??0):(old?.interval??0);
+    const interval=nextInterval(base,body.result);
+    date.setDate(date.getDate()+interval);
+    const saved:PState={id,phase:id.split('.')[0],...body,score:body.score??null,choice:body.choice??null,attempts:(old?.attempts??0)+1,correct:(old?.correct??0)+(body.result===2?1:0),interval,localDay:day,localPrevInterval:base,dueDay:day,updatedAt:new Date().toISOString()};
+    saved.dueDay=`${date.getFullYear()}-${String(date.getMonth()+1).padStart(2,'0')}-${String(date.getDate()).padStart(2,'0')}`;
+    const next=new Map(practice.get()).set(id,saved);
+    practice.set(next);
+    try { localStorage.setItem(GUEST_PRACTICE_KEY,JSON.stringify([...next.values()])); }
+    catch { practiceSaveError.set('Không ghi được bộ nhớ trình duyệt; kết quả chỉ còn trong phiên này.'); }
+    return;
+  }
   try {
     const saved = await api<PState>(`/api/me/practice/${id}`, { method: 'PUT', body });
     practice.set(new Map(practice.get()).set(id, saved));
   } catch {
-    /* bỏ qua */
+    practiceSaveError.set('Chưa lưu được kết quả lên tài khoản. Kiểm tra kết nối và nộp lại câu này sau.');
   }
 }
 

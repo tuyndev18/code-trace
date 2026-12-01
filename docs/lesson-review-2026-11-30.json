@@ -1,0 +1,2823 @@
+{
+  "reviewedAt": "2026-11-30",
+  "existingLessons": {
+    "reviewed": 202,
+    "corrected": 73,
+    "retained": 129
+  },
+  "summary": [
+    "Sửa sai kiến thức và các bảo đảm bị nói quá về quorum, replica lag, Redis lock, retry, OAuth, xử lý thanh toán và thông báo.",
+    "Đồng bộ giải thích, nhánh mô phỏng, mẫu code và câu luyện tập liên quan.",
+    "Bổ sung bộ kiểm tra Cartesian input combinations, render từng frame và kiểm liên kết bài.",
+    "Bổ sung 100 bài vận dụng Middle/Senior, 600 câu luyện tập và 8 chương mới; tổng cộng 302 bài, 35 chặng."
+  ],
+  "limitations": [
+    "Đây là rà soát nội dung, mô hình và đoạn code minh hoạ; không chứng nhận một triển khai production.",
+    "Không compile/chạy mọi đoạn Go, Node.js, Java, C#, Rust với tất cả phiên bản thư viện và dịch vụ thật.",
+    "Số liệu mô phỏng nêu rõ giả định và không phải benchmark phần cứng.",
+    "Kiểm tra SSR không thay thế kiểm tra bố cục; kết quả browser được báo riêng."
+  ],
+  "coverage": [
+    {
+      "id": "ad-click-aggregation",
+      "status": "retained",
+      "finding": "Kiểm phạm vi idempotent producer/checkpoint/sink, watermark, late data và salt tất định; số tiền cuối cần đối soát raw.",
+      "detail": "docs/review-cases.json"
+    },
+    {
+      "id": "api-gateway",
+      "status": "corrected",
+      "finding": "Thay Promise.race timeout bằng AbortSignal truyền tới client adapter, tránh việc chỉ dừng chờ nhưng tác vụ tiếp tục.",
+      "detail": "docs/review-services.json"
+    },
+    {
+      "id": "api-versioning",
+      "status": "retained",
+      "finding": "Kiểm tra breakingchange, enum đóng, tolerantreader, expand-contract vàdeprecation.",
+      "detail": "docs/review-services.json"
+    },
+    {
+      "id": "async-await",
+      "status": "corrected",
+      "finding": "Giới hạn eagerexecution/microtask cho JS/C# thíchhợp; RustFuture lazy và Java không cóawait; .NETpool tựđiềuchỉnh.",
+      "detail": "docs/review-foundations.json"
+    },
+    {
+      "id": "auth-session-jwt",
+      "status": "corrected",
+      "finding": "Phân biệt cross-origin và cross-site khi gửi cookie; SameSite=None không bắt buộc cho hai subdomain HTTPS cùng site.",
+      "detail": "docs/review-services.json"
+    },
+    {
+      "id": "authorization-rbac",
+      "status": "retained",
+      "finding": "Kiểm tra IDOR, quyềnmứcendpoint/object/field, tenant từidentity đãxácminh vàDTO.",
+      "detail": "docs/review-services.json"
+    },
+    {
+      "id": "backpressure",
+      "status": "retained",
+      "finding": "Giữ ngưỡng highWaterMark không phải hardlimit, chờdrain/close và boundedqueue.",
+      "detail": "docs/review-foundations.json"
+    },
+    {
+      "id": "backup-pitr",
+      "status": "retained",
+      "finding": "Base backup + WAL + target-exclusive và restore riêng được mô tả; cần restore drill.",
+      "changes": [],
+      "detail": "docs/review-data.json"
+    },
+    {
+      "id": "batch-mapreduce",
+      "status": "corrected",
+      "finding": "Không khẳng định đổi salt ngẫu nhiên tự làm sai SUM; phân biệt shuffle attempt, commit và side effect.",
+      "changes": [
+        "Không khẳng định đổi salt ngẫu nhiên tự làm sai SUM; phân biệt shuffle attempt, commit và side effect.",
+        "Không coi rename trên S3 là atomic; cần committer phù hợp."
+      ],
+      "detail": "docs/review-data.json"
+    },
+    {
+      "id": "big-o",
+      "status": "retained",
+      "finding": "Có giới hạn Big-O so với hằng số/I/O và ví dụ memory trade-off.",
+      "changes": [],
+      "detail": "docs/review-data.json"
+    },
+    {
+      "id": "binary-numbers",
+      "status": "retained",
+      "finding": "Giữ đổi cơsố, endianness, KiB/KB và giới hạn bit; phépbit demo có phạmvi nêu rõ.",
+      "detail": "docs/review-foundations.json"
+    },
+    {
+      "id": "bloom-hll",
+      "status": "retained",
+      "finding": "Bloom false positive vs stale filter, HLL standard error và union dedup được phân biệt.",
+      "changes": [],
+      "detail": "docs/review-data.json"
+    },
+    {
+      "id": "branch-prediction",
+      "status": "corrected",
+      "finding": "Sửa2bit: chỉ trạngthái tinchắc mới cần2kếtquảngược; weakstate cóthể đổihướng sau1lần.",
+      "detail": "docs/review-foundations.json"
+    },
+    {
+      "id": "btree",
+      "status": "retained",
+      "finding": "Mô hình cây nhỏ hỗ trợ tìm/insert/split; fanout thực tế được tách khỏi hình.",
+      "changes": [],
+      "detail": "docs/review-data.json"
+    },
+    {
+      "id": "bulk-import",
+      "status": "retained",
+      "finding": "Kiểm COPY/staging, parsingCSV, batch transaction, UNLOGGED và giới hạn tải ghi.",
+      "detail": "docs/review-cases.json"
+    },
+    {
+      "id": "cache-aside",
+      "status": "corrected",
+      "finding": "Delayed double delete chỉ giảm xác suất lệch, không bảo đảm consistency.",
+      "changes": [
+        "Delayed double delete chỉ giảm xác suất lệch, không bảo đảm consistency.",
+        "Version/CAS cần version tăng dần và watermark/tombstone sau invalidation."
+      ],
+      "detail": "docs/review-data.json"
+    },
+    {
+      "id": "cache-hierarchy",
+      "status": "retained",
+      "finding": "Giữ locality/conflict/capacity và false-sharing; kíchthước/latency có nhãnước lượng.",
+      "detail": "docs/review-foundations.json"
+    },
+    {
+      "id": "cache-stampede",
+      "status": "retained",
+      "finding": "Kiểm singleflight, Redis token unlock, TTLjitter cho nhiều key, SWR và XFetch; giữ các số liệu ở mức mô hình.",
+      "detail": "docs/review-cases.json"
+    },
+    {
+      "id": "call-stack",
+      "status": "corrected",
+      "finding": "Sửa lệnh diagnosticjstack và kill-QUIT thành2cách riêng, không pipe vào kill.",
+      "detail": "docs/review-foundations.json"
+    },
+    {
+      "id": "cap-consistency",
+      "status": "corrected",
+      "finding": "Tách sequential và causal; giao quorum không tự tạo linearizability; sửa mô tả CA, DynamoDB và Spanner/Paxos.",
+      "changes": [
+        "Tách sequential và causal; giao quorum không tự tạo linearizability; sửa mô tả CA, DynamoDB và Spanner/Paxos.",
+        "Đổi SQL đo lag sang chênh lệch LSN; ghi rõ các giả định của mô hình."
+      ],
+      "detail": "docs/review-data.json"
+    },
+    {
+      "id": "capacity-estimation",
+      "status": "retained",
+      "finding": "Kiểm đơnvị/DAUtoQPS, peakfactor, replication/index overhead và giả định benchmark.",
+      "detail": "docs/review-cases.json"
+    },
+    {
+      "id": "cas-lockfree",
+      "status": "corrected",
+      "finding": "OptimisticDB vẫn lấywrite-lock tại UPDATE, chỉ không giữreadlock từ đầu.",
+      "detail": "docs/review-foundations.json"
+    },
+    {
+      "id": "cdc",
+      "status": "corrected",
+      "finding": "WAL vật lý có record transaction xen kẽ; logical decoding mới phát theo commit.",
+      "changes": [
+        "WAL vật lý có record transaction xen kẽ; logical decoding mới phát theo commit.",
+        "Polling có thể mất commit muộn; offset/source ack không chứng minh đích đã ghi; invalidation còn race reader."
+      ],
+      "detail": "docs/review-data.json"
+    },
+    {
+      "id": "cdn",
+      "status": "retained",
+      "finding": "Kiểm tra sharedcache, Cache-Control, private/no-store, purge vàcachekey.",
+      "detail": "docs/review-services.json"
+    },
+    {
+      "id": "chat-realtime",
+      "status": "retained",
+      "finding": "Kiểm relay/STUN/TURN/ICE và mô hình NAT; kết quả mô phỏng phụ thuộc mapping/filtering của ca.",
+      "detail": "docs/review-cases.json"
+    },
+    {
+      "id": "cicd-deploy",
+      "status": "retained",
+      "finding": "Kiểm tra immutableartifact, rolloutstrategies, metriccanary vàmigrationbackwardscompat.",
+      "detail": "docs/review-services.json"
+    },
+    {
+      "id": "circuit-breaker",
+      "status": "retained",
+      "finding": "Kiểm tra closed/open/halfopen, mincalls, fallback vàquan hệretry.",
+      "detail": "docs/review-services.json"
+    },
+    {
+      "id": "clocks-ordering",
+      "status": "corrected",
+      "finding": "Không gán mọi HLC vào 64 bit; CockroachDB dùng wall 64 bit + logical 32 bit.",
+      "changes": [
+        "Không gán mọi HLC vào 64 bit; CockroachDB dùng wall 64 bit + logical 32 bit."
+      ],
+      "detail": "docs/review-data.json"
+    },
+    {
+      "id": "collab-editing",
+      "status": "corrected",
+      "finding": "TP1 một mình chưa chứng minh triển khai OT hoàn chỉnh; phân biệt state-based và operation-based CRDT, causal delivery/buffer phụ thuộc.",
+      "detail": "docs/review-cases.json"
+    },
+    {
+      "id": "compile-interpret",
+      "status": "retained",
+      "finding": "Giữ AOT/bytecode/JIT/deopt; các ngưỡngwarmup là môhình và phụthuộc runtime.",
+      "detail": "docs/review-foundations.json"
+    },
+    {
+      "id": "congestion-control",
+      "status": "retained",
+      "finding": "Giữ phân biệt rwnd/cwnd, Reno mô hình hoá, BDP và Mathis; các trị đo là minh hoạ.",
+      "detail": "docs/review-foundations.json"
+    },
+    {
+      "id": "connection-pool",
+      "status": "retained",
+      "finding": "Có acquire timeout, leak, nhân pool theo pod và Little law; số RTT/thông lượng là ước lượng.",
+      "changes": [],
+      "detail": "docs/review-data.json"
+    },
+    {
+      "id": "consistent-hashing",
+      "status": "retained",
+      "finding": "Vnodes, key movement, hot key và Redis slots được phân biệt.",
+      "changes": [],
+      "detail": "docs/review-data.json"
+    },
+    {
+      "id": "container-networking",
+      "status": "retained",
+      "finding": "Kiểm tra netns/veth/bridge/netfilter vàcảnhbáogiảnlượciptables/nftables.",
+      "detail": "docs/review-services.json"
+    },
+    {
+      "id": "cors-cookies",
+      "status": "retained",
+      "finding": "Kiểm tra preflight, credential wildcard, SameSite vsorigin, CSRF vàVaryOrigin.",
+      "detail": "docs/review-services.json"
+    },
+    {
+      "id": "cpu-pipeline",
+      "status": "retained",
+      "finding": "Giữ môhình5stage, forwarding và loaduse; sốpipeline thật chỉgầnđúng.",
+      "detail": "docs/review-foundations.json"
+    },
+    {
+      "id": "cqrs-event-sourcing",
+      "status": "retained",
+      "finding": "Kiểm tra expectedVersion, projectorcheckpoint vàcảnhbáobigserial khôngtheocommit.",
+      "detail": "docs/review-services.json"
+    },
+    {
+      "id": "crypto-basics",
+      "status": "retained",
+      "finding": "Kiểm tra hash/HMAC/AEAD/signature, nonceunique, CSPRNG vàquảnlýkey.",
+      "detail": "docs/review-services.json"
+    },
+    {
+      "id": "data-export",
+      "status": "retained",
+      "finding": "Kiểm buffering driver, keyset khác snapshot, cursor trên replica, giới hạn concurrency và multipart cleanup.",
+      "detail": "docs/review-cases.json"
+    },
+    {
+      "id": "db-deadlock",
+      "status": "corrected",
+      "finding": "KEY SHARE ở PostgreSQL tương thích NO KEY UPDATE; sửa ví dụ FK gây deadlock sai.",
+      "changes": [
+        "KEY SHARE ở PostgreSQL tương thích NO KEY UPDATE; sửa ví dụ FK gây deadlock sai.",
+        "Thứ tự khoá cần bao quát cả lock ngầm, không bỏ retry."
+      ],
+      "detail": "docs/review-data.json"
+    },
+    {
+      "id": "deep-pagination",
+      "status": "corrected",
+      "finding": "Keyset không bảo đảm tránh lặp/sót nếu price hoặc khóa sắp xếp thay đổi qua cursor; sửa notes, bảng so sánh và bài tập.",
+      "detail": "docs/review-cases.json"
+    },
+    {
+      "id": "dhcp",
+      "status": "retained",
+      "finding": "Giữ DORA, T1/T2, DHCP relay và sự khác nhau DHCP với cấp IP container.",
+      "detail": "docs/review-foundations.json"
+    },
+    {
+      "id": "distributed-lock",
+      "status": "corrected",
+      "finding": "Sửa race SET NX rồi INCR rời trong cả 5 ngôn ngữ bằng Lua kiểm tra owner + INCR nguyên tử.",
+      "changes": [
+        "Sửa race SET NX rồi INCR rời trong cả 5 ngôn ngữ bằng Lua kiểm tra owner + INCR nguyên tử.",
+        "Dừng cấp token khi mất lease; nêu giới hạn Redis async failover và hash slot."
+      ],
+      "detail": "docs/review-data.json"
+    },
+    {
+      "id": "distributed-scheduler",
+      "status": "retained",
+      "finding": "Kiểm occurrence id, lease/epoch, produce trước mark và giới hạn exactly-once tại đích.",
+      "detail": "docs/review-cases.json"
+    },
+    {
+      "id": "dns",
+      "status": "corrected",
+      "finding": "Cập nhật TTL cache JVM phụ thuộc JDK/cấu hình; getaddrinfo có thể gây nhiều truy vấn, không đúng luôn một UDP.",
+      "detail": "docs/review-foundations.json"
+    },
+    {
+      "id": "docker-compose",
+      "status": "retained",
+      "finding": "Kiểm tra host/containerport, servicedns, depends_on/healthcheck vàvolume.",
+      "detail": "docs/review-services.json"
+    },
+    {
+      "id": "docker-container",
+      "status": "retained",
+      "finding": "Kiểm tra namespace/cgroup, PID1, CPUthrottle vsOOM vàlimits.",
+      "detail": "docs/review-services.json"
+    },
+    {
+      "id": "docker-image",
+      "status": "corrected",
+      "finding": "FROM dùng layer nền thay vì tạo một layer mới; phân biệt filesystem và metadata; ImageID còn phụ thuộc cấu hình; sân khấu giải thích base là ô gộp.",
+      "detail": "docs/review-services.json"
+    },
+    {
+      "id": "encapsulation",
+      "status": "retained",
+      "finding": "Giữ phân tầng, overhead, MTU/MSS và PMTU black hole; số byte ghi rõ giả định.",
+      "detail": "docs/review-foundations.json"
+    },
+    {
+      "id": "event-loop",
+      "status": "corrected",
+      "finding": "Sửa ET fairness: fd chưa tới EAGAIN phải nằm trong readyqueue ứng dụng và tự xử lý tiếp.",
+      "detail": "docs/review-foundations.json"
+    },
+    {
+      "id": "feature-flags",
+      "status": "retained",
+      "finding": "Kiểm tra stablebucketing, safe default, kill-switch, configdistribution vàflagcleanup.",
+      "detail": "docs/review-services.json"
+    },
+    {
+      "id": "file-storage",
+      "status": "retained",
+      "finding": "Kiểm replica/EC dunglượng, failure-domain/repair và metadata consistency.",
+      "detail": "docs/review-cases.json"
+    },
+    {
+      "id": "file-system",
+      "status": "corrected",
+      "finding": "Nêu dirty_expire30s là ngưỡngwriteback minhhoạ, không phải hạn bềnvững tốiđa; sửa notes/explain/codecomment.",
+      "detail": "docs/review-foundations.json"
+    },
+    {
+      "id": "file-upload",
+      "status": "retained",
+      "finding": "Kiểm tra presignedPOST/PUT, multipart, quarantine, CORS, kiểmcontent vàretention.",
+      "detail": "docs/review-services.json"
+    },
+    {
+      "id": "flash-sale",
+      "status": "corrected",
+      "finding": "Gộp DECR+buyers+XADD cùng Lua,3key cùng hash slot; cập nhật5mẫu code và nhánh crash/reclaim. Bỏ hoàn stock chỉ dựa tuổi120s vì worker cũ còn có thể tạo đơn; phân biệt unique theo user và bất biến tồn kho.",
+      "detail": "docs/review-cases.json"
+    },
+    {
+      "id": "fork-exec-signals",
+      "status": "corrected",
+      "finding": "Zombie vẫn tốn ít RAMkernel dù nhảaddressspace; THPCOW không luôncopy2MB.",
+      "detail": "docs/review-foundations.json"
+    },
+    {
+      "id": "full-text-search",
+      "status": "corrected",
+      "finding": "Hàm bọc unaccent IMMUTABLE phải cam kết dictionary bất biến; tính lại STORED/index nếu rules đổi.",
+      "changes": [
+        "Hàm bọc unaccent IMMUTABLE phải cam kết dictionary bất biến; tính lại STORED/index nếu rules đổi."
+      ],
+      "detail": "docs/review-data.json"
+    },
+    {
+      "id": "garbage-collection",
+      "status": "corrected",
+      "finding": "Cậpnhật Node hiệnđại biết cgroup; heap không bằng RSS; Promise treo chỉ giữ RAM khi còn reachable.",
+      "detail": "docs/review-foundations.json"
+    },
+    {
+      "id": "git-basics",
+      "status": "retained",
+      "finding": "Kiểm traDAG/ref, merge/rebase, force-with-lease vàsecretrotation.",
+      "detail": "docs/review-services.json"
+    },
+    {
+      "id": "gossip",
+      "status": "retained",
+      "finding": "Hội tụ membership khác đồng thuận; có suspect/incarnation và cấu hình timeout.",
+      "changes": [],
+      "detail": "docs/review-data.json"
+    },
+    {
+      "id": "graceful-shutdown",
+      "status": "corrected",
+      "finding": "preStop delay không bảo đảm LB đãdrain; Node19+ server.close đã đóngidle keepalive; sửa cách diễn giải liveness lúc termination.",
+      "detail": "docs/review-services.json"
+    },
+    {
+      "id": "graphql",
+      "status": "retained",
+      "finding": "Kiểm tra resolver/DataLoader perrequest, querycost, auth, nullpropagation vàHTTPerrors.",
+      "detail": "docs/review-services.json"
+    },
+    {
+      "id": "green-threads",
+      "status": "corrected",
+      "finding": "Cậpnhật Object.wait JDK24unmount; sửa ví dụ JDK21carrierstarvation để không giảđịnh VTgiữmonitor vẫn unmount.",
+      "detail": "docs/review-foundations.json"
+    },
+    {
+      "id": "group-by",
+      "status": "retained",
+      "finding": "Thứ tự logic, NULL và integer division đã có; thời gian/kế hoạch là minh hoạ.",
+      "changes": [],
+      "detail": "docs/review-data.json"
+    },
+    {
+      "id": "grpc",
+      "status": "retained",
+      "finding": "Giữ framing protobuf, deadline/cancel, schema compatibility, L4 connection imbalance.",
+      "detail": "docs/review-foundations.json"
+    },
+    {
+      "id": "hash-table",
+      "status": "retained",
+      "finding": "Có collision, resize/amortized, key mutation và concurrent access.",
+      "changes": [],
+      "detail": "docs/review-data.json"
+    },
+    {
+      "id": "heap-topk",
+      "status": "retained",
+      "finding": "Đúng chiều heap cho topK, heapifyO(n), comparator overflow và tie handling.",
+      "changes": [],
+      "detail": "docs/review-data.json"
+    },
+    {
+      "id": "heartbeat",
+      "status": "retained",
+      "finding": "Giữ phiaccrual/falsepositive, appheartbeat khác TCPkeepalive và fencing khi liên quan quyền ghi.",
+      "detail": "docs/review-foundations.json"
+    },
+    {
+      "id": "http-basics",
+      "status": "corrected",
+      "finding": "Cập nhật default nginx proxy_http_version1.1 từ1.29.7, vẫn đặt rõ để tương thích bản cũ.",
+      "detail": "docs/review-foundations.json"
+    },
+    {
+      "id": "http-caching",
+      "status": "retained",
+      "finding": "Giữ freshness/validation/no-cache/no-store, Vary và dữ liệu cá nhân; có ghi rõ giản lược SWR.",
+      "detail": "docs/review-foundations.json"
+    },
+    {
+      "id": "http-versions",
+      "status": "corrected",
+      "finding": "Sửa phạmvi HOL của QUIC ở notes/code/nhãn; nhiều stream vẫn chia congestion và có QPACK; sửa HTTP3 first-connect discovery.",
+      "detail": "docs/review-foundations.json"
+    },
+    {
+      "id": "id-generation",
+      "status": "corrected",
+      "finding": "UUIDv4 chỉ duy nhất theo xác suất; vẫn cần UNIQUE.",
+      "changes": [
+        "UUIDv4 chỉ duy nhất theo xác suất; vẫn cần UNIQUE.",
+        "Sequence có thể nextval trước INSERT; polling chồng lấn và worker-id lease chưa tự bảo đảm an toàn."
+      ],
+      "detail": "docs/review-data.json"
+    },
+    {
+      "id": "idempotency-key",
+      "status": "corrected",
+      "finding": "Cron chỉ dọn completed, giữ processing để đối soát; không xoá key mù quáng khi5xx; namespace PSP key theo user; UNIQUE PSP charge; Go kiểm lỗi/commit; đúng header PayPal và ngữ nghĩa idempotent.",
+      "detail": "docs/review-services.json"
+    },
+    {
+      "id": "ieee754",
+      "status": "retained",
+      "finding": "Giữ ULP, safeinteger JSON, tiền integer/decimal và rounding; phép tính sample đúng.",
+      "detail": "docs/review-foundations.json"
+    },
+    {
+      "id": "image-pipeline",
+      "status": "corrected",
+      "finding": "Lệnh lab chọn đúng1pod rồi mới delete; trước đó delete toàn bộ pod trước khi pipe head.",
+      "detail": "docs/review-cases.json"
+    },
+    {
+      "id": "indexing",
+      "status": "retained",
+      "finding": "Bao quát selectivity, composite key, covering index và visibility; không hứa index luôn nhanh.",
+      "changes": [],
+      "detail": "docs/review-data.json"
+    },
+    {
+      "id": "instruction-cycle",
+      "status": "retained",
+      "finding": "Giữ PC tăng1 là môhình giảlập, x86instruction length/ARM4byte được ghi rõ.",
+      "detail": "docs/review-foundations.json"
+    },
+    {
+      "id": "integration-testing",
+      "status": "retained",
+      "finding": "Kiểm tra realPostgreSQL, isolationparalleltets, transactionrollback vàcontainerports.",
+      "detail": "docs/review-services.json"
+    },
+    {
+      "id": "io-models",
+      "status": "retained",
+      "finding": "Giữ phân biệt blocking/nonblocking/readiness và lý do file I/O dùng threadpool.",
+      "detail": "docs/review-foundations.json"
+    },
+    {
+      "id": "ipv6",
+      "status": "corrected",
+      "finding": "Nêu rate limit theo /64 là lựa chọn cần cân nhắc người dùng chung prefix, kết hợp danh tính/hành vi.",
+      "detail": "docs/review-foundations.json"
+    },
+    {
+      "id": "isolation-levels",
+      "status": "corrected",
+      "finding": "Phân biệt SQL Server READ COMMITTED với SERIALIZABLE/READ_COMMITTED_SNAPSHOT về thời gian giữ lock.",
+      "changes": [
+        "Phân biệt SQL Server READ COMMITTED với SERIALIZABLE/READ_COMMITTED_SNAPSHOT về thời gian giữ lock."
+      ],
+      "detail": "docs/review-data.json"
+    },
+    {
+      "id": "job-queue-db",
+      "status": "corrected",
+      "finding": "Go scan payload JSON đúngkiểu rồi lấyuser_id; kiểm lỗi trước gửi và giữ lỗi INSERT sent_emails thay vì imlặngdone.",
+      "detail": "docs/review-services.json"
+    },
+    {
+      "id": "join-algorithms",
+      "status": "retained",
+      "finding": "Có phân biệt nested loop, hash, merge và chi phí I/O; kết quả phụ thuộc index/cardinality.",
+      "changes": [],
+      "detail": "docs/review-data.json"
+    },
+    {
+      "id": "k8s-architecture",
+      "status": "retained",
+      "finding": "Kiểm tra reconciliation, controlplane/components vànodefailuretoleration.",
+      "detail": "docs/review-services.json"
+    },
+    {
+      "id": "k8s-config-helm",
+      "status": "retained",
+      "finding": "Kiểm tra env/volumes/subPath, Secret/RBAC, Helmhistory vàDBrollback.",
+      "detail": "docs/review-services.json"
+    },
+    {
+      "id": "k8s-deployment",
+      "status": "retained",
+      "finding": "Kiểm tra Service/EndpointSlice, readiness, maxSurge vàrolloutdeadline khôngautorollback.",
+      "detail": "docs/review-services.json"
+    },
+    {
+      "id": "k8s-ingress-hpa",
+      "status": "corrected",
+      "finding": "Ghi rõ ingress-nginx simulation là cấu hìnhlegacy; controller cộngđồng đãngừng bảo trì3/2026; không nhầm với Ingress API/NGINXkhác.",
+      "detail": "docs/review-services.json"
+    },
+    {
+      "id": "kafka",
+      "status": "retained",
+      "finding": "Kiểm tra partitionorder, consumeroffset, ISR/acks vàgiớihạnexactlyonce vớiexternalsystems.",
+      "detail": "docs/review-services.json"
+    },
+    {
+      "id": "lan-mac-ip",
+      "status": "corrected",
+      "finding": "Sửa ví dụ TTL117: không thể suy từ TTL64; nêu giới hạn suy số chặng.",
+      "detail": "docs/review-foundations.json"
+    },
+    {
+      "id": "layered-architecture",
+      "status": "retained",
+      "finding": "Kiểm tra DI/portsadapters, service transactionboundary vàtestdoubles.",
+      "detail": "docs/review-services.json"
+    },
+    {
+      "id": "leaderboard",
+      "status": "retained",
+      "finding": "Kiểm ZADD absolute/GT, tiebreaker và miền chính xác double, rebuild từ nguồnDB.",
+      "detail": "docs/review-cases.json"
+    },
+    {
+      "id": "like-counter",
+      "status": "retained",
+      "finding": "Kiểm unique like và cập nhật counter cùngtransaction; Redis flush có loss/replay cần đối soát.",
+      "detail": "docs/review-cases.json"
+    },
+    {
+      "id": "linux-shell",
+      "status": "retained",
+      "finding": "Giữ thứtự redirect, pipefail, fd inheritance và quyền x của thưmục.",
+      "detail": "docs/review-foundations.json"
+    },
+    {
+      "id": "live-comments",
+      "status": "retained",
+      "finding": "Kiểm fanout arithmetic, sampling trước nhân, backpressure bounded và phạm vi resume2phút.",
+      "detail": "docs/review-cases.json"
+    },
+    {
+      "id": "live-data-migration",
+      "status": "corrected",
+      "finding": "Dùng Debezium initial snapshot gắn binlog watermark cùng nguồn, tránh quét replica lag từ offset primary.",
+      "changes": [
+        "Dùng Debezium initial snapshot gắn binlog watermark cùng nguồn, tránh quét replica lag từ offset primary.",
+        "Chuẩn bị slot/offset ngược trước ghi PG đầu tiên; dừng xuôi ở barrier, mapping đảo được và không CDC loop.",
+        "Chuyển ghi/rollback đợi sink đích apply+commit barrier; source acknowledged LSN chưa đủ."
+      ],
+      "detail": "docs/review-data.json"
+    },
+    {
+      "id": "load-balancing",
+      "status": "retained",
+      "finding": "Giữ L4 theo connection, L7 theo request, health/readiness, retrybudget và draining.",
+      "detail": "docs/review-foundations.json"
+    },
+    {
+      "id": "load-leveling",
+      "status": "retained",
+      "finding": "Kiểm tra boundedqueue, ageSLO, workerautoscale vàdependencycapacity.",
+      "detail": "docs/review-services.json"
+    },
+    {
+      "id": "load-testing",
+      "status": "corrected",
+      "finding": "Closed load vẫn có thể làmserver bão hoà; bỏ khẳng định không thể quá tải, giữ sự khác biệt phản hồi tải/phát độc lập.",
+      "detail": "docs/review-services.json"
+    },
+    {
+      "id": "logging-tracing",
+      "status": "corrected",
+      "finding": "ThayPromtail bằng GrafanaAlloy, ghi nhận PromtailEOL2/3/2026.",
+      "detail": "docs/review-services.json"
+    },
+    {
+      "id": "logic-gates",
+      "status": "retained",
+      "finding": "Giữ fulladder, ripplecarry và precedence bitwise; phânbiệt mạch với code shortcircuit.",
+      "detail": "docs/review-foundations.json"
+    },
+    {
+      "id": "lru-cache",
+      "status": "retained",
+      "finding": "Map+double list, get là write, TTL/byte budget và LFU trade-off đã có.",
+      "changes": [],
+      "detail": "docs/review-data.json"
+    },
+    {
+      "id": "lsm-tree",
+      "status": "retained",
+      "finding": "Giữ mô hình WAL/memtable/SSTable/compaction; có cảnh báo tombstone, write stall và repair.",
+      "changes": [],
+      "detail": "docs/review-data.json"
+    },
+    {
+      "id": "matchmaking",
+      "status": "retained",
+      "finding": "Kiểm lấy cả2player nguyên tử, SKIPLOCKED đủ2dòng, lease và requeue preserving priority.",
+      "detail": "docs/review-cases.json"
+    },
+    {
+      "id": "memory-leak",
+      "status": "corrected",
+      "finding": "Sửa link event-loop; stack treo vẫn giữbộnhớ; phânbiệt working_set metric với kernel memory.max/OOM.",
+      "detail": "docs/review-foundations.json"
+    },
+    {
+      "id": "memory-model",
+      "status": "corrected",
+      "finding": "Nêu x86StoreLoad chỉ khácđịachỉ; không gom atomic/fence vào câuđảo thứtự chung.",
+      "detail": "docs/review-foundations.json"
+    },
+    {
+      "id": "message-queue",
+      "status": "retained",
+      "finding": "Phân biệt SQS visibility, RabbitMQ channel ack, Kafka offsets; không hứa exactly-once ngoài broker.",
+      "changes": [],
+      "detail": "docs/review-data.json"
+    },
+    {
+      "id": "mlfq",
+      "status": "corrected",
+      "finding": "Nêu CFS chọnvruntime nhưng EEVDF chọn eligibledeadline; giữ MLFQ sáchgiáokhoa tách khỏi Linux thực tế.",
+      "detail": "docs/review-foundations.json"
+    },
+    {
+      "id": "monolith-microservices",
+      "status": "retained",
+      "finding": "Kiểm tra boundedcontext, strangler, dữliệuownership vàdistributedmonolithtradeoffs.",
+      "detail": "docs/review-services.json"
+    },
+    {
+      "id": "mtls",
+      "status": "retained",
+      "finding": "Giữ authN khác authZ, SAN identity, xoay CA chồng lấn và không tin identityheader từ ngoài.",
+      "detail": "docs/review-foundations.json"
+    },
+    {
+      "id": "multi-region-failover",
+      "status": "corrected",
+      "finding": "Thay code custom HA ở cả5ngôn ngữ bằng gọi Patroni sau hard fencing được xác minh; Patroni quản lý leader lease và watchdog.",
+      "changes": [
+        "Thay code custom HA ở cả5ngôn ngữ bằng gọi Patroni sau hard fencing được xác minh; Patroni quản lý leader lease và watchdog.",
+        "Read-your-writes so pg_lsn trong SQL, không so chuỗi JS; token chỉ trong cùng cluster/timeline.",
+        "Đối soát không biến RPO tiền thành0; sửa đơn vị RPO/sốghi mất và metric replay age."
+      ],
+      "detail": "docs/review-data.json"
+    },
+    {
+      "id": "multi-tenant-saas",
+      "status": "retained",
+      "finding": "Kiểm RLS bypass/owner, SETLOCAL qua pool, noisyneighbor và khả năng cô lập instance.",
+      "detail": "docs/review-cases.json"
+    },
+    {
+      "id": "mvcc",
+      "status": "retained",
+      "finding": "Phân biệt PostgreSQL tuple versions với InnoDB undo, RC/RR và retry40001.",
+      "changes": [],
+      "detail": "docs/review-data.json"
+    },
+    {
+      "id": "n-plus-one",
+      "status": "retained",
+      "finding": "Có JOIN/batch/DataLoader và cảnh báo fanout/identity-map; số query/RTT minh hoạ.",
+      "changes": [],
+      "detail": "docs/review-data.json"
+    },
+    {
+      "id": "nagle-delayed-ack",
+      "status": "retained",
+      "finding": "Giữ write-write-read, quickack ban đầu và Minshall; timeout ví dụ là minh hoạ, không đổi thuật toán.",
+      "detail": "docs/review-foundations.json"
+    },
+    {
+      "id": "nat",
+      "status": "corrected",
+      "finding": "Sửa nguồn IP client: NAT không tự sinh X-Forwarded-For; chỉ tin header từ proxy tin cậy.",
+      "detail": "docs/review-foundations.json"
+    },
+    {
+      "id": "news-feed",
+      "status": "retained",
+      "finding": "Kiểm push/pull/hybrid, fanout và stablecursor với tậpfeed phiên.",
+      "detail": "docs/review-cases.json"
+    },
+    {
+      "id": "nginx",
+      "status": "corrected",
+      "finding": "Ghi rõ proxy_http_version mặc định1.1 từ1.29.7, trước đó1.0; giữ cấu hình1.1 tường minh.",
+      "detail": "docs/review-services.json"
+    },
+    {
+      "id": "nosql-modeling",
+      "status": "corrected",
+      "finding": "MongoDB có $lookup và transaction nhiều document; không áp nhãn không JOIN cho mọi NoSQL.",
+      "changes": [
+        "MongoDB có $lookup và transaction nhiều document; không áp nhãn không JOIN cho mọi NoSQL.",
+        "Cassandra có index/SAI; ALLOW FILTERING không luôn quét cả cluster."
+      ],
+      "detail": "docs/review-data.json"
+    },
+    {
+      "id": "notification-system",
+      "status": "corrected",
+      "finding": "ThaySETNX-before-enqueue bằng durableinbox trướcKafkacommit; routingworker transaction log/outbox/quota/routed, run_at choquiet-hours; IDtheoevent+recipient+channel; đồngbộSQL/code5lang/note/log/diagram; FCMcollapse khôngdedup đãgiao.",
+      "detail": "docs/review-services.json"
+    },
+    {
+      "id": "oauth2-oidc",
+      "status": "corrected",
+      "finding": "Mô phỏng thêm kiểm nonce và từ chối danh tính sai phiên khi PKCE/state tắt; cho phép thử bỏ nonce để thấy tấn công; đồng bộ verdict/log/card; sửa GitHubOAuth vsOIDC, fragment/Referer và claim thu hồi token.",
+      "detail": "docs/review-services.json"
+    },
+    {
+      "id": "olap-columnar",
+      "status": "retained",
+      "finding": "Row/column, zone map và batch insert có giả định số liệu; bảng benchmark là mô hình.",
+      "changes": [],
+      "detail": "docs/review-data.json"
+    },
+    {
+      "id": "oom-incident",
+      "status": "corrected",
+      "finding": "Phân biệt restart/exit137 với bằng chứng OOMKilled; SIGKILL không tự chứng minh thiếu bộ nhớ.",
+      "detail": "docs/review-cases.json"
+    },
+    {
+      "id": "optimistic-locking",
+      "status": "retained",
+      "finding": "Version phải từ client, affected-row check và atomic UPDATE được phân biệt; retry có giới hạn.",
+      "changes": [],
+      "detail": "docs/review-data.json"
+    },
+    {
+      "id": "order-checkout",
+      "status": "retained",
+      "finding": "Kiểm paymentUNKNOWN, idempotency xuyênPSP, outbox, sweeper và điều kiện hủy trước lệnh đếnmuộn.",
+      "detail": "docs/review-cases.json"
+    },
+    {
+      "id": "otp-login",
+      "status": "retained",
+      "finding": "Kiểm CSPRNG, giới hạn thử nguyên tử, TTL/HMAC, chi phí SMS và chốngpumping.",
+      "detail": "docs/review-cases.json"
+    },
+    {
+      "id": "page-replacement",
+      "status": "corrected",
+      "finding": "Sửa coldmiss không nhấtthiết là6lỗiđầu và tiêuđề4thuậttoán; giữ thuậttoán FIFO/Clock/LRU/OPT.",
+      "detail": "docs/review-foundations.json"
+    },
+    {
+      "id": "password-hashing",
+      "status": "corrected",
+      "finding": "DUMMY là hash hợp lệ sinh một lần cùng thuật toán/chi phí trong5ngôn ngữ; policy15ký tự Unicode khi khôngMFA; Node rehash không parse bcrypt bằng parserArgon2; phân biệt72byte tùy thư viện; ghi rõ Node24.7+.",
+      "detail": "docs/review-services.json"
+    },
+    {
+      "id": "password-reset",
+      "status": "retained",
+      "finding": "Kiểm token256bit, hash lookup, UPDATEconsume nguyên tử, phản hồi chốngenumeration và thu hồiphiên.",
+      "detail": "docs/review-cases.json"
+    },
+    {
+      "id": "payment-reconciliation",
+      "status": "retained",
+      "finding": "Kiểm ngàynghiệp vụ nửa mở, ghép mãref, audit điều chỉnh bút toán và hạnmức tựhoàn.",
+      "detail": "docs/review-cases.json"
+    },
+    {
+      "id": "payment-system",
+      "status": "corrected",
+      "finding": "Kiểm CAS affected rows trong5ngônngữ để không ghi ledger lặp; webhook ghi inbox bền trước2xx, worker phải dùng cùng transaction ledger/outbox. Tách giả định timeout authorize khỏi số lời gọi PSP; bỏ quy định lưu10năm áp đặt chung.",
+      "detail": "docs/review-cases.json"
+    },
+    {
+      "id": "process-scheduling",
+      "status": "corrected",
+      "finding": "Sửa nice theo trọngsố1.25, không bảo đảm tỷlệCPU cốđịnh; IObound vẫn cạnhtranhCPU ở phần xửlý.",
+      "detail": "docs/review-foundations.json"
+    },
+    {
+      "id": "producer-consumer",
+      "status": "retained",
+      "finding": "Giữ mutex+while+condwait nguyên tử, spurious/lostwakeup và shutdown.",
+      "detail": "docs/review-foundations.json"
+    },
+    {
+      "id": "profiling",
+      "status": "retained",
+      "finding": "Kiểm tra on/offCPU, flamegraph, histogramaggregation vàworkloadđo.",
+      "detail": "docs/review-services.json"
+    },
+    {
+      "id": "prometheus-grafana",
+      "status": "retained",
+      "finding": "Kiểm tra rate/counter/gauge, histogramaggregation, cardinality vàactionablealert.",
+      "detail": "docs/review-services.json"
+    },
+    {
+      "id": "proximity-service",
+      "status": "retained",
+      "finding": "Kiểm geospatial neighbor coverage, ETA rerank, dữliệuvịtrí mềm khácquyền gánchuyến cứng.",
+      "detail": "docs/review-cases.json"
+    },
+    {
+      "id": "query-planner",
+      "status": "retained",
+      "finding": "Có thống kê/cardinality/cost, EXPLAIN ANALYZE và parameter-skew; cần đo trên dữ liệu thật.",
+      "changes": [],
+      "detail": "docs/review-data.json"
+    },
+    {
+      "id": "quorum-replication",
+      "status": "corrected",
+      "finding": "Phân biệt Dynamo với DynamoDB; bỏ khẳng định leaderless không cần failover.",
+      "changes": [
+        "Phân biệt Dynamo với DynamoDB; bỏ khẳng định leaderless không cần failover.",
+        "Nêu điều kiện timestamp/quorum, sửa hiểu nhầm 3 giờ là TTL hint và QUORUM luôn liên DC."
+      ],
+      "detail": "docs/review-data.json"
+    },
+    {
+      "id": "rabbitmq",
+      "status": "retained",
+      "finding": "Kiểm tra exchanges, prefetch, ack/confirms, durable/persistent, retry/DLQ vàoutbox.",
+      "detail": "docs/review-services.json"
+    },
+    {
+      "id": "raft",
+      "status": "retained",
+      "finding": "Election/log matching/current-term commit, stale leader read và client retry được phân biệt.",
+      "changes": [],
+      "detail": "docs/review-data.json"
+    },
+    {
+      "id": "rate-limiter-design",
+      "status": "retained",
+      "finding": "Kiểm algorithm semantics, atomicity, clocksource, failopen/closed và globalquota tradeoff.",
+      "detail": "docs/review-cases.json"
+    },
+    {
+      "id": "rate-limiting",
+      "status": "retained",
+      "finding": "Kiểm tra tokenbucket/windows, Redisatomicity, failopen/closed và429.",
+      "detail": "docs/review-services.json"
+    },
+    {
+      "id": "redis-cache",
+      "status": "corrected",
+      "finding": "Redis mainthread thựcthi lệnh thông thường không có nghĩa mọi hoạt động chỉ mộtthread hoặc không contextswitch; bỏ số hiệu năng dùng như bảo đảm.",
+      "detail": "docs/review-services.json"
+    },
+    {
+      "id": "redis-data-structures",
+      "status": "corrected",
+      "finding": "AOF everysec không có giới hạn mất dữ liệu tuyệt đối2giây; phụ thuộc fsync/đĩa/cấu hình.",
+      "detail": "docs/review-services.json"
+    },
+    {
+      "id": "replication",
+      "status": "corrected",
+      "finding": "Không coi tuổi giao dịch replay cuối là replication lag.",
+      "changes": [
+        "Không coi tuổi giao dịch replay cuối là replication lag.",
+        "Đo byte thiếu từ pg_current_wal_lsn tới replay_lsn và giải thích replay_lag khi idle."
+      ],
+      "detail": "docs/review-data.json"
+    },
+    {
+      "id": "request-journey",
+      "status": "retained",
+      "finding": "Kiểm đường DNS/TCP/TLS/HTTP/kernel/cache/DB và giả định đườngđi minh họa.",
+      "detail": "docs/review-cases.json"
+    },
+    {
+      "id": "rest-api-design",
+      "status": "retained",
+      "finding": "Đọcgiảithích, khịchbảnvàcácgiảđịnh, khôngpháthiệnlỗicầnđổitrongphạmviràsoát.",
+      "detail": "docs/review-services.json"
+    },
+    {
+      "id": "retry-backoff",
+      "status": "corrected",
+      "finding": "409 cần phân loại theo hợp đồng API; sửa Envoy retry_budget về cluster.circuit_breakers.thresholds, tách route retry_policy.",
+      "detail": "docs/review-services.json"
+    },
+    {
+      "id": "retry-storm",
+      "status": "retained",
+      "finding": "Kiểm amplification attempts, deadline propagation, budget và shedding để thoátquá tải.",
+      "detail": "docs/review-cases.json"
+    },
+    {
+      "id": "ride-dispatch",
+      "status": "corrected",
+      "finding": "Không coi giờ GPS do thiết bị gửi là bằng chứng tuyệt đối; mô tả session+sequence và server receipt time cho đường production.",
+      "detail": "docs/review-cases.json"
+    },
+    {
+      "id": "routing",
+      "status": "retained",
+      "finding": "Giữ longest-prefix, TTL, route về, ECMP và nêu khác biệt mô hình RIP/OSPF.",
+      "detail": "docs/review-foundations.json"
+    },
+    {
+      "id": "saga",
+      "status": "corrected",
+      "finding": "Go không coi timeout là từ chối nghiệp vụ để bùvội; giữSTARTED để đối soát; thay API temporal.NewSaga khôngtồn tại bằng ExecuteActivity thực và cleanup context.",
+      "detail": "docs/review-services.json"
+    },
+    {
+      "id": "scheduled-jobs",
+      "status": "corrected",
+      "finding": "Fencing bằng attempts/claim generation cùng locked_by và lease khi done/retry; cùnginstance nhận lại job không cho lượt cũ ghi. Sửa khẳng định UNIQUE trung gian chống được SMS trùng.",
+      "detail": "docs/review-cases.json"
+    },
+    {
+      "id": "schema-design",
+      "status": "retained",
+      "finding": "Ràng buộc SQL và snapshot lịch sử đã có; mô hình chuẩn hoá nhỏ dùng để minh hoạ.",
+      "changes": [],
+      "detail": "docs/review-data.json"
+    },
+    {
+      "id": "search-autocomplete",
+      "status": "retained",
+      "finding": "Kiểm trie topK, normalization, cache invalidation cho blocklist và snapshot rollout.",
+      "detail": "docs/review-cases.json"
+    },
+    {
+      "id": "search-sync",
+      "status": "retained",
+      "finding": "Kiểm outbox/CDC, versionexternal, tombstone tránhdoc sốnglại, alias cutover vàreindex.",
+      "detail": "docs/review-cases.json"
+    },
+    {
+      "id": "serialization",
+      "status": "retained",
+      "finding": "Giữ int64-as-string, tiền decimal, schema fieldnumber và nguycơ untrusteddeserialization.",
+      "detail": "docs/review-foundations.json"
+    },
+    {
+      "id": "service-mesh",
+      "status": "retained",
+      "finding": "Kiểm tra data/controlplane, sidecar/ambient, mTLS, retrybudget vàtracepropagation.",
+      "detail": "docs/review-services.json"
+    },
+    {
+      "id": "sharding",
+      "status": "retained",
+      "finding": "Hash/range/directory và scatter-gather có trade-off; Infinity là cận shard vô hạn có chủ đích.",
+      "changes": [],
+      "detail": "docs/review-data.json"
+    },
+    {
+      "id": "skip-list",
+      "status": "retained",
+      "finding": "Expected complexity, spans/rank, listpack và double-score precision được phân biệt.",
+      "changes": [],
+      "detail": "docs/review-data.json"
+    },
+    {
+      "id": "slo-alerting",
+      "status": "corrected",
+      "finding": "SLA không bắt buộc luôn lỏng hơnSLO; quy đổi phút chỉ đúng nếu time-SLI hoặc lưu lượng đều; availability product cần độc lập và mọidependency bắt buộc khôngfallback.",
+      "detail": "docs/review-services.json"
+    },
+    {
+      "id": "slow-api-incident",
+      "status": "retained",
+      "finding": "Kiểm Littlelaw, pool làtriệuchứng, N+1/index và phân pha mitigation/rootcause.",
+      "detail": "docs/review-cases.json"
+    },
+    {
+      "id": "socket-api",
+      "status": "retained",
+      "finding": "Giữ vòng đời socket, fd, backlog và nonblocking; API cao cấp được giải thích theo nền Linux.",
+      "detail": "docs/review-foundations.json"
+    },
+    {
+      "id": "socket-buffer",
+      "status": "corrected",
+      "finding": "Sửa khẳng định UDP đến nguyênvẹn: buffer quá nhỏ có thể cắt đuôi; recvmsg MSG_TRUNC.",
+      "detail": "docs/review-foundations.json"
+    },
+    {
+      "id": "socket-port",
+      "status": "retained",
+      "finding": "Giữ demultiplex theo5-tuple, dùng chung cổng nghe và cạn cổng tới một đích.",
+      "detail": "docs/review-foundations.json"
+    },
+    {
+      "id": "sql-joins",
+      "status": "retained",
+      "finding": "JOIN/NULL, EXISTS và nhân bản hàng được giải thích đúng trong mô hình dữ liệu nhỏ.",
+      "changes": [],
+      "detail": "docs/review-data.json"
+    },
+    {
+      "id": "sse-long-polling",
+      "status": "corrected",
+      "finding": "Sửa crash long+drop+no-cursor khi E5rơi vào khetimeout; note/log/pill phảnánh mấtE5. Sửa replay-before-live Node/Java/C#, boundedbuffer, Node cleanup res.close, Rust lag đóngstream để replay.",
+      "detail": "docs/review-foundations.json"
+    },
+    {
+      "id": "stateless-scaling",
+      "status": "retained",
+      "finding": "Kiểm tra session/file/sharedstate, sticky vàcácđiểmnghẽnsharedservice.",
+      "detail": "docs/review-services.json"
+    },
+    {
+      "id": "stream-processing",
+      "status": "retained",
+      "finding": "Watermark min/idleness/late data/checkpoint và sink idempotent được phân biệt.",
+      "changes": [],
+      "detail": "docs/review-data.json"
+    },
+    {
+      "id": "subnet",
+      "status": "retained",
+      "finding": "Giữ mô hình AND mask, /31 và longest-prefix; có phân biệt địa chỉ dự phòng trên AWS.",
+      "detail": "docs/review-foundations.json"
+    },
+    {
+      "id": "switch-arp",
+      "status": "retained",
+      "finding": "Giữ MAC learning, unknown-unicast flooding, ARP và phạm vi VLAN/LAN của mô phỏng.",
+      "detail": "docs/review-foundations.json"
+    },
+    {
+      "id": "syscall",
+      "status": "retained",
+      "finding": "Giữ syscall không đồngnghĩa contextswitch, readshort/writebuffer/fsync và ready-vs-running.",
+      "detail": "docs/review-foundations.json"
+    },
+    {
+      "id": "table-partitioning",
+      "status": "retained",
+      "finding": "Pruning, retention, unique cần partition key và DDL locking đã có.",
+      "changes": [],
+      "detail": "docs/review-data.json"
+    },
+    {
+      "id": "tail-latency",
+      "status": "corrected",
+      "finding": "Công khai giả định độc lập/cùng phân phối của phép nhân fan-out và điều kiện hedge có ích.",
+      "detail": "docs/review-services.json"
+    },
+    {
+      "id": "tcp-handshake",
+      "status": "retained",
+      "finding": "Giữ SEQ theo byte, SYN chiếm1, retransmission, acceptqueue và connect khác accept.",
+      "detail": "docs/review-foundations.json"
+    },
+    {
+      "id": "tcp-teardown",
+      "status": "retained",
+      "finding": "Giữ half-close, FIN/ACK, TIME_WAIT, CLOSE_WAIT và ràng buộc 4-tuple khi cạn cổng.",
+      "detail": "docs/review-foundations.json"
+    },
+    {
+      "id": "tcp-udp",
+      "status": "corrected",
+      "finding": "Sửa UDP truncation và ranh giới datagram; sửa QUIC packet có thể chứa nhiều stream và CC dùng chung.",
+      "detail": "docs/review-foundations.json"
+    },
+    {
+      "id": "terraform",
+      "status": "corrected",
+      "finding": "Bỏ version trong ví dụ module source local (chỉ registry module dùngversion).",
+      "detail": "docs/review-services.json"
+    },
+    {
+      "id": "text-encoding",
+      "status": "retained",
+      "finding": "Giữ phânbiệt UTF8byte, UTF16unit, codepoint, grapheme và NFC/NFD; bảng độdài đã soát.",
+      "detail": "docs/review-foundations.json"
+    },
+    {
+      "id": "thread-pool",
+      "status": "retained",
+      "finding": "Giữ boundedqueue/rejection, pooldeadlock và sizingCPU/I/O có giảđịnh.",
+      "detail": "docs/review-foundations.json"
+    },
+    {
+      "id": "threads-sync",
+      "status": "corrected",
+      "finding": "Sửa sharedmemory không bắtbuộc copy/serialize; Coffman là điều kiệncần, đa bản tài nguyên chưa đủ kếtluận deadlock.",
+      "detail": "docs/review-foundations.json"
+    },
+    {
+      "id": "ticket-booking",
+      "status": "retained",
+      "finding": "Kiểm holdexpiry, ownership, unique booking và webhook tiềnvềtrễ/hoànidempotent.",
+      "detail": "docs/review-cases.json"
+    },
+    {
+      "id": "ticket-surge",
+      "status": "retained",
+      "finding": "Đọc nội dung và mô phỏng, chưa tìm thấy lỗi thực chất cần thay trong lượt này.",
+      "detail": "docs/review-cases.json"
+    },
+    {
+      "id": "timestamps-timezone",
+      "status": "retained",
+      "finding": "Instant/local time, timestamptz không giữ IANA và DST được phân biệt.",
+      "changes": [],
+      "detail": "docs/review-data.json"
+    },
+    {
+      "id": "tls-handshake",
+      "status": "corrected",
+      "finding": "Tách Finished1.3 dùng handshakekey với HTTP dùng applicationkey trong bảng.",
+      "detail": "docs/review-foundations.json"
+    },
+    {
+      "id": "transactional-outbox",
+      "status": "retained",
+      "finding": "Có dual-write gap, at-least-once, seq không là commit order, và consumer inbox.",
+      "changes": [],
+      "detail": "docs/review-data.json"
+    },
+    {
+      "id": "transactions-acid",
+      "status": "retained",
+      "finding": "Atomicity, durability, connection affinity và commit outcome không rõ đã được nêu.",
+      "changes": [],
+      "detail": "docs/review-data.json"
+    },
+    {
+      "id": "two-phase-commit",
+      "status": "retained",
+      "finding": "Prepared participant không tự abort; blocking/coordinator và WAL được phân biệt.",
+      "changes": [],
+      "detail": "docs/review-data.json"
+    },
+    {
+      "id": "twos-complement",
+      "status": "retained",
+      "finding": "Giữ overflow tuỳngônngữ, INTMIN và signed/unsigned; không áp moduloC cho mọi runtime.",
+      "detail": "docs/review-foundations.json"
+    },
+    {
+      "id": "unit-testing",
+      "status": "corrected",
+      "finding": "Testxanh chỉ xác nhận hành vi được kiểm, không chứng minh mọi hành vi khôngđổi.",
+      "detail": "docs/review-services.json"
+    },
+    {
+      "id": "url-shortener",
+      "status": "retained",
+      "finding": "Kiểm collision atomicinsert, IDuniqueness, redirectcache và clickanalytics khôngbền khi khôngchờack.",
+      "detail": "docs/review-cases.json"
+    },
+    {
+      "id": "virtual-memory",
+      "status": "corrected",
+      "finding": "Sửa demandpaging phụ thuộc việc khởitạo; memory.max reclaim trước OOM, nạnnhân theo OOMscore; THP COW có thểsplit.",
+      "detail": "docs/review-foundations.json"
+    },
+    {
+      "id": "voucher-redeem",
+      "status": "retained",
+      "finding": "Kiểm uniqueuser+voucher, quota conditional và transaction hủy đúng1lần.",
+      "detail": "docs/review-cases.json"
+    },
+    {
+      "id": "wal-recovery",
+      "status": "retained",
+      "finding": "Phân biệt ARIES minh hoạ với PostgreSQL không undo; có fsync/group commit.",
+      "changes": [],
+      "detail": "docs/review-data.json"
+    },
+    {
+      "id": "wallet-transfer",
+      "status": "retained",
+      "finding": "Kiểm lockorder, transaction đúngconnection, moneyinteger, idempotency vàledger.",
+      "detail": "docs/review-cases.json"
+    },
+    {
+      "id": "web-security",
+      "status": "retained",
+      "finding": "Đọcgiảithích, khịchbảnvàcácgiảđịnh, khôngpháthiệnlỗicầnđổitrongphạmviràsoát.",
+      "detail": "docs/review-services.json"
+    },
+    {
+      "id": "webhooks",
+      "status": "corrected",
+      "finding": "Go chỉ trả2xx sau INSERT inbox thành công, trả503 khi DB lỗi; propagate lỗi worker transaction; không dùng created timestamp làm sequence; nói rõ race giữa worker và inbox/outbox.",
+      "detail": "docs/review-services.json"
+    },
+    {
+      "id": "websocket",
+      "status": "corrected",
+      "finding": "Sticky session không tự chuyển tin giữa instance của sender/receiver; bổ sung pubsub/định tuyến.",
+      "detail": "docs/review-foundations.json"
+    },
+    {
+      "id": "window-functions",
+      "status": "retained",
+      "finding": "Phân biệt ROWS/RANGE, peer ties và frame default; cần ORDER BY ổn định.",
+      "changes": [],
+      "detail": "docs/review-data.json"
+    },
+    {
+      "id": "write-skew",
+      "status": "retained",
+      "finding": "Bất biến nhiều hàng và PostgreSQL SSI được phân biệt với lost update; có retry và parent-row lock.",
+      "changes": [],
+      "detail": "docs/review-data.json"
+    },
+    {
+      "id": "write-strategies",
+      "status": "corrected",
+      "finding": "Chỉ rõ GETDEL trước DB có thể mất batch khicrash; chu kỳ60s không là bound tuyệt đối; CDC vẫn cần thứ tự theo key/version và dedup.",
+      "detail": "docs/review-services.json"
+    },
+    {
+      "id": "zero-copy",
+      "status": "retained",
+      "finding": "Giữ DMA khác CPUcopy, mode transition khác task switch, TLS và điều kiện kTLS/offload.",
+      "detail": "docs/review-foundations.json"
+    },
+    {
+      "id": "zero-downtime-migration",
+      "status": "retained",
+      "finding": "Expand-contract, lock_timeout, concurrent index và backfill có vận hành được nêu.",
+      "changes": [],
+      "detail": "docs/review-data.json"
+    }
+  ],
+  "sources": [
+    {
+      "title": "RFC9293 TCP",
+      "url": "https://www.rfc-editor.org/rfc/rfc9293.html"
+    },
+    {
+      "title": "recv(2): datagram truncation",
+      "url": "https://man7.org/linux/man-pages/man2/recv.2.html"
+    },
+    {
+      "title": "epoll(7): ET starvation and ready list",
+      "url": "https://man7.org/linux/man-pages/man7/epoll.7.html"
+    },
+    {
+      "title": "RFC9000 QUIC",
+      "url": "https://www.rfc-editor.org/rfc/rfc9000.html"
+    },
+    {
+      "title": "RFC8446 TLS1.3",
+      "url": "https://www.rfc-editor.org/rfc/rfc8446.html"
+    },
+    {
+      "title": "Kernel cgroupv2 memory.max",
+      "url": "https://www.kernel.org/doc/html/latest/admin-guide/cgroup-v2.html"
+    },
+    {
+      "title": "Node constrained memory: current primary source",
+      "url": "https://github.com/nodejs/node/blob/main/src/api/environment.cc"
+    },
+    {
+      "title": "Oracle Virtual Threads Java26",
+      "url": "https://docs.oracle.com/en/java/javase/26/core/virtual-threads.html"
+    },
+    {
+      "title": "Oracle InetAddress cache Java26",
+      "url": "https://docs.oracle.com/en/java/javase/26/docs/api/java.base/java/net/InetAddress.html"
+    },
+    {
+      "title": "Microsoft managedThreadPool",
+      "url": "https://learn.microsoft.com/en-us/dotnet/standard/threading/the-managed-thread-pool"
+    },
+    {
+      "title": "nginx proxy_http_version",
+      "url": "https://nginx.org/en/docs/http/ngx_http_proxy_module.html#proxy_http_version"
+    },
+    {
+      "title": "PostgreSQL monitoring",
+      "url": "https://www.postgresql.org/docs/18/monitoring-stats.html"
+    },
+    {
+      "title": "PostgreSQL explicit locking",
+      "url": "https://www.postgresql.org/docs/17/explicit-locking.html"
+    },
+    {
+      "title": "PostgreSQL recovery",
+      "url": "https://www.postgresql.org/docs/18/continuous-archiving.html"
+    },
+    {
+      "title": "Cassandra Dynamo architecture",
+      "url": "https://cassandra.apache.org/doc/latest/cassandra/architecture/dynamo.html"
+    },
+    {
+      "title": "Cassandra SAI FAQ",
+      "url": "https://cassandra.apache.org/doc/latest/cassandra/developing/cql/indexing/sai/sai-faq.html"
+    },
+    {
+      "title": "Redis distributed locks",
+      "url": "https://redis.io/docs/latest/develop/clients/patterns/distributed-locks/"
+    },
+    {
+      "title": "CockroachDB HLC timestamp representation",
+      "url": "https://github.com/cockroachdb/cockroach/blob/master/pkg/util/hlc/timestamp.proto"
+    },
+    {
+      "title": "MongoDB lookup",
+      "url": "https://www.mongodb.com/docs/manual/reference/operator/aggregation/lookup/"
+    },
+    {
+      "title": "DynamoDB read consistency",
+      "url": "https://docs.aws.amazon.com/amazondynamodb/latest/developerguide/HowItWorks.ReadConsistency.html"
+    },
+    {
+      "title": "Spark retry indeterminate shuffle",
+      "url": "https://issues.apache.org/jira/browse/SPARK-54830"
+    },
+    {
+      "title": "Patroni watchdog",
+      "url": "https://access.crunchydata.com/documentation/patroni/latest/watchdog/"
+    },
+    {
+      "title": "Debezium MySQL snapshots",
+      "url": "https://debezium.io/documentation/reference/stable/connectors/mysql.html#mysql-initial-snapshots"
+    },
+    {
+      "title": "OAuth Security BCP",
+      "url": "https://datatracker.ietf.org/doc/html/rfc9700"
+    },
+    {
+      "title": "GitHub OAuth Apps",
+      "url": "https://docs.github.com/en/apps/oauth-apps/building-oauth-apps/authorizing-oauth-apps"
+    },
+    {
+      "title": "Stripe idempotency",
+      "url": "https://docs.stripe.com/api/idempotent_requests"
+    },
+    {
+      "title": "PayPal idempotency",
+      "url": "https://developer.paypal.com/api/rest/reference/idempotency/"
+    },
+    {
+      "title": "Stripe webhooks",
+      "url": "https://docs.stripe.com/webhooks"
+    },
+    {
+      "title": "OWASP Authentication",
+      "url": "https://cheatsheetseries.owasp.org/cheatsheets/Authentication_Cheat_Sheet.html"
+    },
+    {
+      "title": "OWASP Password Storage",
+      "url": "https://cheatsheetseries.owasp.org/cheatsheets/Password_Storage_Cheat_Sheet.html"
+    },
+    {
+      "title": "Envoy circuit breakers proto",
+      "url": "https://www.envoyproxy.io/docs/envoy/latest/api-v3/config/cluster/v3/circuit_breaker.proto"
+    },
+    {
+      "title": "Node HTTP close",
+      "url": "https://nodejs.org/api/http.html#serverclosecallback"
+    },
+    {
+      "title": "Node crypto Argon2",
+      "url": "https://nodejs.org/api/crypto.html#cryptoargon2algorithm-parameters-callback"
+    },
+    {
+      "title": "Kubernetes lifecycle",
+      "url": "https://kubernetes.io/docs/concepts/workloads/pods/pod-lifecycle/"
+    },
+    {
+      "title": "Ingress NGINX retirement",
+      "url": "https://kubernetes.io/blog/2026/01/29/ingress-nginx-statement/"
+    },
+    {
+      "title": "Promtail EOL",
+      "url": "https://grafana.com/docs/grafana-cloud/send-data/alloy/set-up/migrate/from-promtail/"
+    },
+    {
+      "title": "NGINX proxy module",
+      "url": "https://nginx.org/en/docs/http/ngx_http_proxy_module.html"
+    },
+    {
+      "title": "Dockerfile",
+      "url": "https://docs.docker.com/reference/dockerfile/"
+    },
+    {
+      "title": "Redis persistence",
+      "url": "https://redis.io/docs/latest/operate/oss_and_stack/management/persistence/"
+    },
+    {
+      "title": "Temporal compensations",
+      "url": "https://temporal.io/blog/compensating-actions-part-of-a-complete-breakfast-with-sagas"
+    },
+    {
+      "title": "FCM collapsible messages",
+      "url": "https://firebase.google.com/docs/cloud-messaging/customize-messages/collapsible-message-types"
+    },
+    {
+      "title": "RabbitMQ confirms",
+      "url": "https://www.rabbitmq.com/docs/confirms"
+    },
+    {
+      "title": "Kafka design",
+      "url": "https://kafka.apache.org/design/"
+    },
+    {
+      "title": "PostgreSQL isolation",
+      "url": "https://www.postgresql.org/docs/16/transaction-iso.html"
+    },
+    {
+      "title": "Redis scripting atomic execution",
+      "url": "https://redis.io/docs/latest/develop/programmability/eval-intro/"
+    }
+  ],
+  "completedAt": "2026-12-01",
+  "timezone": "Asia/Bangkok",
+  "newLessons": {
+    "count": 100,
+    "levels": {
+      "Middle": 50,
+      "Senior": 50
+    },
+    "groups": {
+      "data": 25,
+      "services": 25,
+      "infra": 25,
+      "architecture": 25
+    },
+    "course": "/courses/applied",
+    "chapters": 8,
+    "simulationFramesPerLesson": 24,
+    "practiceQuestions": 600,
+    "questionKinds": [
+      "tradeoff",
+      "multi",
+      "review",
+      "order",
+      "estimate",
+      "open"
+    ],
+    "content": [
+      "Bối cảnh sự cố, bằng chứng và bất biến nghiệp vụ",
+      "Giả định định lượng công khai, tải và lỗi có thể thay đổi",
+      "Ba phương án kèm đánh đổi, runbook, rollback và kiểm chứng",
+      "Đoạn code hoặc cấu hình, bài review lỗi và bài ước lượng riêng cho mỗi tình huống",
+      "Tài liệu gốc được dẫn trong từng bài"
+    ],
+    "independentPeerReview": {
+      "uniqueLessons": 100,
+      "reports": [
+        {
+          "path": "docs/review-applied-foundations.json",
+          "lessons": 32
+        },
+        {
+          "path": "docs/review-applied-data.json",
+          "lessons": 18
+        },
+        {
+          "path": "docs/review-applied-data-infra.json",
+          "lessons": 50
+        }
+      ],
+      "resolution": "Các báo cáo peer lưu phát hiện tại thời điểm đọc. Tác giả đã áp dụng sửa đổi sau phản biện; kiểm tra tự động và hồi quy cuối cùng chạy trên source đã sửa. Không coi mọi mục lịch sử là vấn đề còn tồn tại."
+    },
+    "coverage": [
+      {
+        "id": "dbops-autovacuum-debt",
+        "title": "DELETE xong nhưng bảng vẫn 180 GB: xử lý nợ VACUUM",
+        "level": "Middle",
+        "group": "data",
+        "reviewedIn": "docs/review-applied-data-infra.json"
+      },
+      {
+        "id": "dbops-idle-xmin",
+        "title": "Một session idle in transaction làm toàn cụm giữ rác",
+        "level": "Middle",
+        "group": "data",
+        "reviewedIn": "docs/review-applied-data-infra.json"
+      },
+      {
+        "id": "dbops-generic-plan-skew",
+        "title": "Prepared statement nhanh với khách nhỏ nhưng chậm với tenant lớn",
+        "level": "Middle",
+        "group": "data",
+        "reviewedIn": "docs/review-applied-data-infra.json"
+      },
+      {
+        "id": "dbops-hot-fillfactor",
+        "title": "Cập nhật last_seen tạo WAL gấp 8 lần: tìm HOT update bị mất",
+        "level": "Middle",
+        "group": "data",
+        "reviewedIn": "docs/review-applied-data-infra.json"
+      },
+      {
+        "id": "dbops-visibility-map",
+        "title": "Có covering index nhưng Index Only Scan vẫn đọc heap",
+        "level": "Middle",
+        "group": "data",
+        "reviewedIn": "docs/review-applied-data-infra.json"
+      },
+      {
+        "id": "dbops-slot-wal-disk",
+        "title": "Connector nghỉ cuối tuần, replication slot giữ đầy WAL",
+        "level": "Senior",
+        "group": "data",
+        "reviewedIn": "docs/review-applied-data-infra.json"
+      },
+      {
+        "id": "dbops-replica-identity",
+        "title": "CDC chỉ INSERT được: UPDATE bị chặn vì thiếu replica identity",
+        "level": "Middle",
+        "group": "data",
+        "reviewedIn": "docs/review-applied-data-infra.json"
+      },
+      {
+        "id": "dbops-large-transaction-apply",
+        "title": "Một UPDATE hai triệu dòng làm replica đứng sau dù mạng còn rảnh",
+        "level": "Middle",
+        "group": "data",
+        "reviewedIn": "docs/review-applied-data-infra.json"
+      },
+      {
+        "id": "dbops-invalid-concurrent-index",
+        "title": "CREATE INDEX CONCURRENTLY bị huỷ, lần deploy sau vẫn không có index dùng được",
+        "level": "Middle",
+        "group": "data",
+        "reviewedIn": "docs/review-applied-data-infra.json"
+      },
+      {
+        "id": "dbops-ddl-lock-convoy",
+        "title": "ALTER mất 1 ms nhưng API treo 5 phút vì hàng đợi lock",
+        "level": "Middle",
+        "group": "data",
+        "reviewedIn": "docs/review-applied-data-infra.json"
+      },
+      {
+        "id": "dbops-pooler-session-state",
+        "title": "Transaction pooling làm mất tenant context",
+        "level": "Middle",
+        "group": "data",
+        "reviewedIn": "docs/review-applied-data-infra.json"
+      },
+      {
+        "id": "dbops-sequence-cutover",
+        "title": "Import ID xong nhưng INSERT đầu tiên trùng khoá",
+        "level": "Middle",
+        "group": "data",
+        "reviewedIn": "docs/review-applied-data-infra.json"
+      },
+      {
+        "id": "dbops-partition-retention-locks",
+        "title": "Retention 50 triệu dòng: detach partition hay DELETE?",
+        "level": "Middle",
+        "group": "data",
+        "reviewedIn": "docs/review-applied-data-infra.json"
+      },
+      {
+        "id": "dbops-deferred-constraint-swap",
+        "title": "Swap vị trí UNIQUE mà không tắt ràng buộc",
+        "level": "Senior",
+        "group": "data",
+        "reviewedIn": "docs/review-applied-data-infra.json"
+      },
+      {
+        "id": "dbops-changefeed-snapshot-barrier",
+        "title": "Khe hở giữa snapshot replica và cursor primary",
+        "level": "Senior",
+        "group": "data",
+        "reviewedIn": "docs/review-applied-data-infra.json"
+      },
+      {
+        "id": "dbops-reshard-write-epoch",
+        "title": "Reshard xong nhưng router cũ vẫn ghi vào shard cũ",
+        "level": "Senior",
+        "group": "data",
+        "reviewedIn": "docs/review-applied-data-infra.json"
+      },
+      {
+        "id": "dbops-encrypted-backup-key",
+        "title": "Backup có đủ file nhưng restore thất bại vì mất khoá giải mã",
+        "level": "Senior",
+        "group": "data",
+        "reviewedIn": "docs/review-applied-data-infra.json"
+      },
+      {
+        "id": "dbops-pitr-timeline-branch",
+        "title": "PITR lần hai đọc sai nhánh timeline",
+        "level": "Senior",
+        "group": "data",
+        "reviewedIn": "docs/review-applied-data-infra.json"
+      },
+      {
+        "id": "dbops-queue-claim-fairness",
+        "title": "SKIP LOCKED nhanh nhưng job cũ bị đói",
+        "level": "Senior",
+        "group": "data",
+        "reviewedIn": "docs/review-applied-data-infra.json"
+      },
+      {
+        "id": "dbops-advisory-lock-pooler",
+        "title": "Session advisory lock qua pooler làm hai job cùng chạy",
+        "level": "Senior",
+        "group": "data",
+        "reviewedIn": "docs/review-applied-data-infra.json"
+      },
+      {
+        "id": "dbops-online-fk-validation",
+        "title": "Thêm FOREIGN KEY trên bảng lớn mà không giữ lock suốt lượt quét",
+        "level": "Middle",
+        "group": "data",
+        "reviewedIn": "docs/review-applied-data-infra.json"
+      },
+      {
+        "id": "dbops-replica-read-barrier",
+        "title": "Replica báo lag thấp nhưng chưa có đơn khách vừa tạo",
+        "level": "Senior",
+        "group": "data",
+        "reviewedIn": "docs/review-applied-data-infra.json"
+      },
+      {
+        "id": "dbops-unique-collation-cutover",
+        "title": "Đổi email sang không phân biệt hoa thường làm UNIQUE build thất bại",
+        "level": "Senior",
+        "group": "data",
+        "reviewedIn": "docs/review-applied-data-infra.json"
+      },
+      {
+        "id": "dbops-vacuum-freeze-horizon",
+        "title": "Tuổi transaction ID tăng dù bảng ít ghi",
+        "level": "Senior",
+        "group": "data",
+        "reviewedIn": "docs/review-applied-data-infra.json"
+      },
+      {
+        "id": "dbops-outbox-per-key-order",
+        "title": "Hai relay outbox gửi OrderCancelled trước OrderPlaced",
+        "level": "Senior",
+        "group": "data",
+        "reviewedIn": "docs/review-applied-data-infra.json"
+      },
+      {
+        "id": "svc-refresh-token-race",
+        "title": "Hai tab cùng refresh: phân biệt cạnh tranh hợp lệ và token bị đánh cắp",
+        "level": "Middle",
+        "group": "services",
+        "reviewedIn": "docs/review-applied-foundations.json"
+      },
+      {
+        "id": "svc-jwks-rollover",
+        "title": "Xoay khoá JWT làm một nửa API từ chối token hợp lệ",
+        "level": "Middle",
+        "group": "services",
+        "reviewedIn": "docs/review-applied-foundations.json"
+      },
+      {
+        "id": "svc-ssrf-redirect",
+        "title": "URL ảnh hợp lệ redirect vào metadata: chặn SSRF theo kết nối thật",
+        "level": "Middle",
+        "group": "services",
+        "reviewedIn": "docs/review-applied-foundations.json"
+      },
+      {
+        "id": "svc-webhook-secret-rotation",
+        "title": "Xoay secret webhook khi provider còn retry chữ ký cũ",
+        "level": "Middle",
+        "group": "services",
+        "reviewedIn": "docs/review-applied-foundations.json"
+      },
+      {
+        "id": "svc-authorization-revocation",
+        "title": "Thu hồi quyền admin nhưng cache vẫn cho phép export",
+        "level": "Middle",
+        "group": "services",
+        "reviewedIn": "docs/review-applied-foundations.json"
+      },
+      {
+        "id": "svc-reservation-late-confirm",
+        "title": "Hết hạn giữ hàng rồi payment mới báo thành công",
+        "level": "Middle",
+        "group": "services",
+        "reviewedIn": "docs/review-applied-foundations.json"
+      },
+      {
+        "id": "svc-partial-refund-budget",
+        "title": "Hai yêu cầu refund đồng thời vượt số tiền đã capture",
+        "level": "Middle",
+        "group": "services",
+        "reviewedIn": "docs/review-applied-foundations.json"
+      },
+      {
+        "id": "svc-webhook-replay-window",
+        "title": "Chữ ký webhook còn hợp lệ nhưng event ID đã hết retention",
+        "level": "Middle",
+        "group": "services",
+        "reviewedIn": "docs/review-applied-foundations.json"
+      },
+      {
+        "id": "svc-csv-formula-export",
+        "title": "Tên khách hàng thành công thức khi kế toán mở file export",
+        "level": "Middle",
+        "group": "services",
+        "reviewedIn": "docs/review-applied-foundations.json"
+      },
+      {
+        "id": "svc-upload-quarantine-version",
+        "title": "Quét file xong nhưng URL upload cũ ghi đè bằng nội dung khác",
+        "level": "Middle",
+        "group": "services",
+        "reviewedIn": "docs/review-applied-foundations.json"
+      },
+      {
+        "id": "svc-client-disconnect-cancel",
+        "title": "Client đã đóng tab nhưng truy vấn vẫn giữ pool",
+        "level": "Middle",
+        "group": "services",
+        "reviewedIn": "docs/review-applied-foundations.json"
+      },
+      {
+        "id": "svc-graphql-query-budget",
+        "title": "Một HTTP request chứa hàng trăm alias làm cạn ngân sách GraphQL",
+        "level": "Middle",
+        "group": "services",
+        "reviewedIn": "docs/review-applied-foundations.json"
+      },
+      {
+        "id": "svc-provider-quota-sharing",
+        "title": "Mười worker mỗi con đúng quota nhưng cả cụm bị provider chặn",
+        "level": "Middle",
+        "group": "services",
+        "reviewedIn": "docs/review-applied-foundations.json"
+      },
+      {
+        "id": "svc-mtls-trust-rollover",
+        "title": "Thay CA mTLS giữa hai cụm mà không mở cửa cho mọi certificate",
+        "level": "Senior",
+        "group": "services",
+        "reviewedIn": "docs/review-applied-foundations.json"
+      },
+      {
+        "id": "svc-schema-registry-rollout",
+        "title": "Schema Registry báo tương thích nhưng replay lịch sử vẫn vỡ",
+        "level": "Senior",
+        "group": "services",
+        "reviewedIn": "docs/review-applied-foundations.json"
+      },
+      {
+        "id": "svc-otp-pumping-budget",
+        "title": "OTP vẫn đúng kỹ thuật nhưng hoá đơn SMS tăng vì pumping",
+        "level": "Senior",
+        "group": "services",
+        "reviewedIn": "docs/review-applied-foundations.json"
+      },
+      {
+        "id": "svc-account-takeover-recovery",
+        "title": "Khôi phục tài khoản bị chiếm khi kẻ tấn công đã đổi email và MFA",
+        "level": "Senior",
+        "group": "services",
+        "reviewedIn": "docs/review-applied-foundations.json"
+      },
+      {
+        "id": "svc-erasure-propagation",
+        "title": "Xoá hồ sơ nhưng search, object version và backup lại phục hồi dữ liệu",
+        "level": "Senior",
+        "group": "services",
+        "reviewedIn": "docs/review-applied-foundations.json"
+      },
+      {
+        "id": "svc-provider-unknown-result",
+        "title": "PSP đã nhận giao dịch nhưng HTTP trả 500: xử lý kết quả chưa rõ",
+        "level": "Senior",
+        "group": "services",
+        "reviewedIn": "docs/review-applied-foundations.json"
+      },
+      {
+        "id": "svc-token-audience-confusion",
+        "title": "Token ký đúng nhưng cấp cho API khác được nhận làm admin",
+        "level": "Senior",
+        "group": "services",
+        "reviewedIn": "docs/review-applied-foundations.json"
+      },
+      {
+        "id": "svc-internal-identity-propagation",
+        "title": "Service nội bộ tin X-User-Id và bị gọi vòng qua gateway",
+        "level": "Senior",
+        "group": "services",
+        "reviewedIn": "docs/review-applied-foundations.json"
+      },
+      {
+        "id": "svc-signing-key-compromise",
+        "title": "Khoá ký bị lộ: xoay key mới nhưng token giả cũ vẫn được tin",
+        "level": "Senior",
+        "group": "services",
+        "reviewedIn": "docs/review-applied-foundations.json"
+      },
+      {
+        "id": "svc-notification-preference-race",
+        "title": "Người dùng vừa huỷ nhận marketing nhưng campaign đã nằm trong queue",
+        "level": "Senior",
+        "group": "services",
+        "reviewedIn": "docs/review-applied-foundations.json"
+      },
+      {
+        "id": "svc-http-signature-canonicalization",
+        "title": "Chữ ký request trượt sau proxy rewrite và JSON parse",
+        "level": "Senior",
+        "group": "services",
+        "reviewedIn": "docs/review-applied-foundations.json"
+      },
+      {
+        "id": "svc-streaming-body-limits",
+        "title": "Body chunked và gzip vượt giới hạn khiến gateway hoặc app hết RAM",
+        "level": "Senior",
+        "group": "services",
+        "reviewedIn": "docs/review-applied-foundations.json"
+      },
+      {
+        "id": "ops-cpu-throttling",
+        "title": "API CPU thấp nhưng p99 cao: điều tra quota cgroup",
+        "level": "Middle",
+        "group": "infra",
+        "reviewedIn": "docs/review-applied-data-infra.json"
+      },
+      {
+        "id": "ops-fd-exhaustion",
+        "title": "EMFILE sau vài giờ: tìm file descriptor bị giữ",
+        "level": "Middle",
+        "group": "infra",
+        "reviewedIn": "docs/review-applied-data-infra.json"
+      },
+      {
+        "id": "ops-pid-exhaustion",
+        "title": "Không tạo được worker dù RAM còn: cạn PID cgroup",
+        "level": "Middle",
+        "group": "infra",
+        "reviewedIn": "docs/review-applied-data-infra.json"
+      },
+      {
+        "id": "ops-dns-ndots",
+        "title": "Một lookup thành tám truy vấn: ndots trong pod",
+        "level": "Middle",
+        "group": "infra",
+        "reviewedIn": "docs/review-applied-data-infra.json"
+      },
+      {
+        "id": "ops-dns-negative-cache",
+        "title": "Service đã tạo nhưng vẫn NXDOMAIN: negative cache",
+        "level": "Middle",
+        "group": "infra",
+        "reviewedIn": "docs/review-applied-data-infra.json"
+      },
+      {
+        "id": "ops-startup-probe-loop",
+        "title": "Pod khởi động 75 giây nhưng bị restart ở giây 30",
+        "level": "Middle",
+        "group": "infra",
+        "reviewedIn": "docs/review-applied-data-infra.json"
+      },
+      {
+        "id": "ops-hpa-missing-requests",
+        "title": "HPA không scale: CPU utilization thiếu mẫu số",
+        "level": "Middle",
+        "group": "infra",
+        "reviewedIn": "docs/review-applied-data-infra.json"
+      },
+      {
+        "id": "ops-rollout-capacity",
+        "title": "Rolling update đứng giữa chừng vì không có chỗ cho surge",
+        "level": "Middle",
+        "group": "infra",
+        "reviewedIn": "docs/review-applied-data-infra.json"
+      },
+      {
+        "id": "ops-log-buffer-outage",
+        "title": "Backend log ngừng nhận: buffer nằm ở đâu và hết lúc nào?",
+        "level": "Middle",
+        "group": "infra",
+        "reviewedIn": "docs/review-applied-data-infra.json"
+      },
+      {
+        "id": "ops-metrics-cardinality",
+        "title": "Prometheus hết RAM vì user_id nằm trong label",
+        "level": "Middle",
+        "group": "infra",
+        "reviewedIn": "docs/review-applied-data-infra.json"
+      },
+      {
+        "id": "ops-image-promotion",
+        "title": "Cùng tag v7 nhưng hai pod chạy hai image khác nhau",
+        "level": "Middle",
+        "group": "infra",
+        "reviewedIn": "docs/review-applied-data-infra.json"
+      },
+      {
+        "id": "ops-ingress-deadline",
+        "title": "Proxy timeout 30 s nhưng người dùng chỉ chờ 2 s",
+        "level": "Middle",
+        "group": "infra",
+        "reviewedIn": "docs/review-applied-data-infra.json"
+      },
+      {
+        "id": "ops-snat-exhaustion",
+        "title": "Scale thêm pod nhưng gọi đối tác càng timeout: cạn SNAT",
+        "level": "Senior",
+        "group": "infra",
+        "reviewedIn": "docs/review-applied-data-infra.json"
+      },
+      {
+        "id": "ops-conntrack-table",
+        "title": "Node drop SYN ngẫu nhiên: bảng conntrack đầy",
+        "level": "Senior",
+        "group": "infra",
+        "reviewedIn": "docs/review-applied-data-infra.json"
+      },
+      {
+        "id": "ops-ca-rotation",
+        "title": "Đổi CA nội bộ mà một nửa service báo unknown_ca",
+        "level": "Senior",
+        "group": "infra",
+        "reviewedIn": "docs/review-applied-data-infra.json"
+      },
+      {
+        "id": "ops-pdb-drain",
+        "title": "Nâng cấp node bị chặn bởi PDB minAvailable 100%",
+        "level": "Senior",
+        "group": "infra",
+        "reviewedIn": "docs/review-applied-data-infra.json"
+      },
+      {
+        "id": "ops-topology-skew",
+        "title": "Chín pod nhưng bảy pod cùng một zone",
+        "level": "Senior",
+        "group": "infra",
+        "reviewedIn": "docs/review-applied-data-infra.json"
+      },
+      {
+        "id": "ops-secret-rotation",
+        "title": "Secret đã đổi nhưng connection pool vẫn dùng mật khẩu cũ",
+        "level": "Senior",
+        "group": "infra",
+        "reviewedIn": "docs/review-applied-data-infra.json"
+      },
+      {
+        "id": "ops-trace-sampling",
+        "title": "Giữ trace lỗi mà collector không trở thành nút nghẽn",
+        "level": "Senior",
+        "group": "infra",
+        "reviewedIn": "docs/review-applied-data-infra.json"
+      },
+      {
+        "id": "ops-error-budget-burn",
+        "title": "Lỗi 2% kéo dài nhưng alert 5% không báo",
+        "level": "Senior",
+        "group": "infra",
+        "reviewedIn": "docs/review-applied-data-infra.json"
+      },
+      {
+        "id": "ops-region-capacity-drill",
+        "title": "DR có đủ server nhưng dependency không chịu nổi tải chuyển vùng",
+        "level": "Senior",
+        "group": "infra",
+        "reviewedIn": "docs/review-applied-data-infra.json"
+      },
+      {
+        "id": "ops-zonal-partition",
+        "title": "Pod vẫn Running nhưng một zone không gọi được dependency",
+        "level": "Senior",
+        "group": "infra",
+        "reviewedIn": "docs/review-applied-data-infra.json"
+      },
+      {
+        "id": "ops-admission-outage",
+        "title": "Webhook admission chết làm cả rollout và việc sửa nó bị chặn",
+        "level": "Senior",
+        "group": "infra",
+        "reviewedIn": "docs/review-applied-data-infra.json"
+      },
+      {
+        "id": "ops-node-disk-pressure",
+        "title": "Node còn CPU nhưng pod bị Evicted vì ephemeral storage",
+        "level": "Senior",
+        "group": "infra",
+        "reviewedIn": "docs/review-applied-data-infra.json"
+      },
+      {
+        "id": "ops-workload-token",
+        "title": "Token service account hết hạn nhưng ứng dụng vẫn cache bản cũ",
+        "level": "Senior",
+        "group": "infra",
+        "reviewedIn": "docs/review-applied-data-infra.json"
+      },
+      {
+        "id": "arch-outbox-aggregate-order",
+        "title": "Outbox nhiều relay: đơn hàng bị phát ngược phiên bản",
+        "level": "Middle",
+        "group": "architecture",
+        "reviewedIn": "docs/review-applied-data.json"
+      },
+      {
+        "id": "arch-idempotency-long-window",
+        "title": "Retry sau khi key hết hạn: bảo vệ thao tác sống nhiều ngày",
+        "level": "Middle",
+        "group": "architecture",
+        "reviewedIn": "docs/review-applied-data.json"
+      },
+      {
+        "id": "arch-warehouse-fencing",
+        "title": "Worker kho hàng tỉnh lại sau khi mất lease",
+        "level": "Middle",
+        "group": "architecture",
+        "reviewedIn": "docs/review-applied-data.json"
+      },
+      {
+        "id": "arch-retry-budget-graph",
+        "title": "Retry budget xuyên chuỗi ba dịch vụ",
+        "level": "Middle",
+        "group": "architecture",
+        "reviewedIn": "docs/review-applied-data.json"
+      },
+      {
+        "id": "arch-tenant-fair-work-conserving",
+        "title": "Scheduler công bằng nhưng vẫn dùng hết công suất khi tenant rảnh",
+        "level": "Middle",
+        "group": "architecture",
+        "reviewedIn": "docs/review-applied-foundations.json"
+      },
+      {
+        "id": "arch-cross-shard-username",
+        "title": "UNIQUE(username) trên từng shard vẫn cho hai user cùng tên",
+        "level": "Senior",
+        "group": "architecture",
+        "reviewedIn": "docs/review-applied-foundations.json"
+      },
+      {
+        "id": "arch-escrow-inventory",
+        "title": "Bán ở hai region trong partition bằng ngân sách tồn kho escrow",
+        "level": "Senior",
+        "group": "architecture",
+        "reviewedIn": "docs/review-applied-foundations.json"
+      },
+      {
+        "id": "arch-bff-deadline-hedging",
+        "title": "BFF fanout: deadline chung và hedge có ngân sách",
+        "level": "Middle",
+        "group": "architecture",
+        "reviewedIn": "docs/review-applied-foundations.json"
+      },
+      {
+        "id": "arch-cache-version-tombstone",
+        "title": "DEL cache xoá luôn version nên reader cũ ghi sống lại giá cũ",
+        "level": "Middle",
+        "group": "architecture",
+        "reviewedIn": "docs/review-applied-foundations.json"
+      },
+      {
+        "id": "arch-cdc-delete-resurrection",
+        "title": "Replay UPSERT cũ làm sống lại document đã DELETE",
+        "level": "Middle",
+        "group": "architecture",
+        "reviewedIn": "docs/review-applied-foundations.json"
+      },
+      {
+        "id": "arch-kafka-isr-durability",
+        "title": "Replication factor 3 nhưng acks=1 vẫn mất event đã báo thành công",
+        "level": "Senior",
+        "group": "architecture",
+        "reviewedIn": "docs/review-applied-foundations.json"
+      },
+      {
+        "id": "arch-hot-key-rebalance",
+        "title": "Tách hot key khi bộ đếm vẫn đang nhận ghi",
+        "level": "Senior",
+        "group": "architecture",
+        "reviewedIn": "docs/review-applied-data.json"
+      },
+      {
+        "id": "arch-home-region-epoch",
+        "title": "Chuyển home region của tenant khi gateway vẫn giữ route cũ",
+        "level": "Senior",
+        "group": "architecture",
+        "reviewedIn": "docs/review-applied-data.json"
+      },
+      {
+        "id": "arch-crdt-tombstone-retirement",
+        "title": "Dọn tombstone CRDT làm thiết bị offline hồi sinh dữ liệu đã xoá",
+        "level": "Senior",
+        "group": "architecture",
+        "reviewedIn": "docs/review-applied-data.json"
+      },
+      {
+        "id": "arch-workflow-replay-version",
+        "title": "Deploy workflow mới làm execution cũ không replay được",
+        "level": "Middle",
+        "group": "architecture",
+        "reviewedIn": "docs/review-applied-data.json"
+      },
+      {
+        "id": "arch-cron-dst-misfire",
+        "title": "Lịch theo giờ địa phương chạy thiếu hoặc hai lần khi đổi DST",
+        "level": "Middle",
+        "group": "architecture",
+        "reviewedIn": "docs/review-applied-data.json"
+      },
+      {
+        "id": "arch-late-billing-adjustment",
+        "title": "Usage đến muộn sau chốt hoá đơn: ghi điều chỉnh thay vì sửa lịch sử",
+        "level": "Middle",
+        "group": "architecture",
+        "reviewedIn": "docs/review-applied-data.json"
+      },
+      {
+        "id": "arch-optional-brownout-bulkhead",
+        "title": "Recommendation chậm chiếm hết pool của checkout",
+        "level": "Middle",
+        "group": "architecture",
+        "reviewedIn": "docs/review-applied-data.json"
+      },
+      {
+        "id": "arch-erasure-repair-budget",
+        "title": "Erasure coding tiết kiệm disk nhưng repair ăn hết mạng",
+        "level": "Senior",
+        "group": "architecture",
+        "reviewedIn": "docs/review-applied-data.json"
+      },
+      {
+        "id": "arch-cross-shard-backup",
+        "title": "Hai bản dump đều hợp lệ nhưng restore lệch sổ cái",
+        "level": "Senior",
+        "group": "architecture",
+        "reviewedIn": "docs/review-applied-data.json"
+      },
+      {
+        "id": "arch-residency-failover",
+        "title": "Failover có nhiều capacity nhưng vi phạm vùng xử lý đã cam kết",
+        "level": "Senior",
+        "group": "architecture",
+        "reviewedIn": "docs/review-applied-data.json"
+      },
+      {
+        "id": "arch-session-timeline",
+        "title": "LSN lớn hơn nhưng là timeline khác: giữ read-your-writes sau failover",
+        "level": "Senior",
+        "group": "architecture",
+        "reviewedIn": "docs/review-applied-data.json"
+      },
+      {
+        "id": "arch-control-data-plane",
+        "title": "Control plane mất kết nối nhưng data plane vẫn phải phục vụ an toàn",
+        "level": "Senior",
+        "group": "architecture",
+        "reviewedIn": "docs/review-applied-data.json"
+      },
+      {
+        "id": "arch-global-quota-blocks",
+        "title": "Cấp quota theo block để giảm round trip mà không nhân hạn mức toàn cầu",
+        "level": "Senior",
+        "group": "architecture",
+        "reviewedIn": "docs/review-applied-data.json"
+      },
+      {
+        "id": "arch-evacuation-dependencies",
+        "title": "Chuyển API sang region mới nhưng object và key vẫn ở region cũ",
+        "level": "Senior",
+        "group": "architecture",
+        "reviewedIn": "docs/review-applied-data.json"
+      }
+    ],
+    "sources": [
+      {
+        "title": "PostgreSQL 18 · routine-vacuuming",
+        "url": "https://www.postgresql.org/docs/18/routine-vacuuming.html"
+      },
+      {
+        "title": "PostgreSQL 18 · monitoring-stats",
+        "url": "https://www.postgresql.org/docs/18/monitoring-stats.html"
+      },
+      {
+        "title": "PostgreSQL 18 · runtime-config-client",
+        "url": "https://www.postgresql.org/docs/18/runtime-config-client.html"
+      },
+      {
+        "title": "PostgreSQL 18 · sql-prepare",
+        "url": "https://www.postgresql.org/docs/18/sql-prepare.html"
+      },
+      {
+        "title": "PostgreSQL 18 · runtime-config-query",
+        "url": "https://www.postgresql.org/docs/18/runtime-config-query.html"
+      },
+      {
+        "title": "PostgreSQL 18 · storage-hot",
+        "url": "https://www.postgresql.org/docs/18/storage-hot.html"
+      },
+      {
+        "title": "PostgreSQL 18 · sql-createtable",
+        "url": "https://www.postgresql.org/docs/18/sql-createtable.html"
+      },
+      {
+        "title": "PostgreSQL 18 · indexes-index-only-scans",
+        "url": "https://www.postgresql.org/docs/18/indexes-index-only-scans.html"
+      },
+      {
+        "title": "PostgreSQL 18 · logicaldecoding-explanation",
+        "url": "https://www.postgresql.org/docs/18/logicaldecoding-explanation.html"
+      },
+      {
+        "title": "PostgreSQL 18 · runtime-config-replication",
+        "url": "https://www.postgresql.org/docs/18/runtime-config-replication.html"
+      },
+      {
+        "title": "PostgreSQL 18 · logical-replication-publication",
+        "url": "https://www.postgresql.org/docs/18/logical-replication-publication.html"
+      },
+      {
+        "title": "PostgreSQL 18 · warm-standby",
+        "url": "https://www.postgresql.org/docs/18/warm-standby.html"
+      },
+      {
+        "title": "PostgreSQL 18 · wal-intro",
+        "url": "https://www.postgresql.org/docs/18/wal-intro.html"
+      },
+      {
+        "title": "PostgreSQL 18 · sql-createindex",
+        "url": "https://www.postgresql.org/docs/18/sql-createindex.html"
+      },
+      {
+        "title": "PostgreSQL 18 · explicit-locking",
+        "url": "https://www.postgresql.org/docs/18/explicit-locking.html"
+      },
+      {
+        "title": "PgBouncer pooling feature map",
+        "url": "https://www.pgbouncer.org/features.html"
+      },
+      {
+        "title": "PostgreSQL 18 · ddl-rowsecurity",
+        "url": "https://www.postgresql.org/docs/18/ddl-rowsecurity.html"
+      },
+      {
+        "title": "PostgreSQL 18 · functions-sequence",
+        "url": "https://www.postgresql.org/docs/18/functions-sequence.html"
+      },
+      {
+        "title": "PostgreSQL 18 · ddl-partitioning",
+        "url": "https://www.postgresql.org/docs/18/ddl-partitioning.html"
+      },
+      {
+        "title": "PostgreSQL 18 · sql-set-constraints",
+        "url": "https://www.postgresql.org/docs/18/sql-set-constraints.html"
+      },
+      {
+        "title": "PostgreSQL 18 · protocol-logical-replication",
+        "url": "https://www.postgresql.org/docs/18/protocol-logical-replication.html"
+      },
+      {
+        "title": "pgBackRest PITR",
+        "url": "https://pgbackrest.org/user-guide.html"
+      },
+      {
+        "title": "PostgreSQL 18 · continuous-archiving",
+        "url": "https://www.postgresql.org/docs/18/continuous-archiving.html"
+      },
+      {
+        "title": "PostgreSQL 18 · sql-select",
+        "url": "https://www.postgresql.org/docs/18/sql-select.html"
+      },
+      {
+        "title": "PostgreSQL 18 · indexes-partial",
+        "url": "https://www.postgresql.org/docs/18/indexes-partial.html"
+      },
+      {
+        "title": "PostgreSQL 18 · sql-altertable",
+        "url": "https://www.postgresql.org/docs/18/sql-altertable.html"
+      },
+      {
+        "title": "PostgreSQL constraints",
+        "url": "https://www.postgresql.org/docs/18/ddl-constraints.html"
+      },
+      {
+        "title": "PostgreSQL 18 · functions-admin",
+        "url": "https://www.postgresql.org/docs/18/functions-admin.html"
+      },
+      {
+        "title": "PostgreSQL 18 · collation",
+        "url": "https://www.postgresql.org/docs/18/collation.html"
+      },
+      {
+        "title": "PostgreSQL 18 · indexes-expressional",
+        "url": "https://www.postgresql.org/docs/18/indexes-expressional.html"
+      },
+      {
+        "title": "PostgreSQL 18 · sql-prepare-transaction",
+        "url": "https://www.postgresql.org/docs/18/sql-prepare-transaction.html"
+      },
+      {
+        "title": "OAuth Security BCP: refresh token rotation",
+        "url": "https://datatracker.ietf.org/doc/html/rfc9700#section-4.14"
+      },
+      {
+        "title": "OIDC: rotating signing keys",
+        "url": "https://openid.net/specs/openid-connect-core-1_0.html#RotateSigKeys"
+      },
+      {
+        "title": "RFC8725 audience and cross-JWT confusion",
+        "url": "https://www.rfc-editor.org/rfc/rfc8725.html"
+      },
+      {
+        "title": "OWASP SSRF Prevention",
+        "url": "https://cheatsheetseries.owasp.org/cheatsheets/Server_Side_Request_Forgery_Prevention_Cheat_Sheet.html"
+      },
+      {
+        "title": "Stripe webhook retries and event ordering",
+        "url": "https://docs.stripe.com/webhooks"
+      },
+      {
+        "title": "OWASP authorization decisions",
+        "url": "https://cheatsheetseries.owasp.org/cheatsheets/Authorization_Cheat_Sheet.html"
+      },
+      {
+        "title": "Temporal compensating actions",
+        "url": "https://temporal.io/blog/compensating-actions-part-of-a-complete-breakfast-with-sagas"
+      },
+      {
+        "title": "PostgreSQL current time functions",
+        "url": "https://www.postgresql.org/docs/18/functions-datetime.html#FUNCTIONS-DATETIME-CURRENT"
+      },
+      {
+        "title": "Stripe refunds",
+        "url": "https://docs.stripe.com/refunds"
+      },
+      {
+        "title": "OWASP CSV Injection",
+        "url": "https://owasp.org/www-community/attacks/CSV_Injection"
+      },
+      {
+        "title": "S3 presigned PUT overwrite",
+        "url": "https://docs.aws.amazon.com/AmazonS3/latest/userguide/PresignedUrlUploadObject.html"
+      },
+      {
+        "title": "OWASP File Upload size limits",
+        "url": "https://cheatsheetseries.owasp.org/cheatsheets/File_Upload_Cheat_Sheet.html"
+      },
+      {
+        "title": "PostgreSQL statement timeout",
+        "url": "https://www.postgresql.org/docs/current/runtime-config-client.html#GUC-STATEMENT-TIMEOUT"
+      },
+      {
+        "title": "OWASP GraphQL cost and query limits",
+        "url": "https://cheatsheetseries.owasp.org/cheatsheets/GraphQL_Cheat_Sheet.html"
+      },
+      {
+        "title": "Twilio Verify rate limits",
+        "url": "https://www.twilio.com/docs/verify/api/rate-limits-and-timeouts"
+      },
+      {
+        "title": "Envoy TLS verification and revocation",
+        "url": "https://www.envoyproxy.io/docs/envoy/latest/intro/arch_overview/security/ssl"
+      },
+      {
+        "title": "RFC 5280 certificate validity",
+        "url": "https://www.rfc-editor.org/rfc/rfc5280.html#section-4.1.2.5"
+      },
+      {
+        "title": "Confluent schema evolution",
+        "url": "https://docs.confluent.io/platform/current/schema-registry/fundamentals/schema-evolution.html"
+      },
+      {
+        "title": "Apache Avro schema resolution",
+        "url": "https://avro.apache.org/docs/1.12.0/specification/#schema-resolution"
+      },
+      {
+        "title": "Twilio preventing fraud",
+        "url": "https://www.twilio.com/docs/verify/preventing-toll-fraud"
+      },
+      {
+        "title": "OWASP recovery after suspected compromise",
+        "url": "https://cheatsheetseries.owasp.org/cheatsheets/Forgot_Password_Cheat_Sheet.html"
+      },
+      {
+        "title": "S3 delete markers and replication",
+        "url": "https://docs.aws.amazon.com/AmazonS3/latest/userguide/delete-marker-replication.html"
+      },
+      {
+        "title": "Stripe advanced error handling",
+        "url": "https://docs.stripe.com/error-low-level"
+      },
+      {
+        "title": "OWASP microservices security",
+        "url": "https://cheatsheetseries.owasp.org/cheatsheets/Microservices_Security_Cheat_Sheet.html"
+      },
+      {
+        "title": "Kubernetes NetworkPolicy behavior",
+        "url": "https://kubernetes.io/docs/concepts/services-networking/network-policies/"
+      },
+      {
+        "title": "OWASP Key Management",
+        "url": "https://cheatsheetseries.owasp.org/cheatsheets/Key_Management_Cheat_Sheet.html"
+      },
+      {
+        "title": "Firebase message lifecycle and collapse limits",
+        "url": "https://firebase.google.com/docs/cloud-messaging/customize-messages/collapsible-message-types"
+      },
+      {
+        "title": "RFC9421 HTTP Message Signatures",
+        "url": "https://www.rfc-editor.org/rfc/rfc9421.html"
+      },
+      {
+        "title": "nginx proxy timeouts and client abort",
+        "url": "https://nginx.org/en/docs/http/ngx_http_proxy_module.html"
+      },
+      {
+        "title": "cgroup v2 PID controller",
+        "url": "https://docs.kernel.org/admin-guide/cgroup-v2.html"
+      },
+      {
+        "title": "getrlimit(2): RLIMIT_NOFILE",
+        "url": "https://man7.org/linux/man-pages/man2/getrlimit.2.html"
+      },
+      {
+        "title": "Node stream pipeline",
+        "url": "https://nodejs.org/api/stream.html#streampipelinesource-transforms-destination-callback"
+      },
+      {
+        "title": "fork(2): EAGAIN",
+        "url": "https://man7.org/linux/man-pages/man2/fork.2.html"
+      },
+      {
+        "title": "Kubernetes DNS debugging",
+        "url": "https://kubernetes.io/docs/tasks/administer-cluster/dns-debugging-resolution/"
+      },
+      {
+        "title": "resolv.conf(5): ndots",
+        "url": "https://man7.org/linux/man-pages/man5/resolv.conf.5.html"
+      },
+      {
+        "title": "CoreDNS cache: denial",
+        "url": "https://coredns.io/plugins/cache/"
+      },
+      {
+        "title": "Kubernetes readiness probes",
+        "url": "https://kubernetes.io/docs/tasks/configure-pod-container/configure-liveness-readiness-startup-probes/"
+      },
+      {
+        "title": "Kubernetes HPA algorithm and CPU requests",
+        "url": "https://kubernetes.io/docs/concepts/workloads/autoscaling/horizontal-pod-autoscale/"
+      },
+      {
+        "title": "Kubernetes Deployment rolling updates",
+        "url": "https://kubernetes.io/docs/concepts/workloads/controllers/deployment/"
+      },
+      {
+        "title": "Fluent Bit buffering and storage",
+        "url": "https://docs.fluentbit.io/manual/administration/buffering-and-storage"
+      },
+      {
+        "title": "Prometheus metric and label naming",
+        "url": "https://prometheus.io/docs/practices/naming/"
+      },
+      {
+        "title": "Kubernetes image digest",
+        "url": "https://kubernetes.io/docs/concepts/containers/images/"
+      },
+      {
+        "title": "Cosign verifying signatures",
+        "url": "https://docs.sigstore.dev/cosign/verifying/verify/"
+      },
+      {
+        "title": "AWS NAT connection limits per unique destination",
+        "url": "https://docs.aws.amazon.com/vpc/latest/userguide/nat-gateway-basics.html"
+      },
+      {
+        "title": "Linux nf_conntrack sysctls",
+        "url": "https://docs.kernel.org/networking/nf_conntrack-sysctl.html"
+      },
+      {
+        "title": "Kubernetes managing TLS certificates",
+        "url": "https://kubernetes.io/docs/tasks/tls/managing-tls-in-a-cluster/"
+      },
+      {
+        "title": "OpenSSL verify",
+        "url": "https://docs.openssl.org/master/man1/openssl-verify/"
+      },
+      {
+        "title": "Kubernetes PodDisruptionBudget",
+        "url": "https://kubernetes.io/docs/tasks/run-application/configure-pdb/"
+      },
+      {
+        "title": "Kubernetes topology spread constraints",
+        "url": "https://kubernetes.io/docs/concepts/scheduling-eviction/topology-spread-constraints/"
+      },
+      {
+        "title": "Kubernetes Secrets: env and volume updates",
+        "url": "https://kubernetes.io/docs/concepts/configuration/secret/"
+      },
+      {
+        "title": "OpenTelemetry sampling concepts",
+        "url": "https://opentelemetry.io/docs/concepts/sampling/"
+      },
+      {
+        "title": "OpenTelemetry Collector configuration",
+        "url": "https://opentelemetry.io/docs/collector/configuration/"
+      },
+      {
+        "title": "Google SRE Workbook: alerting on SLOs",
+        "url": "https://sre.google/workbook/alerting-on-slos/"
+      },
+      {
+        "title": "Google SRE handling overload",
+        "url": "https://sre.google/sre-book/handling-overload/"
+      },
+      {
+        "title": "Kubernetes dynamic admission control",
+        "url": "https://kubernetes.io/docs/reference/access-authn-authz/extensible-admission-controllers/"
+      },
+      {
+        "title": "Kubernetes node-pressure eviction",
+        "url": "https://kubernetes.io/docs/concepts/scheduling-eviction/node-pressure-eviction/"
+      },
+      {
+        "title": "Kubernetes container garbage collection",
+        "url": "https://kubernetes.io/docs/concepts/architecture/garbage-collection/"
+      },
+      {
+        "title": "Kubernetes service account projected tokens",
+        "url": "https://kubernetes.io/docs/tasks/configure-pod-container/configure-service-account/"
+      },
+      {
+        "title": "PostgreSQL: concurrency and transactions",
+        "url": "https://www.postgresql.org/docs/16/transaction-iso.html"
+      },
+      {
+        "title": "Apache Kafka replication design",
+        "url": "https://kafka.apache.org/40/design/design/"
+      },
+      {
+        "title": "AWS Builders Library: idempotent APIs",
+        "url": "https://aws.amazon.com/builders-library/making-retries-safe-with-idempotent-APIs/"
+      },
+      {
+        "title": "Redis lock fencing considerations",
+        "url": "https://redis.io/docs/latest/develop/clients/patterns/distributed-locks/"
+      },
+      {
+        "title": "gRPC deadlines",
+        "url": "https://grpc.io/docs/guides/deadlines/"
+      },
+      {
+        "title": "AWS: timeouts, retries and backoff",
+        "url": "https://aws.amazon.com/builders-library/timeouts-retries-and-backoff-with-jitter/"
+      },
+      {
+        "title": "Amazon SQS fair queues",
+        "url": "https://docs.aws.amazon.com/AWSSimpleQueueService/latest/SQSDeveloperGuide/sqs-fair-queues-detailed.html"
+      },
+      {
+        "title": "MongoDB uniqueness in sharded clusters",
+        "url": "https://www.mongodb.com/docs/manual/tutorial/maintain-uniqueness-in-sharded-clusters/"
+      },
+      {
+        "title": "Bounded counter and escrow invariants",
+        "url": "https://arxiv.org/abs/1503.09052"
+      },
+      {
+        "title": "Google Research · The Tail at Scale",
+        "url": "https://research.google/pubs/the-tail-at-scale/"
+      },
+      {
+        "title": "Redis transactions and atomic scripts",
+        "url": "https://redis.io/docs/latest/develop/using-commands/transactions/"
+      },
+      {
+        "title": "PostgreSQL transaction isolation",
+        "url": "https://www.postgresql.org/docs/18/transaction-iso.html"
+      },
+      {
+        "title": "Debezium PostgreSQL delete events",
+        "url": "https://debezium.io/documentation/reference/stable/connectors/postgresql.html"
+      },
+      {
+        "title": "Spanner hotspot schema design",
+        "url": "https://cloud.google.com/spanner/docs/schema-design"
+      },
+      {
+        "title": "CockroachDB data homing tradeoffs",
+        "url": "https://www.cockroachlabs.com/blog/data-homing-in-cockroachdb/"
+      },
+      {
+        "title": "Shapiro et al. CRDT study",
+        "url": "https://asc.di.fct.unl.pt/~nmp/pubs/tr-inria-2011.pdf"
+      },
+      {
+        "title": "Temporal workflow replay",
+        "url": "https://docs.temporal.io/workflows"
+      },
+      {
+        "title": "Temporal replay walkthrough",
+        "url": "https://docs.temporal.io/encyclopedia/event-history/event-history-typescript"
+      },
+      {
+        "title": "Kubernetes CronJob timezone and missed schedules",
+        "url": "https://kubernetes.io/docs/concepts/workloads/controllers/cron-jobs/"
+      },
+      {
+        "title": "Kafka Streams event time and late records",
+        "url": "https://docs.confluent.io/platform/current/streams/concepts.html"
+      },
+      {
+        "title": "Ceph erasure coding and failure domains",
+        "url": "https://docs.ceph.com/en/latest/rados/operations/erasure-code/"
+      },
+      {
+        "title": "PostgreSQL dump consistency scope",
+        "url": "https://www.postgresql.org/docs/current/backup-dump.html"
+      },
+      {
+        "title": "AWS Reliability Pillar: disaster recovery",
+        "url": "https://docs.aws.amazon.com/wellarchitected/latest/reliability-pillar/plan-for-disaster-recovery-dr.html"
+      },
+      {
+        "title": "PostgreSQL standby and replication guarantees",
+        "url": "https://www.postgresql.org/docs/current/warm-standby.html"
+      },
+      {
+        "title": "PostgreSQL WAL timelines",
+        "url": "https://www.postgresql.org/docs/current/continuous-archiving.html"
+      },
+      {
+        "title": "Envoy dynamic configuration architecture",
+        "url": "https://www.envoyproxy.io/docs/envoy/latest/intro/arch_overview/operations/dynamic_configuration"
+      },
+      {
+        "title": "etcd consistency and transaction guarantees",
+        "url": "https://etcd.io/docs/v3.6/learning/api_guarantees/"
+      },
+      {
+        "title": "AWS S3 replication",
+        "url": "https://docs.aws.amazon.com/AmazonS3/latest/userguide/replication.html"
+      }
+    ],
+    "sourceSha256": {
+      "src/lessons/applied/architecture-data.ts": "1b377e4fb699bafe38e953a51c7274e63577168551bd3f23159ea27ed20d160d",
+      "src/lessons/applied/architecture-infra.ts": "9af7c7fbf7cdf6aa5c96d9ec0b3c3de8d599cf62a0fbd4817896ea92dd177438",
+      "src/lessons/applied/architecture-services.ts": "589ba745d89c90087957da874b046701a05b00153b8963b74ab2b079e7214292",
+      "src/lessons/applied/architecture.ts": "f28e6177d0251fc3586f7301242044e672223dc2c94fe2ae7515aa0351197598",
+      "src/lessons/applied/data.ts": "8964e88b1f51034207b9225b87615216a1fea698bd0a7e69289263efa271751f",
+      "src/lessons/applied/factory.tsx": "e7245585de10ff62dcbbd9b2e823f67f61741698dcf8cfc2a73e3b47479dc6b8",
+      "src/lessons/applied/index.ts": "806786b4faa2a8ca2cb0e5947cb0bc7c43bed23f155206560ca7b68f54f28d43",
+      "src/lessons/applied/infra.ts": "837637a8f707f60d36d3e460aeb29b5bfa7f0dc0a72f2126fe82931284d4b105",
+      "src/lessons/applied/services.ts": "4c713b85379ef7d8c1bd0ca7eb60a2b7ddca031a0b0a455bf24957603cf05d33",
+      "src/lessons/applied/types.ts": "264a79b849e7304572176e25417b7e7f01f30453c11aaacbff0dd5f08d461f35"
+    }
+  },
+  "validation": {
+    "typecheck": "PASS: tsc --noEmit; không chạy vite build theo hướng dẫn repository.",
+    "appliedContent": {
+      "status": "PASS",
+      "lessons": 100,
+      "modelEvaluations": 2400,
+      "physicalBoundaryRegressions": 9,
+      "questions": 600
+    },
+    "simulations": {
+      "status": "PASS",
+      "lessons": 302,
+      "combinations": 5266,
+      "frames": 115168,
+      "issues": 0,
+      "method": "Tổ hợp select/toggle, các mốc range; input không bị sửa, mô hình tất định, frame hữu hạn, SSR View/note và liên kết code hợp lệ."
+    },
+    "codeReferences": {
+      "status": "PASS",
+      "registeredLessons": 302
+    },
+    "browserGeometry": {
+      "status": "PASS",
+      "lessons": 100,
+      "variants": 600,
+      "inspectedFrames": 14400,
+      "issues": 0,
+      "javascriptErrors": 0,
+      "method": "Tắt animation và chờ hai animation frame để đo bố cục; không dùng kết quả này làm benchmark hiệu năng."
+    },
+    "appliedBrowser": {
+      "status": "PASS",
+      "checks": [
+        "100 bài và 8 chương",
+        "Bộ lọc 50 Middle/50 Senior",
+        "24 bước và điều khiển tải 300%/lỗi",
+        "Tổng kết dùng đúng mô phỏng đang chọn",
+        "6 câu mỗi bài, có review code",
+        "Viewport 390px không tràn ngang",
+        "Không lỗi JavaScript"
+      ]
+    },
+    "challengeBrowser": {
+      "status": "PASS",
+      "checks": [
+        "302 bài và 24 case",
+        "Roadmap, bàn phím và điều hướng",
+        "Lưu và phục hồi trạng thái",
+        "Debug/predict/multi/review",
+        "Desktop/mobile/dark không lỗi JavaScript"
+      ]
+    },
+    "challengeApi": {
+      "status": "PASS",
+      "tests": 53,
+      "failed": 0
+    },
+    "catalogAndTrack": {
+      "status": "PASS",
+      "lessons": 302,
+      "uniqueRoadmapEntries": 302,
+      "phases": 35,
+      "lessonsWithoutPractice": 0
+    },
+    "practice": {
+      "status": "PASS",
+      "totalQuestionsInCurrentWorkspace": 8589,
+      "addedByThisTask": 600,
+      "note": "Tổng ngân hàng hiện tại còn gồm nội dung từ thay đổi khác trong workspace; không quy toàn bộ cho đợt bổ sung này."
+    }
+  },
+  "engineFixes": [
+    "Tổng kết lấy frame từ cấu hình mô phỏng hiện tại thay vì mặc định.",
+    "Registry và bộ sinh index giữ đủ bài khai báo trong thư mục applied.",
+    "Audit code, mô phỏng và browser đọc registry để không bỏ sót bài trong thư mục con.",
+    "Kiểm tra chiều cao roadmap mở rộng theo số hàng, đồng thời giữ giới hạn mật độ thẻ."
+  ]
+}

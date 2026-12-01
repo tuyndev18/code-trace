@@ -1065,7 +1065,7 @@ function Explain() {
           <a href="#/lesson/load-leveling">đưa vào hàng đợi</a> rồi xử lý sau, hoặc DB với group commit.
         </li>
         <li>
-          Cập nhật cache từ <a href="#/lesson/cdc">CDC</a> thay vì từ app: một nguồn thứ tự (WAL), không còn race giữa nhiều instance app.
+          Cập nhật cache từ <a href="#/lesson/cdc">CDC</a> giúp có một nguồn thay đổi. Consumer vẫn phải giữ thứ tự theo key hoặc so version, xử lý trùng và không để event cũ ghi đè cache mới.
         </li>
       </ul>
 
@@ -1084,14 +1084,14 @@ redis-cli INFO stats | awk -F: '/keyspace_(hits|misses)/{print $1, $2}'
 docker kill -s KILL redis && docker start redis`}</code>
       </pre>
       <pre>
-        <code>{`// Write-back đơn giản cho bộ đếm view: INCR trong Redis, flush mỗi 60 s
+        <code>{`// Write-back có chủ đích chấp nhận mất lượt view; không dùng cho tiền/tồn kho
 await redis.incr(\`views:\${postId}\`);
 setInterval(async () => {
   for await (const key of redis.scanIterator({ MATCH: "views:*" })) {
     const n = Number(await redis.getDel(key));       // lấy và xoá nguyên tử
     if (n) await db.query("UPDATE posts SET views = views + $1 WHERE id = $2", [n, key.slice(6)]);
   }
-}, 60_000);   // Redis sập giữa hai lần flush: mất tối đa 60 s lượt view, chấp nhận được`}</code>
+}, 60_000);   // GETDEL xong mà DB lỗi/process chết cũng mất batch; 60 s không phải giới hạn mất dữ liệu tuyệt đối`}</code>
       </pre>
 
       <h2>Câu hỏi phỏng vấn</h2>

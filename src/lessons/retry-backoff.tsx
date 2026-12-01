@@ -1309,7 +1309,7 @@ function Explain() {
           xuống các tầng dưới để không tầng nào chờ lâu hơn user còn chờ.
         </li>
         <li>
-          <b>Chỉ retry lỗi tạm thời</b>: timeout, connection reset, 429, 502, 503, 504. Không retry 400/401/403/404/409/422.
+          <b>Chỉ retry khi hợp đồng API cho phép</b>: timeout, connection reset, 429, 502, 503, 504 là ứng viên cho thao tác idempotent. Thường không retry 400/401/403/404/422. Với 409, phân biệt xung đột nghiệp vụ cần sửa request với idempotency key đang xử lý có thể chờ rồi gửi lại cùng key; xem mã lỗi và Retry-After.
         </li>
         <li>
           <b>Chỉ retry thao tác idempotent</b>: GET, PUT, DELETE, hoặc POST có <code>Idempotency-Key</code>. Timeout không có nghĩa là thất
@@ -1403,13 +1403,18 @@ function Explain() {
 
       <h2>Cấu hình thực tế</h2>
       <pre>
-        <code>{`# Envoy / Istio: retry có backoff và budget
+        <code>{`# Envoy v3: retry_policy nằm trong route action (RouteAction)
 retry_policy:
   retry_on: "5xx,reset,connect-failure,retriable-4xx"
   num_retries: 2
   per_try_timeout: 0.2s
   retry_back_off: { base_interval: 0.1s, max_interval: 2s }   # có jitter sẵn
-  retry_budget: { budget_percent: { value: 20 }, min_retry_concurrency: 3 }
+
+# Đoạn riêng trong upstream cluster: budget giới hạn retry đồng thời
+circuit_breakers:
+  thresholds:
+  - priority: DEFAULT
+    retry_budget: { budget_percent: { value: 20 }, min_retry_concurrency: 3 }
 
 # Python: tenacity
 @retry(stop=stop_after_attempt(3), wait=wait_random_exponential(multiplier=0.2, max=5),

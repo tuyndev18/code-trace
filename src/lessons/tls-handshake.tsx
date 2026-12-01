@@ -1128,7 +1128,12 @@ IP`}</code>
             <td>mã hoá (khoá handshake)</td>
           </tr>
           <tr>
-            <td>Finished, dữ liệu HTTP</td>
+            <td>Finished</td>
+            <td>mã hoá</td>
+            <td>mã hoá (khoá handshake)</td>
+          </tr>
+          <tr>
+            <td>Dữ liệu HTTP sau handshake</td>
             <td>mã hoá</td>
             <td>mã hoá (khoá ứng dụng)</td>
           </tr>

@@ -8,6 +8,9 @@ import { cleanup } from './db.mjs';
 import { authRouter, loadUser } from './auth.mjs';
 import { apiRouter } from './api.mjs';
 import { meRouter } from './me.mjs';
+import { challengeRouter } from './challenges.mjs';
+import { lessonChallengeRouter } from './lesson-challenges.mjs';
+import { incidentRouter } from './incidents.mjs';
 import { autoBuild } from './autobuild.mjs';
 import { spaHandler } from './seo.mjs';
 
@@ -26,6 +29,9 @@ app.use('/api', (req, res, next) => {
 app.use('/auth', authRouter);
 app.use('/api', apiRouter);
 app.use('/api/me', meRouter); // sau apiRouter để GET /api/me (thông tin người dùng) vẫn do apiRouter trả
+app.use('/api/me/challenges', challengeRouter);
+app.use('/api/me/lesson-challenges', lessonChallengeRouter);
+app.use('/api/me/incidents', incidentRouter);
 app.use('/api', (_req, res) => res.status(404).json({ error: 'not found' }));
 
 if (config.serveStatic) {

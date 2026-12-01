@@ -1,5 +1,5 @@
 import type { ReactNode } from 'react';
-import type { Lesson, LogEntry, Tone, ViewProps } from '../engine/types';
+import type { CodeFile, Lesson, LogEntry, Tone, ViewProps } from '../engine/types';
 import { recorder, log } from '../engine/recorder';
 import { Box, Label, Pill, Slots, Stage } from '../viz/primitives';
 
@@ -36,60 +36,313 @@ interface S {
   produced: number;
 }
 
-const PC_C = `// Bounded buffer: 1 mutex + 2 condition variable
-item buf[CAP]; int count = 0;
-pthread_mutex_t m;
-pthread_cond_t not_full, not_empty;
+const PC: CodeFile['variants'] = {
+  go: {
+    file: 'pc.go',
+    source: `// Bounded buffer: 1 mutex + 2 sync.Cond (thực tế Go dùng channel có buffer)
+var buf [CAP]Item; var count int «decl»
+var mu sync.Mutex «decl,sync»
+var notFull, notEmpty = sync.NewCond(&mu), sync.NewCond(&mu) «decl,sync»
 
-void put(item x) {                        // producer
-    pthread_mutex_lock(&m);
-    while (count == CAP)                  // đầy → chờ
-        pthread_cond_wait(&not_full, &m);
-    buf_push(x); count++;
-    pthread_cond_signal(&not_empty);      // báo: có hàng
-    pthread_mutex_unlock(&m);
+func put(x Item) { // producer
+	mu.Lock() «pL»
+	for count == CAP { // đầy → chờ «pC»
+		notFull.Wait() // nhả mu + ngủ; thức dậy thì lấy lại mu «pW»
+	}
+	push(x); count++ «pM»
+	notEmpty.Signal() // báo: có hàng «pS»
+	mu.Unlock() «pU»
 }
 
-item take(void) {                         // consumer
-    pthread_mutex_lock(&m);
-    while (count == 0)                    // rỗng → chờ
-        pthread_cond_wait(&not_empty, &m);
-    item x = buf_pop(); count--;
-    pthread_cond_signal(&not_full);       // báo: có chỗ trống
-    pthread_mutex_unlock(&m);
+func take() Item { // consumer
+	mu.Lock() «cL»
+	for count == 0 { // rỗng → chờ «cC»
+		notEmpty.Wait() «cW»
+	}
+	x := pop(); count-- «cM»
+	notFull.Signal() // báo: có chỗ trống «cS»
+	mu.Unlock() «cU»
+	return x
+}
+`,
+  },
+  node: {
+    file: 'pc.ts',
+    source: `// Node: JS chạy trên 1 thread → không cần mutex; "ngủ" = await một Promise.
+// Đoạn code giữa hai await chạy liền mạch, tự nó là vùng găng.
+const buf: Item[] = []; let count = 0; «decl»
+type Q = (() => void)[]; const notFull: Q = [], notEmpty: Q = []; // hàng chờ = các resolve «decl,sync»
+const wait = (q: Q) => new Promise<void>((r) => q.push(r)); «decl,sync»
+const signal = (q: Q) => q.shift()?.(); // đánh thức 1 người (nếu có)
+
+async function put(x: Item) {                // producer
+  // không có lock(): event loop chỉ chạy 1 callback một lúc «pL»
+  while (count === CAP)                      // đầy → chờ «pC»
+    await wait(notFull);                     // nhường event loop, ngủ tới khi được resolve «pW»
+  buf.push(x); count++; «pM»
+  signal(notEmpty);                          // báo: có hàng «pS»
+} // return (hoặc await kế tiếp) = rời vùng găng «pU»
+
+async function take(): Promise<Item> {       // consumer
+  // không có lock() «cL»
+  while (count === 0)                        // rỗng → chờ; vẫn phải while: «cC»
+    await wait(notEmpty);                    // consumer khác có thể chạy trước khi ta được resume «cW»
+  const x = buf.shift()!; count--; «cM»
+  signal(notFull);                           // báo: có chỗ trống «cS»
+  return x; // rời vùng găng «cU»
+}
+`,
+  },
+  java: {
+    file: 'BoundedBuffer.java',
+    source: `// Bounded buffer: 1 ReentrantLock + 2 Condition (đúng cách ArrayBlockingQueue làm)
+final Item[] buf = new Item[CAP]; int count = 0; «decl»
+final ReentrantLock m = new ReentrantLock(); «decl,sync»
+final Condition notFull = m.newCondition(), notEmpty = m.newCondition(); «decl,sync»
+
+void put(Item x) throws InterruptedException {  // producer
+    m.lock(); «pL»
+    try {
+        while (count == CAP)                    // đầy → chờ «pC»
+            notFull.await();                    // nhả m + ngủ; thức dậy thì lấy lại m «pW»
+        push(x); count++; «pM»
+        notEmpty.signal();                      // báo: có hàng «pS»
+    } finally { m.unlock(); } «pU»
+}
+
+Item take() throws InterruptedException {       // consumer
+    m.lock(); «cL»
+    try {
+        while (count == 0)                      // rỗng → chờ «cC»
+            notEmpty.await(); «cW»
+        Item x = pop(); count--; «cM»
+        notFull.signal();                       // báo: có chỗ trống «cS»
+        return x;
+    } finally { m.unlock(); } «cU»
+}
+`,
+  },
+  csharp: {
+    file: 'BoundedBuffer.cs',
+    source: `// Bounded buffer bằng Monitor (thực tế: Channel.CreateBounded / BlockingCollection)
+// Monitor chỉ có MỘT hàng chờ cho mỗi object → 2 cv không có sẵn, nên báo bằng PulseAll.
+readonly Item[] buf = new Item[CAP]; int count = 0; «decl»
+readonly object m = new();                      // vừa là mutex vừa là hàng chờ «decl,sync»
+
+void Put(Item x)                                // producer
+{
+    Monitor.Enter(m);                           // = lock (m) { ... } «pL»
+    while (count == CAP)                        // đầy → chờ «pC»
+        Monitor.Wait(m);                        // nhả m + ngủ; thức dậy thì lấy lại m «pW»
+    Push(x); count++; «pM»
+    Monitor.PulseAll(m);                        // báo: có hàng (ai sai điều kiện tự ngủ lại) «pS»
+    Monitor.Exit(m); «pU»
+}
+
+Item Take()                                     // consumer
+{
+    Monitor.Enter(m); «cL»
+    while (count == 0)                          // rỗng → chờ «cC»
+        Monitor.Wait(m); «cW»
+    var x = Pop(); count--; «cM»
+    Monitor.PulseAll(m);                        // báo: có chỗ trống «cS»
+    Monitor.Exit(m); «cU»
     return x;
 }
-`;
+`,
+  },
+  rust: {
+    file: 'pc.rs',
+    source: `// Bounded buffer: Mutex<VecDeque> + 2 Condvar (count = q.len())
+struct Buf { q: Mutex<VecDeque<Item>>, «decl,sync»
+             not_full: Condvar, not_empty: Condvar } «decl,sync»
 
-const PC_BUG_C = `// Lỗi A: dùng if thay cho while
-item take(void) {
-    pthread_mutex_lock(&m);
-    if (count == 0)                       // ❌ chỉ kiểm tra MỘT lần
-        pthread_cond_wait(&not_empty, &m);
-    item x = buf_pop(); count--;          // có thể lấy từ buffer rỗng
-    pthread_cond_signal(&not_full);
-    pthread_mutex_unlock(&m);
+impl Buf {
+    fn put(&self, x: Item) {                    // producer
+        let mut q = self.q.lock().unwrap(); «pL»
+        while q.len() == CAP {                  // đầy → chờ «pC»
+            q = self.not_full.wait(q).unwrap(); // nhả khóa + ngủ; thức dậy thì lấy lại «pW»
+        }
+        q.push_back(x); «pM»
+        self.not_empty.notify_one();            // báo: có hàng «pS»
+    } // guard q bị drop = unlock «pU»
+
+    fn take(&self) -> Item {                    // consumer
+        let mut q = self.q.lock().unwrap(); «cL»
+        while q.is_empty() {                    // rỗng → chờ «cC»
+            q = self.not_empty.wait(q).unwrap(); «cW»
+        }
+        let x = q.pop_front().unwrap(); «cM»
+        self.not_full.notify_one();             // báo: có chỗ trống «cS»
+        x
+    } // unlock «cU»
+}
+`,
+  },
+};
+
+const PC_BUG: CodeFile['variants'] = {
+  go: {
+    file: 'pc_bug.go',
+    source: `// Lỗi A: dùng if thay cho for
+func take() Item {
+	mu.Lock() «iL»
+	if count == 0 { // ❌ chỉ kiểm tra MỘT lần «iC»
+		notEmpty.Wait() «iW»
+	}
+	x := pop(); count-- // có thể lấy từ buffer rỗng «iM»
+	notFull.Signal() «iS»
+	mu.Unlock() «iU»
+	return x
+}
+
+// Lỗi B: một sync.Cond chung + Signal
+var cv = sync.NewCond(&mu) // dùng cho cả "đầy" lẫn "rỗng" «bdecl»
+func put(x Item) {
+	mu.Lock() «bpL»
+	for count == CAP { cv.Wait() } «bpC,bpW»
+	push(x); count++ «bpM»
+	cv.Signal() // ❌ có thể đánh thức nhầm «bpS»
+	mu.Unlock() «bpU»
+}
+func take() Item {
+	mu.Lock() «bcL»
+	for count == 0 { cv.Wait() } «bcC,bcW»
+	x := pop(); count-- «bcM»
+	cv.Signal() // ❌ có thể đánh thức consumer khác «bcS»
+	mu.Unlock() «bcU»
+	return x
+}
+`,
+  },
+  node: {
+    file: 'pc_bug.ts',
+    source: `// Lỗi A: dùng if thay cho while
+async function take(): Promise<Item> {
+  // không có lock() «iL»
+  if (count === 0)                       // ❌ chỉ kiểm tra MỘT lần «iC»
+    await wait(notEmpty); «iW»
+  const x = buf.shift()!; count--;       // có thể lấy từ buffer rỗng (undefined) «iM»
+  signal(notFull); «iS»
+  return x; «iU»
+}
+
+// Lỗi B: một hàng chờ chung + signal
+const cv: Q = [];                        // dùng cho cả "đầy" lẫn "rỗng" «bdecl»
+async function put(x: Item) {
+  // không có lock() «bpL»
+  while (count === CAP) await wait(cv); «bpC,bpW»
+  buf.push(x); count++; «bpM»
+  signal(cv);                            // ❌ có thể đánh thức nhầm «bpS»
+} «bpU»
+async function take(): Promise<Item> {
+  // không có lock() «bcL»
+  while (count === 0) await wait(cv); «bcC,bcW»
+  const x = buf.shift()!; count--; «bcM»
+  signal(cv);                            // ❌ có thể đánh thức consumer khác «bcS»
+  return x; // tất cả cùng await: Promise treo mãi «bcU»
+}
+`,
+  },
+  java: {
+    file: 'BufferBug.java',
+    source: `// Lỗi A: dùng if thay cho while
+Item take() throws InterruptedException {
+    m.lock(); «iL»
+    try {
+        if (count == 0)                  // ❌ chỉ kiểm tra MỘT lần «iC»
+            notEmpty.await(); «iW»
+        Item x = pop(); count--;         // có thể lấy từ buffer rỗng «iM»
+        notFull.signal(); «iS»
+        return x;
+    } finally { m.unlock(); } «iU»
+}
+
+// Lỗi B: synchronized + wait/notify: mỗi object chỉ có MỘT wait set
+final Object lock = new Object();        // dùng cho cả "đầy" lẫn "rỗng" «bdecl»
+void put(Item x) throws InterruptedException {
+    synchronized (lock) { «bpL»
+        while (count == CAP) lock.wait(); «bpC,bpW»
+        push(x); count++; «bpM»
+        lock.notify();                   // ❌ có thể đánh thức nhầm «bpS»
+    } «bpU»
+}
+Item take() throws InterruptedException {
+    synchronized (lock) { «bcL»
+        while (count == 0) lock.wait(); «bcC,bcW»
+        Item x = pop(); count--; «bcM»
+        lock.notify();                   // ❌ có thể đánh thức consumer khác «bcS»
+        return x;
+    } «bcU»
+}
+`,
+  },
+  csharp: {
+    file: 'BufferBug.cs',
+    source: `// Lỗi A: dùng if thay cho while
+Item Take()
+{
+    Monitor.Enter(m); «iL»
+    if (count == 0)                      // ❌ chỉ kiểm tra MỘT lần «iC»
+        Monitor.Wait(m); «iW»
+    var x = Pop(); count--;              // có thể lấy từ buffer rỗng «iM»
+    Monitor.PulseAll(m); «iS»
+    Monitor.Exit(m); «iU»
     return x;
 }
 
-// Lỗi B: một condition variable chung + signal
-pthread_cond_t cv;                        // dùng cho cả "đầy" lẫn "rỗng"
-void put(item x) {
-    pthread_mutex_lock(&m);
-    while (count == CAP) pthread_cond_wait(&cv, &m);
-    buf_push(x); count++;
-    pthread_cond_signal(&cv);             // ❌ có thể đánh thức nhầm
-    pthread_mutex_unlock(&m);
+// Lỗi B: một hàng chờ chung + Pulse (chỉ đánh thức MỘT thread)
+readonly object cv = new();              // dùng cho cả "đầy" lẫn "rỗng" «bdecl»
+void Put(Item x)
+{
+    Monitor.Enter(cv); «bpL»
+    while (count == CAP) Monitor.Wait(cv); «bpC,bpW»
+    Push(x); count++; «bpM»
+    Monitor.Pulse(cv);                   // ❌ có thể đánh thức nhầm «bpS»
+    Monitor.Exit(cv); «bpU»
 }
-item take(void) {
-    pthread_mutex_lock(&m);
-    while (count == 0) pthread_cond_wait(&cv, &m);
-    item x = buf_pop(); count--;
-    pthread_cond_signal(&cv);             // ❌ có thể đánh thức consumer khác
-    pthread_mutex_unlock(&m);
+Item Take()
+{
+    Monitor.Enter(cv); «bcL»
+    while (count == 0) Monitor.Wait(cv); «bcC,bcW»
+    var x = Pop(); count--; «bcM»
+    Monitor.Pulse(cv);                   // ❌ có thể đánh thức consumer khác «bcS»
+    Monitor.Exit(cv); «bcU»
     return x;
 }
-`;
+`,
+  },
+  rust: {
+    file: 'pc_bug.rs',
+    source: `// Lỗi A: dùng if thay cho while
+fn take(&self) -> Item {
+    let mut q = self.q.lock().unwrap(); «iL»
+    if q.is_empty() {                    // ❌ chỉ kiểm tra MỘT lần «iC»
+        q = self.not_empty.wait(q).unwrap(); «iW»
+    }
+    let x = q.pop_front().unwrap();      // buffer rỗng → None → panic «iM»
+    self.not_full.notify_one(); «iS»
+    x
+} // unlock «iU»
+
+// Lỗi B: một Condvar chung + notify_one
+struct Buf { q: Mutex<VecDeque<Item>>, cv: Condvar } // cv cho cả "đầy" lẫn "rỗng" «bdecl»
+fn put(&self, x: Item) {
+    let mut q = self.q.lock().unwrap(); «bpL»
+    while q.len() == CAP { q = self.cv.wait(q).unwrap(); } «bpC,bpW»
+    q.push_back(x); «bpM»
+    self.cv.notify_one();                // ❌ có thể đánh thức nhầm «bpS»
+} // unlock «bpU»
+fn take(&self) -> Item {
+    let mut q = self.q.lock().unwrap(); «bcL»
+    while q.is_empty() { q = self.cv.wait(q).unwrap(); } «bcC,bcW»
+    let x = q.pop_front().unwrap(); «bcM»
+    self.cv.notify_one();                // ❌ có thể đánh thức consumer khác «bcS»
+    x
+} // unlock «bcU»
+`,
+  },
+};
 
 const QUEUE_TXT = `// Go: channel có buffer chính là bounded buffer dựng sẵn
 ch := make(chan Job, 2)
@@ -103,19 +356,19 @@ Job j = q.take();                          // rỗng → chờ
 boolean ok = q.offer(job, 100, MILLISECONDS); // chờ có hạn → backpressure
 `;
 
-type LineMap = Record<Op, number>;
-const LINES: Record<'goodP' | 'goodC' | 'ifC' | 'oneP' | 'oneC', { file: string; m: LineMap }> = {
-  goodP: { file: 'pc.c', m: { L: 7, C: 8, W: 9, R: 9, M: 10, S: 11, U: 12 } },
-  goodC: { file: 'pc.c', m: { L: 16, C: 17, W: 18, R: 18, M: 19, S: 20, U: 21 } },
-  ifC: { file: 'pc_bug.c', m: { L: 3, C: 4, W: 5, R: 5, M: 6, S: 7, U: 8 } },
-  oneP: { file: 'pc_bug.c', m: { L: 15, C: 16, W: 16, R: 16, M: 17, S: 18, U: 19 } },
-  oneC: { file: 'pc_bug.c', m: { L: 22, C: 23, W: 23, R: 23, M: 24, S: 25, U: 26 } },
+// neo trong code: <tiền tố><Op>; R (lấy lại mutex sau khi thức) nằm cùng dòng với W
+const ANCH: Record<'goodP' | 'goodC' | 'ifC' | 'oneP' | 'oneC', { file: string; p: string }> = {
+  goodP: { file: 'pc', p: 'p' },
+  goodC: { file: 'pc', p: 'c' },
+  ifC: { file: 'pc_bug', p: 'i' },
+  oneP: { file: 'pc_bug', p: 'bp' },
+  oneC: { file: 'pc_bug', p: 'bc' },
 };
 
 function lineFor(v: Variant, t: Tid, op: Op): string {
   const key = t === 'P' ? (v === 'onecv' ? 'oneP' : 'goodP') : v === 'onecv' ? 'oneC' : v === 'if' ? 'ifC' : 'goodC';
-  const L = LINES[key];
-  return `${L.file}:${L.m[op]}`;
+  const A = ANCH[key];
+  return `${A.file}:@${A.p}${op === 'R' ? 'W' : op}`;
 }
 
 type Tok = Tid | 'spur:C2';
@@ -216,7 +469,7 @@ function build(inputs: Record<string, unknown>) {
         </p>
       </>
     ),
-    code: variant === 'onecv' ? 'pc_bug.c:13-20' : 'pc.c:1-4',
+    code: variant === 'onecv' ? 'pc_bug:@bdecl,@bpL,@bpC,@bpW,@bpM,@bpS,@bpU' : 'pc:@decl',
     log: log.os('tạo thread P, C1, C2'),
   });
 
@@ -253,7 +506,7 @@ function build(inputs: Record<string, unknown>) {
         )}
       </>
     ),
-    code: variant === 'onecv' ? 'pc_bug.c:13' : variant === 'if' ? 'pc_bug.c:4-5' : 'pc.c:3-4',
+    code: variant === 'onecv' ? 'pc_bug:@bdecl' : variant === 'if' ? 'pc_bug:@iC,@iW' : 'pc:@sync',
   });
 
   /* ---------- Thực thi ---------- */
@@ -291,7 +544,8 @@ function build(inputs: Record<string, unknown>) {
               <p>
                 POSIX cho phép <code>pthread_cond_wait</code> trả về <b>mà không có signal nào</b> (spurious wakeup). Nguyên nhân là chi tiết cài
                 đặt: futex bị đánh thức bởi signal của hệ điều hành, hoặc thư viện chọn đánh thức dư cho đơn giản và nhanh. Java{' '}
-                <code>Object.wait()</code> và <code>Condition.await()</code> cũng có quy định y hệt.
+                <code>Object.wait()</code>, <code>Condition.await()</code> và Rust <code>Condvar::wait</code> cũng có quy định y hệt. Go{' '}
+                <code>sync.Cond</code> và Promise của Node không thức dư, nhưng vòng lặp kiểm tra lại vẫn bắt buộc vì lý do chen ngang.
               </p>
               <p>C2 sang READY. Nó sẽ giành lại mutex và quay về đầu vòng kiểm tra.</p>
             </>
@@ -325,7 +579,7 @@ function build(inputs: Record<string, unknown>) {
           s.owner = t;
           me.pc = relock ? (useWhile ? 'C' : 'M') : 'C';
           title = relock ? `${t}: giành lại mutex sau khi thức` : `${t}: lock(m)`;
-          s.opText[t] = relock ? 'giành lại mutex' : 'pthread_mutex_lock(&m)';
+          s.opText[t] = relock ? 'giành lại mutex' : 'lock(m)';
           if (!relock) {
             if (isP) me.item = `#${s.produced + 1}`;
             const waitingRelock = (['C1', 'C2'] as Tid[]).find((x) => x !== t && s.th[x].st === 'ready' && s.th[x].pc === 'R');
@@ -348,7 +602,7 @@ function build(inputs: Record<string, unknown>) {
             seen.relock = true;
             notes.push(
               <p key="op">
-                <code>pthread_cond_wait</code> chưa trả về ngay khi được đánh thức: nó phải <b>lấy lại mutex</b> trước. Giờ {t} giữ mutex, hàm mới
+                <code>wait()</code> chưa trả về ngay khi được đánh thức: nó phải <b>lấy lại mutex</b> trước. Giờ {t} giữ mutex, hàm mới
                 trả về.{' '}
                 {useWhile ? (
                   <>Vì nằm trong vòng <code>while</code>, việc tiếp theo là kiểm tra lại điều kiện.</>
@@ -421,11 +675,11 @@ function build(inputs: Record<string, unknown>) {
         me.cv = myCv;
         s.cvq[myCv].push(t);
         me.pc = 'R';
-        title = `${t}: cond_wait(&${myCv}): nhả mutex và ngủ`;
-        s.opText[t] = `cond_wait(&${myCv}, &m)`;
+        title = `${t}: wait(${myCv}): nhả mutex và ngủ`;
+        s.opText[t] = `${myCv}.wait()`;
         notes.push(
           <p key="op">
-            {t} gọi <code>pthread_cond_wait(&amp;{myCv}, &amp;m)</code>. Hàm này làm <b>hai việc trong một bước nguyên tử</b>: nhả mutex và xếp {t}{' '}
+            {t} gọi <code>wait</code> trên <code>{myCv}</code> (C: <code>pthread_cond_wait</code>). Hàm này làm <b>hai việc trong một bước nguyên tử</b>: nhả mutex và xếp {t}{' '}
             vào hàng chờ của <code>{myCv}</code> rồi ngủ. {woke ? `${woke} đang chờ mutex nên được đánh thức.` : ''}
           </p>,
         );
@@ -448,8 +702,8 @@ function build(inputs: Record<string, unknown>) {
           s.buf.push(it);
           s.count += 1;
           me.item = null;
-          title = `${t}: buf_push(${it}), count = ${s.count}`;
-          s.opText[t] = `buf_push(${it}); count++`;
+          title = `${t}: push(${it}), count = ${s.count}`;
+          s.opText[t] = `push(${it}); count++`;
           notes.push(
             <p key="op">
               {t} đặt {it} vào buffer. count = {s.count}/{cap}.
@@ -462,12 +716,12 @@ function build(inputs: Record<string, unknown>) {
           me.item = 'rác';
           s.bug = 'underflow';
           bad = true;
-          title = `${t}: buf_pop() trên buffer RỖNG → count = ${s.count}`;
-          s.opText[t] = 'buf_pop() → rác!';
+          title = `${t}: pop() trên buffer RỖNG → count = ${s.count}`;
+          s.opText[t] = 'pop() → rác!';
           notes.push(
             <p key="op">
               ❌ {t} không kiểm tra lại, lấy từ buffer <b>rỗng</b>. <code>count</code> thành <b>{s.count}</b>, chỉ số vòng của buffer lệch, {t} nhận về
-              dữ liệu rác (hoặc con trỏ NULL, hoặc lại chính việc mà C2 vừa lấy).
+              dữ liệu rác (C: rác hoặc lại chính việc C2 vừa lấy; Go/Java/C#/Rust: panic hoặc exception; Node: undefined).
             </p>,
             <p key="why">
               Nguyên nhân: giữa lúc P signal và lúc C1 thật sự chạy lại, C2 đã chen vào lấy mất hàng. <code>if</code> chỉ kiểm tra lúc{' '}
@@ -480,8 +734,8 @@ function build(inputs: Record<string, unknown>) {
           const it = s.buf.shift()!;
           s.count -= 1;
           me.item = it;
-          title = `${t}: buf_pop() → ${it}, count = ${s.count}`;
-          s.opText[t] = `buf_pop() → ${it}; count--`;
+          title = `${t}: pop() → ${it}, count = ${s.count}`;
+          s.opText[t] = `pop() → ${it}; count--`;
           notes.push(
             <p key="op">
               {t} lấy {it} ra khỏi buffer. count = {s.count}/{cap}.
@@ -580,12 +834,12 @@ function build(inputs: Record<string, unknown>) {
               </p>
               <p>
                 Cách sửa: dùng <b>hai</b> condition variable (mỗi loại thread chờ một hàng riêng, nên signal luôn trúng đúng loại), hoặc dùng{' '}
-                <code>pthread_cond_broadcast</code> / <code>notifyAll()</code> để đánh thức tất cả, ai không hợp điều kiện thì tự ngủ lại (đúng nhưng
+                broadcast (<code>Broadcast()</code>, <code>notifyAll()</code>, <code>PulseAll</code>, <code>notify_all</code>) để đánh thức tất cả, ai không hợp điều kiện thì tự ngủ lại (đúng nhưng
                 tốn hơn).
               </p>
             </>
           ),
-          code: 'pc_bug.c:18,25',
+          code: 'pc_bug:@bpS,@bcS',
           log: log.warn('DEADLOCK: P, C1, C2 cùng ngủ trên cv'),
         },
         () => {},
@@ -605,7 +859,7 @@ function build(inputs: Record<string, unknown>) {
           </p>
           <pre>
             <code>{`while (count == 0)
-    pthread_cond_wait(&not_empty, &m);`}</code>
+    notEmpty.wait();   // nhả mutex, ngủ, thức dậy thì kiểm tra lại`}</code>
           </pre>
           <p>
             Thức dậy từ <code>wait</code> chỉ là một gợi ý "hãy nhìn lại". Có ba lý do điều kiện vẫn sai: thread khác chen ngang lấy mất, spurious
@@ -614,8 +868,8 @@ function build(inputs: Record<string, unknown>) {
           </p>
         </>
       ),
-      code: 'pc.c:17-18',
-      log: log.ok('while (count == 0) cond_wait(...)'),
+      code: 'pc:@cC,@cW',
+      log: log.ok('while (count == 0) wait()'),
     });
   } else if (s.bug !== 'deadlock') {
     r.step({
@@ -1022,8 +1276,8 @@ const lesson: Lesson<S> = {
   short: 'Producer–consumer',
   summary: 'Hàng đợi có giới hạn giữa hai nhóm thread: chờ khi đầy, chờ khi rỗng, và lỗi lost wakeup.',
   code: [
-    { name: 'pc.c', lang: 'c', source: PC_C, caption: 'Bản đúng: mutex + not_full + not_empty + while' },
-    { name: 'pc_bug.c', lang: 'c', source: PC_BUG_C, caption: 'Hai bản lỗi: if thay while, một cv chung' },
+    { name: 'pc', lang: 'go', source: '', variants: PC, caption: 'Bản đúng: mutex + not_full + not_empty + while' },
+    { name: 'pc_bug', lang: 'go', source: '', variants: PC_BUG, caption: 'Hai bản lỗi: if thay while, một cv chung' },
     { name: 'queue.go+java', lang: 'text', source: QUEUE_TXT, caption: 'Thực tế: Go channel, Java BlockingQueue' },
   ],
   inputs: [

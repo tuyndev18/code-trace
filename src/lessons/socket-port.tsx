@@ -46,21 +46,115 @@ const CL: Record<CId, { ip: string; port: string; fd: number; path: string; tone
   D: { ip: '9.9.9.9', port: '43210', fd: 7, path: '', tone: 'net' },
 };
 
-const SERVER_C = `// server.c: tiến trình web (như nginx) nghe cổng 80
-int lfd = socket(AF_INET, SOCK_STREAM, 0);
-struct sockaddr_in a = { .sin_family = AF_INET,
-    .sin_port = htons(80), .sin_addr.s_addr = htonl(INADDR_ANY) };
-if (bind(lfd, (struct sockaddr *)&a, sizeof a) < 0) {
-    perror("bind");          // EADDRINUSE: :80 đã có chủ
-    exit(1);
+const SERVER: CodeFile['variants'] = {
+  go: {
+    file: 'server.go',
+    source: `// server.go: tiến trình web (như nginx) nghe cổng 80 «intro»
+func main() {
+	// net.Listen = socket() + bind(*:80) + listen(fd, somaxconn)
+	ln, err := net.Listen("tcp", ":80") «socket,bind,listen»
+	if errors.Is(err, syscall.EADDRINUSE) { «bindErr»
+		log.Fatal("bind: ", err) // :80 đã có chủ «bindErr»
+	} «bindErr»
+	for {
+		conn, _ := ln.Accept() // mỗi kết nối một socket mới «accept»
+		go func() {
+			buf := make([]byte, 4096)
+			n, _ := conn.Read(buf) // kernel đã giao đúng gói vào đây «read»
+			conn.Write(handle(buf[:n])) // xử lý request rồi write()
+		}()
+	}
 }
-listen(lfd, 511);
-for (;;) {
-    int cfd = accept(lfd, NULL, NULL);  // mỗi kết nối một socket mới
-    n = read(cfd, buf, sizeof buf);     // kernel đã giao đúng gói vào đây
-    /* ... xử lý request, write(cfd, ...) ... */
+`,
+  },
+  node: {
+    file: 'server.ts',
+    source: `// server.ts: tiến trình web (như nginx) nghe cổng 80 «intro»
+import net from "node:net";
+
+const server = net.createServer((sock) => { // mỗi accept() → một socket mới «accept»
+  sock.on("data", (buf) => { // kernel đã giao đúng gói vào đây «read»
+    sock.write(handle(buf)); // xử lý request rồi write()
+  });
+});
+server.on("error", (err: NodeJS.ErrnoException) => { «bindErr»
+  if (err.code === "EADDRINUSE") console.error("bind: :80 đã có chủ"); «bindErr»
+  process.exit(1); «bindErr»
+}); «bindErr»
+// listen() = socket() + bind(*:80) + listen(fd, 511)
+server.listen({ port: 80, backlog: 511 }); «socket,bind,listen»
+`,
+  },
+  java: {
+    file: 'WebServer.java',
+    source: `// WebServer.java: tiến trình web (như nginx) nghe cổng 80 «intro»
+public class WebServer {
+  public static void main(String[] args) throws IOException {
+    var lfd = ServerSocketChannel.open(); // socket() «socket»
+    try {
+      lfd.bind(new InetSocketAddress(80), 511); // bind(*:80) rồi listen(fd, 511) «bind,listen»
+    } catch (BindException e) { // EADDRINUSE: :80 đã có chủ «bindErr»
+      System.err.println("bind: " + e.getMessage()); «bindErr»
+      System.exit(1); «bindErr»
+    }
+    while (true) {
+      SocketChannel ch = lfd.accept(); // mỗi kết nối một socket mới «accept»
+      var buf = ByteBuffer.allocate(4096);
+      ch.read(buf); // kernel đã giao đúng gói vào đây «read»
+      ch.write(handle(buf.flip())); // xử lý request rồi write()
+    }
+  }
 }
-`;
+`,
+  },
+  csharp: {
+    file: 'Program.cs',
+    source: `// Program.cs: tiến trình web (như nginx) nghe cổng 80 «intro»
+using System.Net;
+using System.Net.Sockets;
+
+var lfd = new Socket(AddressFamily.InterNetwork, SocketType.Stream, ProtocolType.Tcp); // socket() «socket»
+try {
+    lfd.Bind(new IPEndPoint(IPAddress.Any, 80)); // bind(*:80) «bind»
+} catch (SocketException e) when (e.SocketErrorCode == SocketError.AddressAlreadyInUse) { «bindErr»
+    Console.Error.WriteLine($"bind: {e.Message}"); // EADDRINUSE: :80 đã có chủ «bindErr»
+    return 1; «bindErr»
+}
+lfd.Listen(511); // listen(fd, 511) «listen»
+while (true) {
+    Socket c = lfd.Accept(); // mỗi kết nối một socket mới «accept»
+    var buf = new byte[4096];
+    int n = c.Receive(buf); // kernel đã giao đúng gói vào đây «read»
+    c.Send(Handle(buf, n)); // xử lý request rồi write()
+}
+`,
+  },
+  rust: {
+    file: 'main.rs',
+    source: `// main.rs: tiến trình web (như nginx) nghe cổng 80 «intro»
+use std::io::{ErrorKind, Read, Write};
+use std::net::TcpListener;
+
+fn main() {
+    // TcpListener::bind = socket() + bind(*:80) + listen()
+    let lfd = match TcpListener::bind("0.0.0.0:80") { «socket,bind,listen»
+        Ok(l) => l,
+        Err(e) if e.kind() == ErrorKind::AddrInUse => { «bindErr»
+            eprintln!("bind: {e}"); // EADDRINUSE: :80 đã có chủ «bindErr»
+            std::process::exit(1); «bindErr»
+        }
+        Err(e) => panic!("{e}"),
+    };
+    for c in lfd.incoming() { // mỗi kết nối một socket mới «accept»
+        let mut c = c.unwrap();
+        let mut buf = [0u8; 4096];
+        let n = c.read(&mut buf).unwrap(); // kernel đã giao đúng gói vào đây «read»
+        c.write_all(&handle(&buf[..n])).unwrap(); // xử lý request rồi write()
+    }
+}
+`,
+  },
+};
 
 const CLIENT: CodeFile['variants'] = {
   go: {
@@ -204,7 +298,7 @@ function build(inputs: Record<string, unknown>) {
         </p>
       </>
     ),
-    code: 'server.c:1',
+    code: 'server:@intro',
     log: log.os(`server ${SRV}: chưa có socket nào`),
   });
 
@@ -223,7 +317,7 @@ function build(inputs: Record<string, unknown>) {
           </p>
         </>
       ),
-      code: 'server.c:2-9',
+      code: 'server:@socket,@bind,@listen',
       log: log.os('nginx: bind(3, *:80) = 0, listen(3, 511)'),
     },
     () => {
@@ -245,7 +339,7 @@ function build(inputs: Record<string, unknown>) {
           <a href="#/lesson/socket-api">Socket API & fd</a>).
         </p>
       ),
-      code: 'server.c:9',
+      code: 'server:@listen',
       log: log.os('postgres: bind(3, *:5432) = 0, listen(3, 200)'),
     },
     () => {
@@ -274,7 +368,7 @@ function build(inputs: Record<string, unknown>) {
           </p>
         </>
       ),
-      code: 'server.c:5-7',
+      code: 'server:@bindErr',
       log: log.warn('node: bind(3, *:80) = -1 EADDRINUSE'),
     },
     () => {
@@ -362,7 +456,7 @@ function build(inputs: Record<string, unknown>) {
           </p>
         </>
       ),
-      code: 'server.c:11',
+      code: 'server:@accept',
       log: [log.net('C: SYN 5.6.7.8:51000 → 10.0.0.5:80'), log.os('nginx: accept(3) = 6')],
     },
     () => {
@@ -546,7 +640,7 @@ function build(inputs: Record<string, unknown>) {
             .
           </p>
         ),
-        code: 'server.c:12',
+        code: 'server:@read',
         log: log.app(`nginx: read(${CL[src].fd}) = "GET ${CL[src].path} HTTP/1.1…"`),
       },
       () => {
@@ -583,7 +677,7 @@ function build(inputs: Record<string, unknown>) {
             Từ giờ mọi gói của D sẽ khớp ở bước 1 (established), không qua socket LISTEN nữa.
           </p>
         ),
-        code: 'server.c:11',
+        code: 'server:@accept',
         log: log.os('nginx: accept(3) = 7  ← 9.9.9.9:43210'),
       },
       () => {
@@ -962,7 +1056,7 @@ const lesson: Lesson<S> = {
   summary: 'Một máy có hàng trăm kết nối. Kernel dựa vào 5-tuple để giao từng gói tin cho đúng socket, đúng tiến trình.',
   code: [
     { name: 'demux.txt', lang: 'text', source: DEMUX, caption: 'Kernel làm gì khi một segment TCP tới (giả mã)' },
-    { name: 'server.c', lang: 'c', source: SERVER_C, caption: 'Server nghe cổng 80' },
+    { name: 'server', lang: 'go', source: '', variants: SERVER, caption: 'Server nghe cổng 80' },
     { name: 'client', lang: 'go', source: '', variants: CLIENT, caption: 'Client: kernel tự chọn cổng nguồn' },
   ],
   inputs: [

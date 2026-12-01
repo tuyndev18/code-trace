@@ -1109,8 +1109,7 @@ function Explain() {
         <li>Ứng dụng tự dọn dẹp và thoát. Hết grace mà chưa thoát: SIGKILL (exit 137).</li>
       </ol>
       <p>
-        Vì (a) và (b) không chờ nhau, ứng dụng phải giả định rằng <b>sau SIGTERM vẫn có thể có request mới tới</b>. preStop sleep vài giây là cách đơn
-        giản nhất để đảo thứ tự cho đúng: LB gỡ xong rồi mới SIGTERM.
+        Vì (a) và (b) không chờ nhau, ứng dụng phải giả định rằng <b>sau SIGTERM vẫn có thể có request mới tới</b>. preStop delay cho LB thêm thời gian cập nhật, nhưng thời gian cố định không chứng minh mọi LB đã drain xong. Đo độ trễ cập nhật và kiểm thử khi deploy dưới tải; cả delay và drain đều nằm trong grace period.
       </p>
 
       <h2>Checklist cho handler</h2>
@@ -1178,10 +1177,10 @@ function Explain() {
           <code>CMD npm start</code> hoặc dạng shell: PID 1 là npm/sh, không chuyển SIGTERM cho node. Dùng dạng exec <code>["node", "server.js"]</code>{' '}
           hoặc <code>tini</code>.
         </li>
-        <li>Có handler nhưng không có preStop: vẫn 502 trong 1–3 giây đầu vì LB chưa cập nhật.</li>
-        <li>Handler đúng nhưng quên keep-alive: server.close() chờ mãi các kết nối rảnh, cuối cùng vẫn bị SIGKILL.</li>
+        <li>Có handler vẫn có thể lỗi lúc LB chưa cập nhật. Cần thời gian drain phù hợp với hạ tầng; preStop delay là một cách hỗ trợ.</li>
+        <li>Không xử lý kết nối sống lâu: WebSocket và stream cần drain riêng. Node.js từ 19 đã đóng keep-alive rảnh trong server.close(); closeIdleConnections chủ yếu để tương thích bản cũ.</li>
         <li>
-          Làm <code>/livez</code> fail khi shutdown: kubelet tưởng app hỏng và restart nó giữa chừng.
+          Dùng liveness để báo "không nhận việc mới": sai ý nghĩa probe. Readiness điều khiển traffic; liveness phát hiện tiến trình không thể phục hồi. Pod đã được yêu cầu xoá đi theo quy trình termination, không được cứu bằng restart.
         </li>
         <li>preStop + thời gian xử lý dài hơn grace: tổng phải nhỏ hơn terminationGracePeriodSeconds.</li>
         <li>

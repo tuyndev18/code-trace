@@ -5,7 +5,7 @@
  *   /path                           Lộ trình Backend Senior
  *   /library                        Thư viện khoá học theo chủ đề
  *   /me                             Hồ sơ học tập (cần đăng nhập)
- *   /review                         Ôn tập ngắt quãng câu hỏi tự kiểm tra (cần đăng nhập)
+ *   /review                         Ôn tập ngắt quãng câu hỏi luyện tập (cần đăng nhập)
  *   /courses/<course>               Đề cương khoá học
  *   /courses/<course>/<lesson>      Bài học
  *
@@ -25,7 +25,10 @@ const SLUG: Record<Section, string> = {
   net: 'networking',
   os: 'operating-systems',
   arch: 'computer-architecture',
-  runtime: 'runtime-compiler',
+  runtime: 'runtime-languages',
+  dsa: 'data-structures-algorithms',
+  eng: 'software-engineering',
+  bigdata: 'data-engineering',
   api: 'api-security',
   db: 'database',
   scale: 'scalability-reliability',
@@ -33,6 +36,7 @@ const SLUG: Record<Section, string> = {
   design: 'system-design',
   dist: 'distributed-systems',
   capstone: 'capstone',
+  applied: 'applied',
 };
 const SECTION_BY_SLUG = Object.fromEntries(Object.entries(SLUG).map(([k, v]) => [v, k as Section]));
 
@@ -42,6 +46,9 @@ export type Route =
   | { name: 'library' }
   | { name: 'me' }
   | { name: 'review' }
+  | { name: 'practice' }
+  | { name: 'challenges'; challengeId?: string }
+  | { name: 'incidents'; runId?: string }
   | { name: 'course'; course: Section }
   | { name: 'lesson'; course: Section; lesson: Lesson }
   | { name: 'notfound'; path: string };
@@ -51,6 +58,13 @@ export const href = {
   path: () => '/path',
   library: () => '/library',
   me: () => '/me',
+  practice: (params?: {phase?:string;lesson?:string;kind?:string}) => {
+    const query=new URLSearchParams();
+    for(const [key,value] of Object.entries(params??{})) if(value)query.set(key,value);
+    return `/practice${query.size?`?${query}`:''}`;
+  },
+  challenges: (id?: string) => id ? `/challenges/${encodeURIComponent(id)}` : '/challenges',
+  incidents: (runId?: string) => runId ? `/incidents/${encodeURIComponent(runId)}` : '/incidents',
   /** phase: mở thẳng lượt ôn của một chặng. */
   review: (phase?: string) => (phase ? `/review?phase=${encodeURIComponent(phase)}` : '/review'),
   course: (sec: Section) => `/courses/${SLUG[sec]}`,
@@ -69,6 +83,9 @@ export function parse(rawPath: string): { route: Route; canonical?: string } {
   if (parts[0] === 'library') return { route: { name: 'library' } };
   if (parts[0] === 'me') return { route: { name: 'me' } };
   if (parts[0] === 'review') return { route: { name: 'review' } };
+  if (parts[0] === 'practice' && parts.length===1) return { route: { name: 'practice' } };
+  if (parts[0] === 'challenges' && parts.length <= 2) return { route: { name: 'challenges', challengeId: parts[1] } };
+  if (parts[0] === 'incidents' && parts.length <= 2) return { route: { name: 'incidents', runId: parts[1] } };
 
   if (parts[0] === 'courses') {
     const sec = parts[1] ? toSection(parts[1]) : undefined;

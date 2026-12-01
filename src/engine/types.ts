@@ -98,7 +98,8 @@ export const LEVELS: { id: Level; years: string; desc: string }[] = [
 ];
 export const LEVEL_RANK: Record<Level, number> = { Fresher: 0, Junior: 1, Middle: 2, Senior: 3 };
 
-export type Section ='net' | 'os' | 'arch' | 'runtime' | 'api' | 'db' | 'scale' | 'dist' | 'infra' | 'design' | 'capstone';
+export type Section =
+  | 'net' | 'os' | 'arch' | 'runtime' | 'dsa' | 'eng' | 'api' | 'db' | 'bigdata' | 'scale' | 'dist' | 'infra' | 'design' | 'capstone' | 'applied';
 
 export interface ViewProps<S> {
   frame: Frame<S>;
@@ -135,14 +136,18 @@ export const SECTION_LABEL: Record<Section, string> = {
   net: 'Networking cho Backend',
   os: 'Hệ điều hành',
   arch: 'Kiến trúc máy tính',
-  runtime: 'Runtime & Compiler',
+  runtime: 'Runtime & ngôn ngữ lập trình',
+  dsa: 'Cấu trúc dữ liệu & giải thuật',
+  eng: 'Kỹ thuật phần mềm',
   api: 'API & bảo mật',
   db: 'Database',
+  bigdata: 'Dữ liệu lớn & phân tích',
   scale: 'Mở rộng & độ tin cậy',
   dist: 'Hệ phân tán',
   infra: 'Hạ tầng & DevOps',
   design: 'System design',
   capstone: 'Tổng hợp',
+  applied: 'Thực chiến Middle & Senior',
 };
 
 /** Tên ngắn cho thanh điều hướng trên cùng. */
@@ -151,14 +156,21 @@ export const SECTION_SHORT: Record<Section, string> = {
   os: 'Hệ điều hành',
   arch: 'Kiến trúc',
   runtime: 'Runtime',
+  dsa: 'Giải thuật',
+  eng: 'Kỹ thuật PM',
   api: 'API',
   db: 'Database',
+  bigdata: 'Dữ liệu lớn',
   scale: 'Mở rộng',
   dist: 'Phân tán',
   infra: 'DevOps',
   design: 'System design',
   capstone: 'Tổng hợp',
+  applied: 'Thực chiến nâng cao',
 };
 
-/** Thứ tự hiển thị các section. Order bài: net 1xx, os 2xx, arch 3xx, runtime 4xx, db 5xx, dist 6xx, api 70x, scale 72x, infra 74x-75x, design 76x, capstone 9xx. */
-export const SECTIONS: Section[] = ['net', 'os', 'api', 'db', 'infra', 'scale', 'dist', 'design', 'arch', 'capstone'];
+/**
+ * Thứ tự hiển thị các section. Order bài: net 1xx, os 2xx, arch 3xx, runtime 4xx, db 5xx, dist 6xx, api 70x–71x, scale 72x–73x,
+ * infra 74x–75x, design 76x, bigdata 77x, dsa 80x, eng 85x, capstone 9xx.
+ */
+export const SECTIONS: Section[] = ['net', 'os', 'runtime', 'dsa', 'eng', 'api', 'db', 'infra', 'scale', 'dist', 'bigdata', 'design', 'arch', 'capstone', 'applied'];

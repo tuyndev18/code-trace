@@ -2085,7 +2085,7 @@ function Explain() {
           </tr>
           <tr>
             <td>Gửi tới domain khác (API khác origin)</td>
-            <td>cần cấu hình CORS + credentials, SameSite=None</td>
+            <td>khác origin cần CORS + credentials; chỉ khác site mới cần SameSite=None</td>
             <td>dễ</td>
           </tr>
         </tbody>

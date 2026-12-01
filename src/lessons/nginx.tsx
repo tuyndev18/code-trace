@@ -744,8 +744,7 @@ function build(inputs: Record<string, unknown>) {
                 <i>rảnh</i> tới upstream. Có sẵn một kết nối rảnh tới S1, nên nginx gửi request ngay, không tốn bắt tay TCP.
               </p>
               <p>
-                Keepalive tới upstream cần <b>hai</b> dòng đi kèm: <code>proxy_http_version 1.1</code> (mặc định nginx nói HTTP/1.0 với
-                upstream và đóng kết nối sau mỗi request) và <code>Connection ""</code> (xoá header <code>close</code>). Thiếu chúng, server tải
+                Cấu hình này ghi rõ <code>proxy_http_version 1.1</code> để dùng được cả bản cũ (trước 1.29.7 mặc định là 1.0; từ 1.29.7 là 1.1) và <code>Connection ""</code> để xoá header <code>close</code>. Thiếu cấu hình phù hợp, server tải
                 cao sẽ đầy <code>TIME_WAIT</code> và có thể cạn cổng tạm.
               </p>
             </>

@@ -452,8 +452,7 @@ function build(inputs: Record<string, unknown>) {
           kỳ đâu (máy đồng nghiệp, CI, server) với đúng cùng Node, cùng thư viện, ta đóng gói thành một <b>image</b>.
         </p>
         <p>
-          Image là một <b>chồng layer chỉ đọc</b>. Mỗi lệnh trong Dockerfile (FROM, COPY, RUN…) tạo ra một layer chứa{' '}
-          <i>phần thay đổi</i> so với layer bên dưới. Các ô mờ bên trái là những layer sắp được tạo, đọc từ dưới lên.
+          Image gồm các <b>layer hệ thống file chỉ đọc</b> và cấu hình. FROM chọn image nền (có thể đã có nhiều layer); COPY/RUN có thể thêm phần thay đổi, còn CMD/ENV/USER chỉ sửa metadata. Hình gộp toàn bộ layer nền thành một ô và minh hoạ các bước build, không phải số blob thật của image.
         </p>
         {variant === 'naive' && (
           <p className="muted">Bạn đang xem bản "naive". Đổi Inputs sang "đúng thứ tự" hoặc "multi-stage" để so sánh.</p>
@@ -544,7 +543,7 @@ function build(inputs: Record<string, unknown>) {
         <>
           <p>
             BuildKit ghi cấu hình image (danh sách layer theo thứ tự + CMD, ENV, EXPOSE…) và gắn tag. <b>Image ID</b> là hash của chính
-            cấu hình đó, nên hai lần build ra đúng cùng layer sẽ có cùng ID.
+            cấu hình đó. Chỉ cùng layer chưa đủ để có cùng Image ID: CMD, ENV và metadata khác cũng phải giống nhau.
           </p>
           {multi ? (
             <p>
@@ -1360,7 +1359,7 @@ function View({ frame, inputs }: ViewProps<S>) {
           <StackBox x={20} w={280} title="Stage build" sub={s.stackSub[0]} layers={s.stacks[0]} dim={s.stageDim} />
           <StackBox x={308} w={280} title={`Image ${tag}`} sub={s.stackSub[1]} layers={s.stacks[1]} />
           <Label x={304} y={530} anchor="middle" size={12} tone="muted">
-            đọc từ dưới lên: base ở đáy, mỗi lệnh xếp một layer lên trên
+            đọc từ dưới lên: ô base gộp các layer nền; metadata không thêm dữ liệu
           </Label>
         </>
       ) : (
@@ -1368,7 +1367,7 @@ function View({ frame, inputs }: ViewProps<S>) {
           <StackBox x={20} w={368} title={`Image ${tag}`} sub={s.stackSub[0]} layers={s.stacks[0]} />
           <ContextBox s={s} />
           <Label x={204} y={530} anchor="middle" size={12} tone="muted">
-            đọc từ dưới lên: base ở đáy, mỗi lệnh thêm một layer
+            đọc từ dưới lên: ô base gộp các layer nền; metadata không thêm dữ liệu
           </Label>
         </>
       )}
@@ -1400,8 +1399,7 @@ function Explain() {
 
       <h2>Layer là gì</h2>
       <p>
-        Mỗi lệnh <code>FROM</code>/<code>COPY</code>/<code>RUN</code>/<code>WORKDIR</code> tạo một layer: một bản tar chứa các file{' '}
-        <i>thêm, sửa, xoá</i> so với layer dưới nó. Lúc chạy, overlay filesystem xếp chồng các layer thành một cây thư mục duy nhất (bài{' '}
+        <code>FROM</code> chọn image nền và bắt đầu stage. <code>COPY</code>, <code>ADD</code>, <code>RUN</code> tạo thay đổi hệ thống file; <code>WORKDIR</code> cũng có thể tạo thư mục nếu chưa có. Layer mô tả file <i>thêm, sửa, xoá</i> so với nền trước đó. Lúc chạy, overlay filesystem xếp chồng các layer thành một cây thư mục duy nhất (bài{' '}
         <a href="#/lesson/docker-container">Container bên trong</a>). Các lệnh <code>ENV</code>, <code>EXPOSE</code>, <code>CMD</code>,{' '}
         <code>USER</code> chỉ sửa cấu hình image, không tạo dữ liệu.
       </p>
@@ -1557,7 +1555,7 @@ const lesson: Lesson<S> = {
   title: 'Docker image: Dockerfile, layer & build cache',
   short: 'Docker image',
   summary:
-    'Mỗi lệnh trong Dockerfile tạo một layer. Xem build cache, thứ tự lệnh, multi-stage build và vì sao image nhỏ quan trọng.',
+    'Dockerfile tạo các layer hệ thống file và metadata. Xem build cache, thứ tự lệnh, multi-stage build và vì sao image nhỏ quan trọng.',
   code: [
     { name: 'Dockerfile.naive', lang: 'shell', source: DOCKERFILE_NAIVE, caption: 'Cách viết phổ biến nhưng phá cache' },
     { name: 'Dockerfile', lang: 'shell', source: DOCKERFILE_GOOD, caption: 'Đúng thứ tự: manifest → npm ci → source' },

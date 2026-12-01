@@ -338,6 +338,7 @@ function build(inputs: Record<string, unknown>) {
   const attack: Attack = inputs.attack === 'leak' ? 'leak' : inputs.attack === 'csrf' ? 'csrf' : 'none';
   const pkce = inputs.pkce !== false;
   const stOn = inputs.state !== false;
+  const nonceOn = inputs.nonce !== false;
 
   const r = recorder<S>({
     msgs: [],
@@ -386,7 +387,7 @@ function build(inputs: Record<string, unknown>) {
         {attack !== 'none' && (
           <p>
             Kịch bản lần này: <b>{attack === 'leak' ? 'authorization code bị lộ' : 'CSRF: kẻ tấn công ép nạn nhân đăng nhập vào tài khoản của hắn'}</b>
-            , PKCE {pkce ? 'bật' : 'tắt'}, kiểm state {stOn ? 'bật' : 'tắt'}.
+            , PKCE {pkce ? 'bật' : 'tắt'}, kiểm state {stOn ? 'bật' : 'tắt'}, kiểm nonce {nonceOn ? 'bật' : 'tắt'}.
           </p>
         )}
       </>
@@ -572,14 +573,25 @@ function build(inputs: Record<string, unknown>) {
           }
         },
       );
-      if (!pkce) {
+      if (!pkce && nonceOn) {
+        r.step({
+          title: 'Nonce không thuộc phiên nạn nhân → từ chối đăng nhập',
+          note: <p>ID token được ký hợp lệ nhưng mang nonce của phiên kẻ tấn công. Phiên nạn nhân không có nonce đang chờ tương ứng. Backend từ chối trước khi tạo phiên đăng nhập. Với OIDC, kiểm nonce vẫn chặn login CSRF khi state và PKCE bị tắt; PKCE còn ngăn việc cấp token sai phiên ngay tại token endpoint.</p>,
+          code: 'client:@verifyId',
+          log: log.ok('nonce ID token ≠ nonce phiên nạn nhân → 401'),
+        }, (st) => {
+          send('C', 'B', '401 nonce không khớp', 'ok');
+          st.checks = [{ t: 'nonce khớp phiên', ok: false }];
+          st.verdict = { text: 'CSRF bị chặn bởi nonce', tone: 'ok' };
+        });
+      } else if (!pkce) {
         r.step(
           {
             title: 'Nạn nhân bị đăng nhập vào tài khoản của kẻ tấn công',
             note: (
               <>
                 <p>
-                  shop.vn kiểm ID token (hợp lệ, của evil@gmail.com) rồi gắn phiên của <b>nạn nhân</b> với tài khoản <b>của kẻ tấn công</b>. Nạn
+                  shop.vn chỉ kiểm chữ ký và các claim chung, đã bỏ kiểm nonce gắn với phiên trong thử nghiệm này, rồi gắn phiên của <b>nạn nhân</b> với tài khoản <b>của kẻ tấn công</b>. Nạn
                   nhân thấy mình "đang đăng nhập", không để ý tên góc màn hình.
                 </p>
                 <p>
@@ -843,7 +855,7 @@ function build(inputs: Record<string, unknown>) {
             <>
               <p>Google kiểm lần lượt:</p>
               <ul>
-                <li>code tồn tại, chưa hết hạn, <b>chưa dùng</b> (dùng lần hai là dấu hiệu bị lộ: Google còn thu hồi luôn token đã cấp từ code đó);</li>
+                <li>code tồn tại, chưa hết hạn, <b>chưa dùng</b>; code dùng lại phải bị từ chối. Việc thu hồi token đã cấp phụ thuộc nhà cung cấp;</li>
                 <li>client_id + client_secret đúng, và code được cấp cho <b>đúng client này</b>;</li>
                 <li>redirect_uri giống hệt lúc xin code;</li>
                 {pkce && (
@@ -920,7 +932,7 @@ function build(inputs: Record<string, unknown>) {
                 ID token là JWT (xem bài <a href="#/lesson/auth-session-jwt">Session vs JWT</a>), nhưng ký <b>RS256</b>: shop.vn tải public key
                 của Google từ <code>https://www.googleapis.com/oauth2/v3/certs</code> (JWKS, chọn theo <code>kid</code>) để kiểm chữ ký. Rồi kiểm:{' '}
                 <code>iss</code> là Google, <code>aud</code> là <b>client_id của mình</b> (không phải token cấp cho app khác), <code>exp</code> còn
-                hạn, <code>nonce</code> khớp phiên.
+                hạn; {nonceOn ? <><code>nonce</code> khớp nonce đang chờ trong phiên.</> : <>thử nghiệm này bỏ kiểm <code>nonce</code>, làm mất một lớp chống tiêm ID token.</>}
               </p>
               <p>
                 Định danh người dùng là cặp <b>(iss, sub)</b>, không phải email: email có thể đổi, có thể chưa xác minh, và hai nhà cung cấp khác
@@ -929,7 +941,7 @@ function build(inputs: Record<string, unknown>) {
             </>
           ),
           code: 'client:@verifyId',
-          log: log.ok('id_token: chữ ký RS256 ✓ iss ✓ aud ✓ exp ✓ nonce ✓'),
+          log: nonceOn ? log.ok('id_token: chữ ký RS256 ✓ iss ✓ aud ✓ exp ✓ nonce ✓') : log.warn('id_token: chữ ký/iss/aud/exp ✓; bỏ kiểm nonce'),
         },
         (st) => {
           st.checks = [
@@ -937,7 +949,7 @@ function build(inputs: Record<string, unknown>) {
             { t: 'iss', ok: true },
             { t: 'aud = client_id', ok: true },
             { t: 'exp', ok: true },
-            { t: 'nonce', ok: true },
+            { t: 'kiểm nonce', ok: nonceOn },
           ];
           st.card = {
             title: 'Payload của id_token (đã kiểm chữ ký)',
@@ -1171,13 +1183,24 @@ function build(inputs: Record<string, unknown>) {
           }
         },
       );
-      if (!pkce) {
+      if (!pkce && nonceOn) {
+        r.step({
+          title: 'ID token có nonce của nạn nhân → từ chối phiên của kẻ tấn công',
+          note: <p>Chữ ký, issuer và audience đều đúng, nhưng nonce trong ID token không bằng nonce_A đã lưu trong phiên kẻ tấn công. Backend trả 401, không gắn danh tính nạn nhân vào phiên đó. PKCE chặn sớm tại token endpoint; nonce chặn việc chấp nhận ID token sai phiên. Với OAuth không có ID token, không thể dựa vào lớp nonce này.</p>,
+          code: 'client:@verifyId',
+          log: log.ok('nonce ID token ≠ nonce_A → 401; không tạo phiên'),
+        }, (st) => {
+          send('C', 'X', '401 nonce không khớp', 'ok');
+          st.checks = [{ t: 'nonce khớp phiên', ok: false }];
+          st.verdict = { text: 'nonce chặn đăng nhập sai phiên', tone: 'ok' };
+        });
+      } else if (!pkce) {
         r.step(
           {
             title: 'Kẻ tấn công đăng nhập shop.vn với danh tính nạn nhân',
             note: (
               <p>
-                ID token hợp lệ, <code>sub</code> là của an@gmail.com. shop.vn gắn <b>phiên của kẻ tấn công</b> với tài khoản nạn nhân: hắn xem được
+                Chữ ký ID token hợp lệ, <code>sub</code> là của an@gmail.com, nhưng thử nghiệm đã bỏ kiểm nonce. shop.vn gắn <b>phiên của kẻ tấn công</b> với tài khoản nạn nhân: hắn xem được
                 đơn hàng, địa chỉ, có khi đặt hàng bằng thẻ đã lưu. Trong toàn bộ vụ này hắn không cần mật khẩu, không cần client_secret, chỉ một
                 code bị lộ.
               </p>
@@ -1202,10 +1225,12 @@ function build(inputs: Record<string, unknown>) {
       : attack === 'leak'
         ? pkce
           ? 'Lộ code mà có PKCE: không đổi trực tiếp được (thiếu secret và verifier), tiêm vào shop.vn cũng không được (verifier sai). State không giúp gì ở kịch bản này.'
-          : 'Lộ code mà không có PKCE: kẻ tấn công nhờ chính shop.vn đổi code và chiếm tài khoản. State không chặn được vì hắn dùng phiên của mình.'
-        : stOn || pkce
-          ? `Login CSRF bị chặn bởi ${stOn ? 'state' : 'PKCE'}${stOn && pkce ? ' (PKCE là lớp thứ hai)' : ''}.`
-          : 'Thiếu cả state lẫn PKCE: nạn nhân bị đăng nhập vào tài khoản kẻ tấn công.';
+          : nonceOn
+            ? 'Thiếu PKCE: token endpoint đã cấp token sai phiên, nhưng nonce không khớp nên shop.vn từ chối đăng nhập. State một mình không chặn được code injection.'
+            : 'Thiếu cả PKCE và kiểm nonce: kẻ tấn công nhờ shop.vn đổi code rồi chiếm tài khoản; state của phiên hắn vẫn khớp.'
+        : stOn || pkce || nonceOn
+          ? `Login CSRF bị chặn bởi ${stOn ? 'state' : pkce ? 'PKCE' : 'nonce trong ID token'}.`
+          : 'Thiếu state, PKCE và kiểm nonce: nạn nhân bị đăng nhập vào tài khoản kẻ tấn công.';
   r.step(
     {
       title: 'Tổng kết: kẻ tấn công làm được gì, không làm được gì',
@@ -1213,9 +1238,9 @@ function build(inputs: Record<string, unknown>) {
         <>
           <p>{sum}</p>
           <p>
-            OAuth 2.1 và các khuyến nghị bảo mật hiện nay: <b>luôn dùng authorization code + PKCE</b> cho mọi loại client, kể cả có secret; kiểm
+            Khuyến nghị bảo mật OAuth trong RFC 9700: <b>dùng authorization code + PKCE</b>, kể cả confidential client; kiểm
             state (hoặc dựa vào PKCE + nonce); redirect_uri khớp tuyệt đối; không dùng implicit flow (token trên URL). Thử đổi kịch bản tấn công,
-            bật/tắt PKCE và state trong Inputs.
+            bật/tắt PKCE, state và kiểm nonce trong Inputs. Code mẫu giữ đầy đủ các bước kiểm tra; tắt input là mô phỏng bỏ bước đó.
           </p>
         </>
       ),
@@ -1223,15 +1248,15 @@ function build(inputs: Record<string, unknown>) {
     },
     (st) => {
       st.checks = [];
-      const leakCan = attack === 'leak' && !pkce;
-      const csrfCan = attack === 'csrf' && !pkce && !stOn;
+      const leakCan = attack === 'leak' && !pkce && !nonceOn;
+      const csrfCan = attack === 'csrf' && !pkce && !stOn && !nonceOn;
       st.card = {
         title: 'Lộ authorization code: kẻ tấn công…',
         tone: 'muted',
         lines: [
           L('✗ đọc được access token (đi back-channel)', 'ok'),
           L('✗ tự đổi code (thiếu client_secret)', 'ok'),
-          pkce ? L('✗ tiêm code vào shop.vn (verifier sai)', 'ok') : L('✓ tiêm code vào shop.vn (không PKCE)', 'danger'),
+          pkce ? L('✗ tiêm code (verifier sai)', 'ok') : nonceOn ? L('✗ đăng nhập (nonce sai phiên)', 'ok') : L('✓ tiêm code (thiếu PKCE + nonce)', 'danger'),
           L('✗ dùng code lần 2 (code dùng một lần)', 'ok'),
           L('✗ dùng code sau ~60 giây (hết hạn)', 'ok'),
           L(''),
@@ -1450,7 +1475,7 @@ function Explain() {
         Ngày xưa, muốn một app đọc danh bạ Gmail của bạn, app đó xin luôn mật khẩu Gmail. App biết mật khẩu thì làm được <b>mọi thứ</b>, mãi mãi,
         và bạn không thu hồi được trừ khi đổi mật khẩu. OAuth 2.0 thay mật khẩu bằng <b>token có phạm vi (scope) và thời hạn</b>, do chính nhà
         cung cấp cấp ra sau khi bạn đồng ý, thu hồi được bất cứ lúc nào. OpenID Connect xây thêm trên OAuth để trả lời câu hỏi "người này là ai"
-        bằng ID token: đó là nút "Đăng nhập bằng Google/GitHub/Apple".
+        bằng ID token: ví dụ "Đăng nhập bằng Google/Apple". GitHub OAuth Apps dùng access token gọi API người dùng, không cung cấp ID token OIDC cho luồng này.
       </p>
 
       <h2>Authorization code flow + PKCE, từng bước</h2>
@@ -1494,8 +1519,7 @@ function Explain() {
         </tbody>
       </table>
       <p>
-        Implicit flow cũ (<code>response_type=token</code>) đưa thẳng access token lên URL fragment: lộ qua lịch sử, Referer, extension. OAuth 2.1
-        đã loại bỏ nó.
+        Implicit flow cũ (<code>response_type=token</code>) đưa access token lên URL fragment, dễ lộ qua lịch sử, script hoặc extension. Fragment không được gửi trong HTTP Referer. RFC 9700 khuyên tránh luồng này; ưu tiên code flow với PKCE.
       </p>
 
       <h2>state, PKCE, nonce: chống cái gì?</h2>
@@ -1524,7 +1548,7 @@ function Explain() {
           <tr>
             <td>nonce</td>
             <td>ID token ↔ phiên</td>
-            <td>phát lại ID token cũ / ID token tiêm vào</td>
+            <td>phát lại / tiêm ID token, login CSRF khi nonce gắn với phiên và được kiểm</td>
             <td>-</td>
           </tr>
         </tbody>
@@ -1552,7 +1576,7 @@ function Explain() {
         <li>Không kiểm <code>aud</code> của ID token: token cấp cho app khác cũng được chấp nhận.</li>
         <li>Đưa access token xuống frontend rồi lưu localStorage; mô hình BFF (backend giữ token, trình duyệt chỉ có cookie phiên) an toàn hơn.</li>
         <li>Xin scope quá rộng "để sau này dùng".</li>
-        <li>Nhầm OAuth là giao thức đăng nhập: chỉ có access token thì không biết chắc người dùng là ai; cần OIDC (ID token).</li>
+        <li>Nhầm access token với bằng chứng danh tính: ưu tiên OIDC; với provider chỉ có OAuth như GitHub, backend phải gọi API danh tính của provider theo đúng tài liệu.</li>
       </ul>
 
       <h2>Tự quan sát</h2>
@@ -1603,8 +1627,9 @@ const lesson: Lesson<S> = {
     },
     { key: 'pkce', label: 'Dùng PKCE', type: 'toggle' },
     { key: 'state', label: 'Kiểm tra state', type: 'toggle' },
+    { key: 'nonce', label: 'Kiểm tra nonce ID token', type: 'toggle', hint: 'Nonce phải khớp giao dịch đăng nhập đang chờ trong phiên' },
   ],
-  defaults: { attack: 'none', pkce: true, state: true },
+  defaults: { attack: 'none', pkce: true, state: true, nonce: true },
   build,
   View,
   Explain,

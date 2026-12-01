@@ -1,0 +1,420 @@
+{
+  "reviewedAt": "2026-11-30",
+  "scope": "60 lessons net/os/arch/runtime. Read all Explain sections; reviewed targeted simulation notes and sample code where claims needed correction. Rendered every frame for all select/toggle combinations and sampled range values. This does not compile all five-language snippets against every dependency version.",
+  "lessonCount": 60,
+  "correctedCount": 27,
+  "verification": {
+    "codeAnchors": "27 changed lessons checked; HTTP3 wire text lookup fixed and rechecked.",
+    "rendering": "PASS: 60 lessons, 769 input combinations, 14,580 rendered frames, 0 issues.",
+    "browser": "PASS: SSE audit, 19 default steps / 5 control variants, 0 JS/layout issues; additionally viewed long + drop + no-cursor frame 14 (21 steps) screenshot. Full browser geometry audit of the other 59 was not run by this reviewer.",
+    "typecheck": "PASS: npm run typecheck (tsc --noEmit), including the completed applied datasets."
+  },
+  "sources": [
+    {
+      "title": "RFC9293 TCP",
+      "url": "https://www.rfc-editor.org/rfc/rfc9293.html"
+    },
+    {
+      "title": "recv(2): datagram truncation",
+      "url": "https://man7.org/linux/man-pages/man2/recv.2.html"
+    },
+    {
+      "title": "epoll(7): ET starvation and ready list",
+      "url": "https://man7.org/linux/man-pages/man7/epoll.7.html"
+    },
+    {
+      "title": "RFC9000 QUIC",
+      "url": "https://www.rfc-editor.org/rfc/rfc9000.html"
+    },
+    {
+      "title": "RFC8446 TLS1.3",
+      "url": "https://www.rfc-editor.org/rfc/rfc8446.html"
+    },
+    {
+      "title": "Kernel cgroupv2 memory.max",
+      "url": "https://www.kernel.org/doc/html/latest/admin-guide/cgroup-v2.html"
+    },
+    {
+      "title": "Node constrained memory: current primary source",
+      "url": "https://github.com/nodejs/node/blob/main/src/api/environment.cc"
+    },
+    {
+      "title": "Oracle Virtual Threads Java26",
+      "url": "https://docs.oracle.com/en/java/javase/26/core/virtual-threads.html"
+    },
+    {
+      "title": "Oracle InetAddress cache Java26",
+      "url": "https://docs.oracle.com/en/java/javase/26/docs/api/java.base/java/net/InetAddress.html"
+    },
+    {
+      "title": "Microsoft managedThreadPool",
+      "url": "https://learn.microsoft.com/en-us/dotnet/standard/threading/the-managed-thread-pool"
+    },
+    {
+      "title": "nginx proxy_http_version",
+      "url": "https://nginx.org/en/docs/http/ngx_http_proxy_module.html#proxy_http_version"
+    }
+  ],
+  "lessons": [
+    {
+      "id": "lan-mac-ip",
+      "section": "net",
+      "status": "corrected",
+      "assessment": "Sửa ví dụ TTL117: không thể suy từ TTL64; nêu giới hạn suy số chặng."
+    },
+    {
+      "id": "subnet",
+      "section": "net",
+      "status": "retained",
+      "assessment": "Giữ mô hình AND mask, /31 và longest-prefix; có phân biệt địa chỉ dự phòng trên AWS."
+    },
+    {
+      "id": "ipv6",
+      "section": "net",
+      "status": "corrected",
+      "assessment": "Nêu rate limit theo /64 là lựa chọn cần cân nhắc người dùng chung prefix, kết hợp danh tính/hành vi."
+    },
+    {
+      "id": "switch-arp",
+      "section": "net",
+      "status": "retained",
+      "assessment": "Giữ MAC learning, unknown-unicast flooding, ARP và phạm vi VLAN/LAN của mô phỏng."
+    },
+    {
+      "id": "dhcp",
+      "section": "net",
+      "status": "retained",
+      "assessment": "Giữ DORA, T1/T2, DHCP relay và sự khác nhau DHCP với cấp IP container."
+    },
+    {
+      "id": "routing",
+      "section": "net",
+      "status": "retained",
+      "assessment": "Giữ longest-prefix, TTL, route về, ECMP và nêu khác biệt mô hình RIP/OSPF."
+    },
+    {
+      "id": "nat",
+      "section": "net",
+      "status": "corrected",
+      "assessment": "Sửa nguồn IP client: NAT không tự sinh X-Forwarded-For; chỉ tin header từ proxy tin cậy."
+    },
+    {
+      "id": "dns",
+      "section": "net",
+      "status": "corrected",
+      "assessment": "Cập nhật TTL cache JVM phụ thuộc JDK/cấu hình; getaddrinfo có thể gây nhiều truy vấn, không đúng luôn một UDP."
+    },
+    {
+      "id": "encapsulation",
+      "section": "net",
+      "status": "retained",
+      "assessment": "Giữ phân tầng, overhead, MTU/MSS và PMTU black hole; số byte ghi rõ giả định."
+    },
+    {
+      "id": "tcp-udp",
+      "section": "net",
+      "status": "corrected",
+      "assessment": "Sửa UDP truncation và ranh giới datagram; sửa QUIC packet có thể chứa nhiều stream và CC dùng chung."
+    },
+    {
+      "id": "tcp-handshake",
+      "section": "net",
+      "status": "retained",
+      "assessment": "Giữ SEQ theo byte, SYN chiếm1, retransmission, acceptqueue và connect khác accept."
+    },
+    {
+      "id": "tcp-teardown",
+      "section": "net",
+      "status": "retained",
+      "assessment": "Giữ half-close, FIN/ACK, TIME_WAIT, CLOSE_WAIT và ràng buộc 4-tuple khi cạn cổng."
+    },
+    {
+      "id": "congestion-control",
+      "section": "net",
+      "status": "retained",
+      "assessment": "Giữ phân biệt rwnd/cwnd, Reno mô hình hoá, BDP và Mathis; các trị đo là minh hoạ."
+    },
+    {
+      "id": "nagle-delayed-ack",
+      "section": "net",
+      "status": "retained",
+      "assessment": "Giữ write-write-read, quickack ban đầu và Minshall; timeout ví dụ là minh hoạ, không đổi thuật toán."
+    },
+    {
+      "id": "socket-api",
+      "section": "net",
+      "status": "retained",
+      "assessment": "Giữ vòng đời socket, fd, backlog và nonblocking; API cao cấp được giải thích theo nền Linux."
+    },
+    {
+      "id": "socket-port",
+      "section": "net",
+      "status": "retained",
+      "assessment": "Giữ demultiplex theo5-tuple, dùng chung cổng nghe và cạn cổng tới một đích."
+    },
+    {
+      "id": "socket-buffer",
+      "section": "net",
+      "status": "corrected",
+      "assessment": "Sửa khẳng định UDP đến nguyênvẹn: buffer quá nhỏ có thể cắt đuôi; recvmsg MSG_TRUNC."
+    },
+    {
+      "id": "io-models",
+      "section": "net",
+      "status": "retained",
+      "assessment": "Giữ phân biệt blocking/nonblocking/readiness và lý do file I/O dùng threadpool."
+    },
+    {
+      "id": "event-loop",
+      "section": "net",
+      "status": "corrected",
+      "assessment": "Sửa ET fairness: fd chưa tới EAGAIN phải nằm trong readyqueue ứng dụng và tự xử lý tiếp."
+    },
+    {
+      "id": "http-basics",
+      "section": "net",
+      "status": "corrected",
+      "assessment": "Cập nhật default nginx proxy_http_version1.1 từ1.29.7, vẫn đặt rõ để tương thích bản cũ."
+    },
+    {
+      "id": "tls-handshake",
+      "section": "net",
+      "status": "corrected",
+      "assessment": "Tách Finished1.3 dùng handshakekey với HTTP dùng applicationkey trong bảng."
+    },
+    {
+      "id": "http-versions",
+      "section": "net",
+      "status": "corrected",
+      "assessment": "Sửa phạmvi HOL của QUIC ở notes/code/nhãn; nhiều stream vẫn chia congestion và có QPACK; sửa HTTP3 first-connect discovery."
+    },
+    {
+      "id": "websocket",
+      "section": "net",
+      "status": "corrected",
+      "assessment": "Sticky session không tự chuyển tin giữa instance của sender/receiver; bổ sung pubsub/định tuyến."
+    },
+    {
+      "id": "http-caching",
+      "section": "net",
+      "status": "retained",
+      "assessment": "Giữ freshness/validation/no-cache/no-store, Vary và dữ liệu cá nhân; có ghi rõ giản lược SWR."
+    },
+    {
+      "id": "grpc",
+      "section": "net",
+      "status": "retained",
+      "assessment": "Giữ framing protobuf, deadline/cancel, schema compatibility, L4 connection imbalance."
+    },
+    {
+      "id": "mtls",
+      "section": "net",
+      "status": "retained",
+      "assessment": "Giữ authN khác authZ, SAN identity, xoay CA chồng lấn và không tin identityheader từ ngoài."
+    },
+    {
+      "id": "sse-long-polling",
+      "section": "net",
+      "status": "corrected",
+      "assessment": "Sửa crash long+drop+no-cursor khi E5rơi vào khetimeout; note/log/pill phảnánh mấtE5. Sửa replay-before-live Node/Java/C#, boundedbuffer, Node cleanup res.close, Rust lag đóngstream để replay."
+    },
+    {
+      "id": "heartbeat",
+      "section": "net",
+      "status": "retained",
+      "assessment": "Giữ phiaccrual/falsepositive, appheartbeat khác TCPkeepalive và fencing khi liên quan quyền ghi."
+    },
+    {
+      "id": "backpressure",
+      "section": "net",
+      "status": "retained",
+      "assessment": "Giữ ngưỡng highWaterMark không phải hardlimit, chờdrain/close và boundedqueue."
+    },
+    {
+      "id": "load-balancing",
+      "section": "net",
+      "status": "retained",
+      "assessment": "Giữ L4 theo connection, L7 theo request, health/readiness, retrybudget và draining."
+    },
+    {
+      "id": "syscall",
+      "section": "os",
+      "status": "retained",
+      "assessment": "Giữ syscall không đồngnghĩa contextswitch, readshort/writebuffer/fsync và ready-vs-running."
+    },
+    {
+      "id": "process-scheduling",
+      "section": "os",
+      "status": "corrected",
+      "assessment": "Sửa nice theo trọngsố1.25, không bảo đảm tỷlệCPU cốđịnh; IObound vẫn cạnhtranhCPU ở phần xửlý."
+    },
+    {
+      "id": "mlfq",
+      "section": "os",
+      "status": "corrected",
+      "assessment": "Nêu CFS chọnvruntime nhưng EEVDF chọn eligibledeadline; giữ MLFQ sáchgiáokhoa tách khỏi Linux thực tế."
+    },
+    {
+      "id": "threads-sync",
+      "section": "os",
+      "status": "corrected",
+      "assessment": "Sửa sharedmemory không bắtbuộc copy/serialize; Coffman là điều kiệncần, đa bản tài nguyên chưa đủ kếtluận deadlock."
+    },
+    {
+      "id": "virtual-memory",
+      "section": "os",
+      "status": "corrected",
+      "assessment": "Sửa demandpaging phụ thuộc việc khởitạo; memory.max reclaim trước OOM, nạnnhân theo OOMscore; THP COW có thểsplit."
+    },
+    {
+      "id": "page-replacement",
+      "section": "os",
+      "status": "corrected",
+      "assessment": "Sửa coldmiss không nhấtthiết là6lỗiđầu và tiêuđề4thuậttoán; giữ thuậttoán FIFO/Clock/LRU/OPT."
+    },
+    {
+      "id": "file-system",
+      "section": "os",
+      "status": "corrected",
+      "assessment": "Nêu dirty_expire30s là ngưỡngwriteback minhhoạ, không phải hạn bềnvững tốiđa; sửa notes/explain/codecomment."
+    },
+    {
+      "id": "fork-exec-signals",
+      "section": "os",
+      "status": "corrected",
+      "assessment": "Zombie vẫn tốn ít RAMkernel dù nhảaddressspace; THPCOW không luôncopy2MB."
+    },
+    {
+      "id": "thread-pool",
+      "section": "os",
+      "status": "retained",
+      "assessment": "Giữ boundedqueue/rejection, pooldeadlock và sizingCPU/I/O có giảđịnh."
+    },
+    {
+      "id": "producer-consumer",
+      "section": "os",
+      "status": "retained",
+      "assessment": "Giữ mutex+while+condwait nguyên tử, spurious/lostwakeup và shutdown."
+    },
+    {
+      "id": "cas-lockfree",
+      "section": "os",
+      "status": "corrected",
+      "assessment": "OptimisticDB vẫn lấywrite-lock tại UPDATE, chỉ không giữreadlock từ đầu."
+    },
+    {
+      "id": "zero-copy",
+      "section": "os",
+      "status": "retained",
+      "assessment": "Giữ DMA khác CPUcopy, mode transition khác task switch, TLS và điều kiện kTLS/offload."
+    },
+    {
+      "id": "memory-leak",
+      "section": "os",
+      "status": "corrected",
+      "assessment": "Sửa link event-loop; stack treo vẫn giữbộnhớ; phânbiệt working_set metric với kernel memory.max/OOM."
+    },
+    {
+      "id": "garbage-collection",
+      "section": "os",
+      "status": "corrected",
+      "assessment": "Cậpnhật Node hiệnđại biết cgroup; heap không bằng RSS; Promise treo chỉ giữ RAM khi còn reachable."
+    },
+    {
+      "id": "linux-shell",
+      "section": "os",
+      "status": "retained",
+      "assessment": "Giữ thứtự redirect, pipefail, fd inheritance và quyền x của thưmục."
+    },
+    {
+      "id": "binary-numbers",
+      "section": "arch",
+      "status": "retained",
+      "assessment": "Giữ đổi cơsố, endianness, KiB/KB và giới hạn bit; phépbit demo có phạmvi nêu rõ."
+    },
+    {
+      "id": "twos-complement",
+      "section": "arch",
+      "status": "retained",
+      "assessment": "Giữ overflow tuỳngônngữ, INTMIN và signed/unsigned; không áp moduloC cho mọi runtime."
+    },
+    {
+      "id": "ieee754",
+      "section": "arch",
+      "status": "retained",
+      "assessment": "Giữ ULP, safeinteger JSON, tiền integer/decimal và rounding; phép tính sample đúng."
+    },
+    {
+      "id": "logic-gates",
+      "section": "arch",
+      "status": "retained",
+      "assessment": "Giữ fulladder, ripplecarry và precedence bitwise; phânbiệt mạch với code shortcircuit."
+    },
+    {
+      "id": "instruction-cycle",
+      "section": "arch",
+      "status": "retained",
+      "assessment": "Giữ PC tăng1 là môhình giảlập, x86instruction length/ARM4byte được ghi rõ."
+    },
+    {
+      "id": "cpu-pipeline",
+      "section": "arch",
+      "status": "retained",
+      "assessment": "Giữ môhình5stage, forwarding và loaduse; sốpipeline thật chỉgầnđúng."
+    },
+    {
+      "id": "branch-prediction",
+      "section": "arch",
+      "status": "corrected",
+      "assessment": "Sửa2bit: chỉ trạngthái tinchắc mới cần2kếtquảngược; weakstate cóthể đổihướng sau1lần."
+    },
+    {
+      "id": "cache-hierarchy",
+      "section": "arch",
+      "status": "retained",
+      "assessment": "Giữ locality/conflict/capacity và false-sharing; kíchthước/latency có nhãnước lượng."
+    },
+    {
+      "id": "text-encoding",
+      "section": "arch",
+      "status": "retained",
+      "assessment": "Giữ phânbiệt UTF8byte, UTF16unit, codepoint, grapheme và NFC/NFD; bảng độdài đã soát."
+    },
+    {
+      "id": "compile-interpret",
+      "section": "runtime",
+      "status": "retained",
+      "assessment": "Giữ AOT/bytecode/JIT/deopt; các ngưỡngwarmup là môhình và phụthuộc runtime."
+    },
+    {
+      "id": "call-stack",
+      "section": "runtime",
+      "status": "corrected",
+      "assessment": "Sửa lệnh diagnosticjstack và kill-QUIT thành2cách riêng, không pipe vào kill."
+    },
+    {
+      "id": "async-await",
+      "section": "runtime",
+      "status": "corrected",
+      "assessment": "Giới hạn eagerexecution/microtask cho JS/C# thíchhợp; RustFuture lazy và Java không cóawait; .NETpool tựđiềuchỉnh."
+    },
+    {
+      "id": "serialization",
+      "section": "runtime",
+      "status": "retained",
+      "assessment": "Giữ int64-as-string, tiền decimal, schema fieldnumber và nguycơ untrusteddeserialization."
+    },
+    {
+      "id": "green-threads",
+      "section": "runtime",
+      "status": "corrected",
+      "assessment": "Cậpnhật Object.wait JDK24unmount; sửa ví dụ JDK21carrierstarvation để không giảđịnh VTgiữmonitor vẫn unmount."
+    },
+    {
+      "id": "memory-model",
+      "section": "runtime",
+      "status": "corrected",
+      "assessment": "Nêu x86StoreLoad chỉ khácđịachỉ; không gom atomic/fence vào câuđảo thứtự chung."
+    }
+  ]
+}

@@ -154,7 +154,7 @@ export function RoadmapDiagram({ rows }: { rows: RmRow[] }) {
       })}
       <div className="rm-legend">
         <span>
-          <i className="rm-swatch is-done" /> đã học
+          <i className="rm-swatch is-done" /> đã xem
         </span>
         <span>
           <i className="rm-swatch is-next" /> nên học tiếp

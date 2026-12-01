@@ -1,5 +1,5 @@
 import type { ReactNode } from 'react';
-import type { Lesson, Tone, ViewProps } from '../engine/types';
+import type { CodeFile, Lesson, Tone, ViewProps } from '../engine/types';
 import { recorder, log } from '../engine/recorder';
 import { Box, Html, Label, Pill, Stage, Wire } from '../viz/primitives';
 
@@ -28,20 +28,99 @@ interface S {
 
 const REC = ['order#1', 'order#2'];
 
-const APP_C = `#include <fcntl.h>
-#include <unistd.h>
-
-int main(void) {
-    int fd = open("/data/orders.log", O_WRONLY | O_APPEND);
-    write(fd, "order#1\\n", 8);    // trả về 8 ngay: dữ liệu mới ở page cache
-    write(fd, "order#2\\n", 8);
-    if (USE_FSYNC)
-        fsync(fd);                 // chờ tới khi dữ liệu thật sự nằm trên đĩa
-    close(fd);                     // close() KHÔNG ghi gì xuống đĩa
-    reply_to_client("Đã lưu đơn hàng!");
-    return 0;
+const APP: CodeFile['variants'] = {
+  go: {
+    file: 'orders.go',
+    source: `// orders.go: ghi đơn hàng vào file log rồi trả lời khách
+func saveOrders(w http.ResponseWriter) error { «open»
+	// open(O_WRONLY|O_APPEND) → kernel trả fd, gói trong *os.File «open»
+	f, err := os.OpenFile("/data/orders.log", os.O_WRONLY|os.O_APPEND, 0) «open»
+	if err != nil {
+		return err
+	}
+	f.WriteString("order#1\\n") // write(): trả về 8 ngay, dữ liệu mới ở page cache «w1»
+	f.WriteString("order#2\\n") // os.File không có buffer riêng: mỗi lần 1 syscall «w2»
+	if useFsync { «fsync»
+		if err := f.Sync(); err != nil { // fsync(): chờ tới khi dữ liệu nằm trên đĩa «fsync»
+			return err // fsync lỗi = dữ liệu có thể đã mất, đừng báo thành công
+		}
+	}
+	f.Close() // close(): KHÔNG ghi gì xuống đĩa «close»
+	fmt.Fprint(w, "Đã lưu đơn hàng!") «reply»
+	return nil «reply»
 }
-`;
+`,
+  },
+  node: {
+    file: 'orders.ts',
+    source: `// orders.ts: ghi đơn hàng vào file log rồi trả lời khách
+import { open } from "node:fs/promises";
+
+export async function saveOrders(res: ServerResponse) { «open»
+  // flag "a" = O_WRONLY|O_CREAT|O_APPEND; libuv chạy open() trên threadpool «open»
+  const fh = await open("/data/orders.log", "a"); «open»
+  try {
+    await fh.write("order#1\\n"); // write(): xong ngay, dữ liệu mới ở page cache «w1»
+    await fh.write("order#2\\n"); «w2»
+    if (useFsync) «fsync»
+      await fh.sync(); // fsync(): chờ tới khi dữ liệu nằm trên đĩa «fsync»
+  } finally {
+    await fh.close(); // close(): KHÔNG ghi gì xuống đĩa «close»
+  }
+  res.end("Đã lưu đơn hàng!"); «reply»
+}
+`,
+  },
+  java: {
+    file: 'OrderLog.java',
+    source: `// OrderLog.java: ghi đơn hàng vào file log rồi trả lời khách
+String saveOrders() throws IOException { «open»
+    // FileChannel.open(WRITE, APPEND) → open(O_WRONLY|O_APPEND), kernel trả fd «open»
+    try (var ch = FileChannel.open(Path.of("/data/orders.log"), WRITE, APPEND)) { «open»
+        ch.write(UTF_8.encode("order#1\\n")); // write(): trả 8 ngay, dữ liệu ở page cache «w1»
+        ch.write(UTF_8.encode("order#2\\n")); «w2»
+        if (useFsync) «fsync»
+            ch.force(true); // fsync(): chờ tới khi dữ liệu nằm trên đĩa «fsync»
+    } // try-with-resources gọi close(): KHÔNG ghi gì xuống đĩa «close»
+    return "Đã lưu đơn hàng!"; // Spring trả lời khách «reply»
+}
+`,
+  },
+  csharp: {
+    file: 'OrderLog.cs',
+    source: `// OrderLog.cs: ghi đơn hàng vào file log rồi trả lời khách
+async Task<IResult> SaveOrders() «open»
+{
+    // open(O_WRONLY), .NET tự seek tới cuối file; bufferSize: 0 = mỗi Write là một syscall «open»
+    await using (var fs = new FileStream("/data/orders.log", FileMode.Append, «open»
+                     FileAccess.Write, FileShare.Read, bufferSize: 0)) «open»
+    {
+        await fs.WriteAsync("order#1\\n"u8.ToArray()); // write(): xong ngay, dữ liệu ở page cache «w1»
+        await fs.WriteAsync("order#2\\n"u8.ToArray()); «w2»
+        if (useFsync) «fsync»
+            fs.Flush(flushToDisk: true); // fsync(): chờ tới khi dữ liệu nằm trên đĩa «fsync»
+    } // Dispose gọi close(): KHÔNG ghi gì xuống đĩa «close»
+    return Results.Ok("Đã lưu đơn hàng!"); «reply»
+}
+`,
+  },
+  rust: {
+    file: 'orders.rs',
+    source: `// orders.rs: ghi đơn hàng vào file log rồi trả lời khách
+fn save_orders() -> io::Result<&'static str> { «open»
+    // open(O_WRONLY|O_APPEND) → kernel trả fd, gói trong File «open»
+    let mut f = OpenOptions::new().append(true).open("/data/orders.log")?; «open»
+    f.write_all(b"order#1\\n")?; // write(): trả 8 ngay, dữ liệu mới ở page cache «w1»
+    f.write_all(b"order#2\\n")?; // File không có buffer riêng: mỗi lần 1 syscall «w2»
+    if USE_FSYNC { «fsync»
+        f.sync_all()?; // fsync() (sync_data = fdatasync): chờ dữ liệu nằm trên đĩa «fsync»
+    }
+    drop(f); // close(): KHÔNG ghi gì xuống đĩa «close»
+    Ok("Đã lưu đơn hàng!") // handler trả lời khách «reply»
+}
+`,
+  },
+};
 
 const KERNEL_TXT = `open():  "/data/orders.log" → thư mục /data → inode 42
          tạo mục mới trong open file table (offset = 0, cờ)
@@ -51,7 +130,7 @@ write(): fd 3 → open file → inode 42 → trang trong page cache
 fsync(): ghi mọi trang DIRTY của file xuống block trên đĩa
          ghi inode (size, danh sách block), chờ đĩa xác nhận
 close(): bỏ fd, giảm refcount của open file. Không flush.
-nền:     flusher của kernel tự ghi trang dirty sau ~30 giây
+nền:     mô phỏng flusher ghi sau ~30 giây; thực tế không có hạn bền vững cố định
 crash:   RAM mất sạch: page cache, open file table, fd đều mất
 `;
 
@@ -103,7 +182,7 @@ function build(inputs: Record<string, unknown>) {
         </p>
       </>
     ),
-    code: 'app.c:4-5',
+    code: 'app:@open',
     log: log.app(`fsync=${useFsync ? 'on' : 'off'}, crash=${crash}`),
   });
 
@@ -158,15 +237,16 @@ function build(inputs: Record<string, unknown>) {
         <>
           <p>
             Mỗi tiến trình có một <b>fd table</b>: mảng nhỏ mà mỗi ô trỏ tới một mục open file. fd 0, 1, 2 đã dùng cho stdin/stdout/stderr,
-            nên kernel lấy ô trống nhỏ nhất: <b>3</b>.
+            nên kernel lấy ô trống nhỏ nhất: <b>3</b>. (Runtime như Go, JVM, .NET thường đã mở sẵn vài fd, khi đó số sẽ lớn hơn.)
           </p>
           <p>
-            Con số 3 là tất cả những gì code của bạn cầm. Cũng như socket (bài{' '}
+            Con số đó là tất cả những gì tiến trình cầm: <code>*os.File</code>, <code>FileHandle</code>, <code>FileChannel</code>,{' '}
+            <code>FileStream</code>, <code>File</code> chỉ là vỏ bọc quanh nó. Cũng như socket (bài{' '}
             <a href="#/lesson/socket-api">Socket API</a>): “mọi thứ là file”, và fd chỉ là chỉ số vào bảng của kernel.
           </p>
         </>
       ),
-      code: 'app.c:5',
+      code: 'app:@open',
       log: log.os('open() = 3'),
     },
     () => {
@@ -216,6 +296,11 @@ function build(inputs: Record<string, unknown>) {
                 Ngoại lệ: khi lượng dirty vượt <code>vm.dirty_ratio</code>, kernel bắt chính tiến trình đang <code>write()</code> chờ ghi
                 bớt xuống đĩa. Lúc đó write() cũng chậm như ghi đĩa.
               </p>
+              <p className="muted">
+                Code bên cạnh gọi thẳng <code>write()</code> mỗi lần ghi. Nếu bọc thêm lớp buffer của thư viện (<code>bufio.Writer</code>,{' '}
+                <code>BufferedOutputStream</code>, <code>BufWriter</code>, <code>FileStream</code> có buffer) thì dữ liệu còn nằm trong bộ nhớ
+                của tiến trình, chưa tới kernel, cho tới khi flush: tiến trình crash là mất luôn.
+              </p>
             </>
           ) : (
             <p>
@@ -223,7 +308,7 @@ function build(inputs: Record<string, unknown>) {
               <b>vẫn rỗng</b>.
             </p>
           ),
-        code: i === 0 ? 'app.c:6' : 'app.c:7',
+        code: i === 0 ? 'app:@w1' : 'app:@w2',
         log: [log.os(`page cache: +8 bytes, DIRTY`), log.app('write() = 8')],
       },
       () => {
@@ -352,7 +437,9 @@ function build(inputs: Record<string, unknown>) {
           who === 'fsync' ? (
             <>
               <p>
-                <code>fsync(3)</code> yêu cầu kernel: “đừng trả về cho tới khi mọi dữ liệu của file này nằm trên đĩa”. Kernel cấp một block trống
+                <code>fsync(3)</code> (Go <code>f.Sync()</code>, Node <code>fh.sync()</code>, Java <code>force(true)</code>, C#{' '}
+                <code>Flush(true)</code>, Rust <code>sync_all()</code>) yêu cầu kernel: “đừng trả về cho tới khi mọi dữ liệu của file này nằm
+                trên đĩa”. Kernel cấp một block trống
                 (1207; ext4 cấp block muộn tới lúc này, gọi là <i>delayed allocation</i>) và gửi lệnh ghi trang 4 KB xuống SSD. Tiến trình <b>BLOCKED</b> trong lúc chờ: cỡ 0,1–10 ms, gấp hàng nghìn lần một lệnh
                 write().
               </p>
@@ -361,10 +448,11 @@ function build(inputs: Record<string, unknown>) {
             <p>
               Khoảng 30 giây sau (<code>vm.dirty_expire_centisecs</code> = 3000; flusher thức dậy mỗi 5 giây theo{' '}
               <code>vm.dirty_writeback_centisecs</code>), luồng flusher của kernel thấy trang đã dirty quá lâu và tự ghi xuống đĩa. Không ai chờ
-              nó, và không ai được báo khi nó xong.
+              nó, và không ai được báo khi nó xong. Mốc 30 giây là ngưỡng trang đủ tuổi để writeback trong ví dụ, không phải cam kết
+              dữ liệu sẽ bền sau 30 giây; áp lực RAM và I/O có thể làm ghi sớm hoặc muộn hơn.
             </p>
           ),
-        code: who === 'fsync' ? 'app.c:9' : 'kernel.txt:9',
+        code: who === 'fsync' ? 'app:@fsync' : 'kernel.txt:9',
         log: log.os('block 1207 ← trang 0 của inode 42'),
       },
       () => {
@@ -426,10 +514,12 @@ function build(inputs: Record<string, unknown>) {
       note: (
         <p>
           <code>close()</code> xoá ô 3 khỏi fd table, giảm refcount của open file #7 về 0 nên mục này bị huỷ. Inode và page cache vẫn ở lại trong
-          RAM để lần sau đọc nhanh. {useFsync ? '' : <b>Trang vẫn DIRTY: close() không hề ghi xuống đĩa.</b>} Đây là hiểu nhầm rất phổ biến.
+          RAM để lần sau đọc nhanh. {useFsync ? '' : <b>Trang vẫn DIRTY: close() không hề ghi xuống đĩa.</b>} Đây là hiểu nhầm rất phổ biến:{' '}
+          <code>Close()</code>, <code>try</code>-with-resources, <code>Dispose</code>, <code>drop</code> đều chỉ gọi <code>close()</code>, không
+          gọi <code>fsync()</code>.
         </p>
       ),
-      code: 'app.c:10',
+      code: 'app:@close',
       log: log.os('close(3) = 0'),
     },
     () => {
@@ -452,7 +542,7 @@ function build(inputs: Record<string, unknown>) {
             : 'Lời hứa này mới chỉ đúng một nửa: 16 byte vẫn chỉ nằm trong page cache, chờ kernel ghi xuống “lúc nào tiện”.'}
         </p>
       ),
-      code: 'app.c:11-12',
+      code: 'app:@reply',
       log: log.app('reply: "Đã lưu đơn hàng!"'),
     },
     () => {
@@ -504,7 +594,7 @@ function build(inputs: Record<string, unknown>) {
             </p>
           </>
         ),
-        code: 'app.c:8-9',
+        code: 'app:@fsync',
         log: safe ? log.ok('orders.log trên đĩa: 16 bytes') : log.warn('orders.log trên đĩa: 0 bytes'),
       },
       () => {
@@ -783,7 +873,7 @@ function Explain() {
       <p>
         Đĩa chậm hơn RAM hàng nghìn lần. Page cache cho phép <code>write()</code> trả về ngay và gom nhiều lần ghi nhỏ thành một lần ghi lớn,
         còn <code>read()</code> lần hai thì trúng RAM. Cái giá: giữa lúc <code>write()</code> trả về và lúc dữ liệu xuống đĩa có một khoảng
-        (mặc định tới ~30 giây trên Linux) mà mất điện là mất dữ liệu.
+        không có thời hạn bền vững được bảo đảm; mô phỏng chọn 30 giây để minh hoạ rủi ro mất điện.
       </p>
 
       <h2>Hiểu nhầm hay gặp</h2>
@@ -798,7 +888,9 @@ function Explain() {
         </li>
         <li>
           <b>“fsync file là đủ.”</b> Khi tạo file mới hoặc đổi tên, còn phải fsync <i>thư mục</i> chứa nó, nếu không entry “tên → inode” có thể
-          mất. Mẫu an toàn để thay file: ghi file tạm → fsync → rename → fsync thư mục.
+          mất. Mẫu an toàn để thay file: ghi file tạm → fsync → rename → fsync thư mục. <code>rename()</code> thay file nguyên tử trên cùng
+          file system: Go <code>os.Rename</code>, Node <code>fs.rename</code>, Java <code>Files.move(…, ATOMIC_MOVE)</code>, C#{' '}
+          <code>File.Move(…, overwrite: true)</code>, Rust <code>fs::rename</code>.
         </li>
         <li>
           <b>“Ghi được thì fsync sẽ không lỗi.”</b> Lỗi I/O khi flusher ghi ngầm sẽ được báo ở lần fsync kế tiếp; bỏ qua giá trị trả về của
@@ -815,11 +907,11 @@ function Explain() {
         </li>
       </ul>
 
-      <h2>Trả lời câu hỏi tự kiểm tra</h2>
+      <h2>Trả lời câu hỏi luyện tập</h2>
       <p>
         <i>“write() trả về thành công thì dữ liệu đã nằm trên đĩa chưa?”</i> <b>Chưa chắc.</b> Nó chỉ mới nằm trong page cache (RAM) của
         kernel. Dữ liệu sống sót nếu <i>tiến trình</i> crash, nhưng mất nếu <i>máy</i> mất điện hoặc kernel panic trước khi flusher ghi
-        xuống (tới ~30 giây). Muốn chắc: <code>fsync()</code>/<code>fdatasync()</code> rồi mới báo thành công, chấp nhận trả giá 0,1–10 ms
+        xuống (không có mốc tối đa được bảo đảm). Muốn chắc: <code>fsync()</code>/<code>fdatasync()</code> rồi mới báo thành công, chấp nhận trả giá 0,1–10 ms
         mỗi lần. Để đỡ tốn, database gom nhiều transaction vào một lần fsync (<b>group commit</b>).
       </p>
 
@@ -933,7 +1025,7 @@ const lesson: Lesson<S> = {
   summary:
     'Gọi write() xong không có nghĩa dữ liệu đã nằm trên đĩa. Theo dữ liệu đi qua fd, inode, page cache rồi xuống đĩa.',
   code: [
-    { name: 'app.c', lang: 'c', source: APP_C, caption: 'Service ghi đơn hàng vào file log' },
+    { name: 'app', lang: 'go', source: '', variants: APP, caption: 'Service ghi đơn hàng vào file log' },
     { name: 'kernel.txt', lang: 'text', source: KERNEL_TXT, caption: 'Kernel làm gì ở mỗi system call' },
   ],
   inputs: [

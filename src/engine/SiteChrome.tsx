@@ -3,7 +3,7 @@ import { href, type Route } from '../router';
 import { COURSES, courseLessons } from '../lessons/courses';
 import { LESSONS } from '../lessons';
 import { AccountButton } from './AccountButton';
-import { CourseIcon, IconChevron, IconGrid, IconLogo, IconMoon, IconRoute, IconSearch, IconSun } from './Icons';
+import { CourseIcon, IconChallenge, IconPractice, IconChevron, IconGrid, IconLogo, IconMoon, IconRoute, IconSearch, IconSun } from './Icons';
 import { openPalette, useTheme } from './theme';
 
 const SORTED = [...COURSES].sort((a, b) => a.order - b.order);
@@ -92,6 +92,8 @@ export function SiteHeader({ route }: { route: Route }) {
             <span>Lộ trình học</span>
           </a>
           <TopicsMenu on={route.name === 'library' || route.name === 'course'} />
+          <a href={href.practice()} className={`nav-link ${route.name === 'practice' || route.name === 'review' ? 'is-on' : ''}`} title="Quiz và tình huống thực tế độc lập"><IconPractice /><span>Luyện tập</span></a>
+          <a href={href.challenges()} className={`nav-link ${route.name === 'challenges' ? 'is-on' : ''}`} aria-label="Thử thách sửa hệ thống" title="Thử thách sửa hệ thống"><IconChallenge /><span>Thử thách</span></a>
           <button className="nav-link nav-search" onClick={openPalette} aria-label="Tìm bài học">
             <IconSearch />
             <span>Tìm bài</span>
@@ -129,7 +131,9 @@ export function SiteFooter() {
             <IconSearch /> Tìm bài học
           </button>
           <a href={href.me()}>Hồ sơ học tập</a>
-          <a href={href.review()}>Luyện tập</a>
+          <a href={href.practice()}>Phòng luyện tập & quiz</a>
+          <a href={href.review()}>Ôn tập đến hạn</a>
+          <a href={href.challenges()}>Thử thách sửa hệ thống</a>
         </div>
         <div className="foot-col">
           <h4>Chủ đề</h4>

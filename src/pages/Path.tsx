@@ -1,5 +1,6 @@
 import { useState } from 'react';
 import { useProgress } from '../engine/progress';
+import { useMastered } from '../engine/mastery';
 import { LEVEL_COLOR, PHASES, TRACK, phaseLessons, trackLessons, type Level, type Phase } from '../lessons/track';
 import type { Lesson } from '../engine/types';
 import { mastery, todayKey, useMeReady, usePractice, useServerToday } from '../engine/me';
@@ -9,6 +10,7 @@ import { LEVELS as LEVEL_INFO } from '../engine/types';
 import { href } from '../router';
 import { IconArrow } from '../engine/Icons';
 import { ProgressBar } from './Home';
+import { KIND_META, KIND_ORDER } from '../practice/grade';
 import { Journey, type JRow, type JState } from './Journey';
 
 const LEVELS: Level[] = LEVEL_INFO.map((l) => l.id);
@@ -52,9 +54,13 @@ function PhaseCheck({ phase, extra }: { phase: Phase; extra: Lesson[] }) {
           🎯 Luyện {items.length} câu <IconArrow />
         </a>
         <span className="j-kinds muted small">
-          {(['predict', 'debug', 'tradeoff', 'open'] as const).map((k) => {
+          {KIND_ORDER.map((k) => {
             const n = items.filter((it) => it.kind === k).length;
-            return n ? <span key={k} title={KIND_NAME[k]}>{KIND_ICON[k]} {n}</span> : null;
+            return n ? (
+              <span key={k} title={`${KIND_META[k].label}: ${KIND_META[k].hint}`}>
+                {KIND_META[k].icon} {n}
+              </span>
+            ) : null;
           })}
         </span>
       </div>
@@ -80,12 +86,12 @@ function PhaseCheck({ phase, extra }: { phase: Phase; extra: Lesson[] }) {
   );
 }
 
-const KIND_ICON = { predict: '🔮', debug: '🐞', tradeoff: '⚖️', open: '🗣' };
-const KIND_NAME = { predict: 'Dự đoán', debug: 'Tìm lỗi', tradeoff: 'Chọn phương án', open: 'Câu phỏng vấn' };
 
 /** Lộ trình học: toàn bộ chương trình thành một hành trình có thứ tự, từ Fresher tới Senior. */
 export function PathPage() {
   const done = useProgress();
+  const mastered = useMastered();
+  const signedIn = useMeReady();
   const [level, setLevel] = useState<Level | 'all'>('all');
   const all = trackLessons();
   const d = all.filter((l) => done.has(l.id)).length;
@@ -94,7 +100,7 @@ export function PathPage() {
   const rows: JRow[] = PHASES.filter((p) => level === 'all' || p.level === level).map((p) => {
     const core = phaseLessons(p);
     const extra = phaseLessons(p, 'extra');
-    const state = (id: string, draft?: boolean): JState => (done.has(id) ? 'done' : draft ? 'draft' : id === next?.id ? 'next' : 'todo');
+    const state = (id: string, draft?: boolean): JState => (mastered.has(id) ? 'mastered' : done.has(id) ? 'done' : draft ? 'draft' : id === next?.id ? 'next' : 'todo');
     return {
       key: p.key,
       n: p.n,
@@ -103,6 +109,7 @@ export function PathPage() {
       desc: p.outcome,
       color: LEVEL_COLOR[p.level],
       done: core.filter((l) => done.has(l.id)).length,
+      mastered: signedIn ? core.filter((l) => mastered.has(l.id)).length : undefined,
       total: core.length,
       groups: [{ title: 'Bài cốt lõi', lessons: core.map((l) => ({ l, state: state(l.id, l.draft) })) }],
       extra: <PhaseCheck phase={p} extra={extra} />,
@@ -123,7 +130,8 @@ export function PathPage() {
           <div>
             <ProgressBar value={d} total={all.length} />
             <small>
-              Đã học {d}/{all.length} bài cốt lõi
+              Đã xem {d}/{all.length} bài cốt lõi
+              {signedIn && <> · đã nắm {all.filter((l) => mastered.has(l.id)).length}</>}
             </small>
           </div>
           {next && (
@@ -156,7 +164,8 @@ export function PathPage() {
               <small>{lv.years}</small>
               <ProgressBar value={d} total={core.length} />
               <small>
-                {phases.length} chặng · {d}/{core.length} bài
+                {phases.length} chặng · {d}/{core.length} đã xem
+                {signedIn && <> · {core.filter((id) => mastered.has(id)).length} nắm</>}
               </small>
             </button>
           );

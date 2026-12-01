@@ -134,7 +134,7 @@ groups:
 const BUDGET_TXT = `SLI          = request tốt / tổng request   (tốt = không phải 5xx)
 SLO          = 99.9% trong cửa sổ trượt 30 ngày
 Error budget = 1 - 0.999 = 0.1% số request được phép lỗi
-             = 0.1% × 30 × 24 × 60 = 43.2 phút "sập hoàn toàn"
+             ≈ 43.2 phút sập hoàn toàn NẾU lưu lượng đều; request-SLI tính bằng số request
 
 Burn rate    = tỉ lệ lỗi hiện tại / 0.1%
   1×    → tiêu hết budget đúng sau 30 ngày
@@ -1005,7 +1005,7 @@ function Explain() {
           <tr>
             <td>SLA</td>
             <td>Cam kết hợp đồng với khách, có phạt tiền</td>
-            <td>99.5%, vi phạm thì hoàn 10% phí. SLA luôn lỏng hơn SLO.</td>
+            <td>Ví dụ 99.5%, vi phạm thì có service credit theo hợp đồng. Thường đặt SLO chặt hơn SLA để có dư địa; đây không phải quy luật bắt buộc.</td>
           </tr>
         </tbody>
       </table>
@@ -1016,7 +1016,7 @@ function Explain() {
           <tr>
             <th>SLO</th>
             <th>Budget</th>
-            <th>Thời gian sập hoàn toàn được phép</th>
+            <th>Thời gian tương đương nếu lưu lượng đều</th>
           </tr>
         </thead>
         <tbody>
@@ -1048,8 +1048,7 @@ function Explain() {
         </tbody>
       </table>
       <p>
-        Mỗi số 9 thêm vào đắt gấp bội: 99.99% nghĩa là mọi sự cố phải được <i>tự động</i> phát hiện và khắc phục, vì con người chưa kịp mở
-        laptop đã hết budget. Và service của bạn không thể tin cậy hơn các phụ thuộc mà nó gọi tuần tự (3 phụ thuộc 99.9% → tối đa ≈ 99.7%).
+        Mục tiêu cao thường cần phát hiện và giảm thiệt hại tự động. Với SLI theo request, budget là số request lỗi cho phép; phút sập tương đương chỉ đúng khi lưu lượng đều. Nếu cả ba phụ thuộc đều bắt buộc, lỗi độc lập và không có retry/fallback, ba mức 99.9% cho xác suất thành công khoảng 0.999³ ≈ 99.7%. Tương quan lỗi và cơ chế phục hồi làm kết quả khác đi.
       </p>
 
       <h2>Burn rate và cách tính ngưỡng</h2>

@@ -1,5 +1,5 @@
 import type { ReactNode } from 'react';
-import type { Lesson, LogEntry, Tone, ViewProps } from '../engine/types';
+import type { CodeFile, Lesson, LogEntry, Tone, ViewProps } from '../engine/types';
 import { recorder, log } from '../engine/recorder';
 import { Box, Label, Pill, Stage, Wire } from '../viz/primitives';
 
@@ -39,30 +39,127 @@ interface S {
   acct: { A: number; B: number };
 }
 
-const COUNTER_C = `#include <pthread.h>
-#include <stdio.h>
+const COUNTER: CodeFile['variants'] = {
+  go: {
+    file: 'counter.go',
+    source: `// counter.go: 2 goroutine cùng tăng 1 biến (runtime chạy chúng trên OS thread tạo bằng clone())
+var counter int // biến dùng chung
+var mu sync.Mutex
 
-int counter = 0;                 // biến dùng chung của 2 thread
-pthread_mutex_t m = PTHREAD_MUTEX_INITIALIZER;
+func worker(wg *sync.WaitGroup) {
+	defer wg.Done()
+	for i := 0; i < 2; i++ {
+		if useMutex { mu.Lock() } «lock»
+		counter++ // 1 dòng = đọc-sửa-ghi: LOAD, ADD, STORE «inc»
+		if useMutex { mu.Unlock() } «unlock»
+	}
+}
 
-void *worker(void *arg) {
-    for (int i = 0; i < 2; i++) {
-        if (USE_MUTEX) pthread_mutex_lock(&m);
-        counter++;               // 1 dòng C = 3 lệnh máy
-        if (USE_MUTEX) pthread_mutex_unlock(&m);
+func main() {
+	var wg sync.WaitGroup
+	wg.Add(2) «spawn»
+	go worker(&wg) «spawn»
+	go worker(&wg) «spawn»
+	wg.Wait() «spawn»
+	fmt.Println("counter =", counter) // mong đợi 4 «print»
+}
+// go run -race . → "WARNING: DATA RACE"
+`,
+  },
+  node: {
+    file: 'counter.ts',
+    source: `// counter.ts: JS của bạn chạy trên 1 thread nên counter++ thường KHÔNG race.
+// Muốn 2 thread thật chung bộ nhớ: worker_threads + SharedArrayBuffer.
+import { Worker, isMainThread, workerData } from "node:worker_threads";
+
+if (isMainThread) {
+  const sab = new SharedArrayBuffer(8); // [0] = counter, [1] = khóa (0 tự do, 1 bị giữ)
+  const ws = [1, 2].map(() => new Worker(new URL(import.meta.url), { workerData: sab })); // mỗi Worker = 1 OS thread «spawn»
+  await Promise.all(ws.map((w) => new Promise((ok) => w.on("exit", ok)))); «spawn»
+  console.log("counter =", new Int32Array(sab)[0]); // mong đợi 4 «print»
+} else {
+  const a = new Int32Array(workerData);
+  for (let i = 0; i < 2; i++) {
+    if (USE_MUTEX) while (Atomics.compareExchange(a, 1, 0, 1) !== 0) Atomics.wait(a, 1, 1); // lock; ngủ bằng futex «lock»
+    a[0]++; // đọc-sửa-ghi, KHÔNG nguyên tử (nguyên tử: Atomics.add) «inc»
+    if (USE_MUTEX) { Atomics.store(a, 1, 0); Atomics.notify(a, 1, 1); } // unlock + đánh thức 1 thread «unlock»
+  }
+}
+`,
+  },
+  java: {
+    file: 'Counter.java',
+    source: `// Counter.java
+public class Counter {
+    static int counter = 0;                     // biến dùng chung của 2 thread
+    static final ReentrantLock m = new ReentrantLock();
+
+    static void worker() {
+        for (int i = 0; i < 2; i++) {
+            if (USE_MUTEX) m.lock();            // hoặc synchronized (obj) { ... } «lock»
+            counter++;                          // bytecode: getstatic, iadd, putstatic «inc»
+            if (USE_MUTEX) m.unlock();          // code thật: đặt trong finally «unlock»
+        }
     }
-    return NULL;
+
+    public static void main(String[] args) throws InterruptedException {
+        Thread t1 = new Thread(Counter::worker), t2 = new Thread(Counter::worker); «spawn»
+        t1.start(); t2.start();                 // mỗi Thread = 1 OS thread (pthread_create) «spawn»
+        t1.join(); t2.join(); «spawn»
+        System.out.println("counter = " + counter); // mong đợi 4 «print»
+    }
+}
+`,
+  },
+  csharp: {
+    file: 'Counter.cs',
+    source: `// Counter.cs
+int counter = 0;                                // biến dùng chung của 2 thread
+object m = new();
+
+void Worker()
+{
+    for (int i = 0; i < 2; i++)
+    {
+        if (UseMutex) Monitor.Enter(m);         // = lock (m) { ... } «lock»
+        counter++;                              // đọc-sửa-ghi; nguyên tử: Interlocked.Increment «inc»
+        if (UseMutex) Monitor.Exit(m); «unlock»
+    }
 }
 
-int main(void) {
-    pthread_t t1, t2;
-    pthread_create(&t1, NULL, worker, NULL);
-    pthread_create(&t2, NULL, worker, NULL);
-    pthread_join(t1, NULL);
-    pthread_join(t2, NULL);
-    printf("counter = %d\\n", counter);   // mong đợi 4
+var t1 = new Thread(Worker); var t2 = new Thread(Worker); «spawn»
+t1.Start(); t2.Start();                         // mỗi Thread = 1 OS thread «spawn»
+t1.Join(); t2.Join(); «spawn»
+Console.WriteLine($"counter = {counter}");      // mong đợi 4 «print»
+`,
+  },
+  rust: {
+    file: 'counter.rs',
+    source: `// counter.rs: Rust an toàn KHÔNG biên dịch nếu 2 thread cùng sửa một i32 trần.
+// Để thấy lost update, tách đọc và ghi bằng atomic load + store (race logic).
+use std::sync::{atomic::{AtomicI32, Ordering::Relaxed}, Mutex};
+use std::thread;
+
+static COUNTER: AtomicI32 = AtomicI32::new(0);
+static M: Mutex<()> = Mutex::new(());
+
+fn worker() {
+    for _ in 0..2 {
+        let g = if USE_MUTEX { Some(M.lock().unwrap()) } else { None }; // lock «lock»
+        let v = COUNTER.load(Relaxed); COUNTER.store(v + 1, Relaxed); // đọc-sửa-ghi tách rời «inc»
+        drop(g);                                // unlock = drop guard «unlock»
+    }
 }
-`;
+
+fn main() {
+    let t1 = thread::spawn(worker); «spawn»
+    let t2 = thread::spawn(worker);             // mỗi thread = 1 OS thread (pthread_create) «spawn»
+    t1.join().unwrap(); t2.join().unwrap(); «spawn»
+    println!("counter = {}", COUNTER.load(Relaxed)); // mong đợi 4 «print»
+}
+`,
+  },
+};
 
 const COUNTER_S = `; counter++ khi biên dịch không tối ưu (gcc -O0, x86-64)
 mov  eax, [counter]    ; LOAD : đọc RAM vào thanh ghi
@@ -70,32 +167,143 @@ add  eax, 1            ; ADD  : cộng trong thanh ghi
 mov  [counter], eax    ; STORE: ghi thanh ghi về RAM
 `;
 
-const TRANSFER_C = `pthread_mutex_t lock_A, lock_B;    // khóa của tài khoản A và B
+const TRANSFER: CodeFile['variants'] = {
+  go: {
+    file: 'transfer.go',
+    source: `// transfer.go: mỗi tài khoản một mutex
+var lockA, lockB sync.Mutex
 
-void *t1(void *_) {                 // chuyển 100 từ A sang B
-    pthread_mutex_lock(&lock_A);
-    pthread_mutex_lock(&lock_B);
-    move_money(&A, &B, 100);
-    pthread_mutex_unlock(&lock_B);
-    pthread_mutex_unlock(&lock_A);
+func t1() { // chuyển 100 từ A sang B
+	lockA.Lock() «t1lock1»
+	lockB.Lock() «t1lock2»
+	moveMoney(&A, &B, 100) «t1move»
+	lockB.Unlock() «t1unlock1»
+	lockA.Unlock() «t1unlock2»
 }
 
-void *t2(void *_) {                 // chuyển 50 từ B sang A
-    pthread_mutex_lock(SAME_ORDER ? &lock_A : &lock_B);
-    pthread_mutex_lock(SAME_ORDER ? &lock_B : &lock_A);
-    move_money(&B, &A, 50);
-    pthread_mutex_unlock(&lock_A);
-    pthread_mutex_unlock(&lock_B);
+func t2() { // chuyển 50 từ B sang A
+	first, second := &lockB, &lockA
+	if sameOrder { first, second = &lockA, &lockB }
+	first.Lock() «t2lock1»
+	second.Lock() «t2lock2»
+	moveMoney(&B, &A, 50) «t2move»
+	lockA.Unlock() «t2unlock1»
+	lockB.Unlock() «t2unlock2»
 }
-`;
+// Go chỉ báo "all goroutines are asleep" khi MỌI goroutine kẹt; server thật thì treo im lặng
+`,
+  },
+  node: {
+    file: 'transfer.ts',
+    source: `// transfer.ts: JS 1 thread, nhưng 2 hàm async xen kẽ ở mỗi await → vẫn deadlock được
+import { Mutex } from "async-mutex";
+const lockA = new Mutex(), lockB = new Mutex();
+
+async function t1() {                    // chuyển 100 từ A sang B
+  await lockA.acquire(); «t1lock1»
+  await lockB.acquire(); «t1lock2»
+  await moveMoney(A, B, 100); «t1move»
+  lockB.release(); «t1unlock1»
+  lockA.release(); «t1unlock2»
+}
+
+async function t2() {                    // chuyển 50 từ B sang A
+  const [first, second] = SAME_ORDER ? [lockA, lockB] : [lockB, lockA];
+  await first.acquire(); «t2lock1»
+  await second.acquire(); «t2lock2»
+  await moveMoney(B, A, 50); «t2move»
+  lockA.release(); «t2unlock1»
+  lockB.release(); «t2unlock2»
+}
+// không thread nào ngủ: 2 Promise treo mãi, request chờ tới timeout
+`,
+  },
+  java: {
+    file: 'Transfer.java',
+    source: `// Transfer.java: mỗi tài khoản một ReentrantLock
+final ReentrantLock lockA = new ReentrantLock(), lockB = new ReentrantLock();
+
+void t1() {                              // chuyển 100 từ A sang B
+    lockA.lock(); «t1lock1»
+    lockB.lock(); «t1lock2»
+    moveMoney(A, B, 100); «t1move»
+    lockB.unlock(); «t1unlock1»
+    lockA.unlock(); «t1unlock2»
+}
+
+void t2() {                              // chuyển 50 từ B sang A
+    ReentrantLock first = SAME_ORDER ? lockA : lockB, second = SAME_ORDER ? lockB : lockA;
+    first.lock(); «t2lock1»
+    second.lock(); «t2lock2»
+    moveMoney(B, A, 50); «t2move»
+    lockA.unlock(); «t2unlock1»
+    lockB.unlock(); «t2unlock2»
+}
+// jstack <pid> → "Found one Java-level deadlock"
+`,
+  },
+  csharp: {
+    file: 'Transfer.cs',
+    source: `// Transfer.cs: Monitor.Enter/Exit = từ khóa lock (...)
+object lockA = new(), lockB = new();
+
+void T1()                                // chuyển 100 từ A sang B
+{
+    Monitor.Enter(lockA); «t1lock1»
+    Monitor.Enter(lockB); «t1lock2»
+    MoveMoney(A, B, 100); «t1move»
+    Monitor.Exit(lockB); «t1unlock1»
+    Monitor.Exit(lockA); «t1unlock2»
+}
+
+void T2()                                // chuyển 50 từ B sang A
+{
+    var (first, second) = SameOrder ? (lockA, lockB) : (lockB, lockA);
+    Monitor.Enter(first); «t2lock1»
+    Monitor.Enter(second); «t2lock2»
+    MoveMoney(B, A, 50); «t2move»
+    Monitor.Exit(lockA); «t2unlock1»
+    Monitor.Exit(lockB); «t2unlock2»
+}
+`,
+  },
+  rust: {
+    file: 'transfer.rs',
+    source: `// transfer.rs: mỗi tài khoản một Mutex (unlock = drop guard)
+static LOCK_A: Mutex<()> = Mutex::new(());
+static LOCK_B: Mutex<()> = Mutex::new(());
+
+fn t1() {                                // chuyển 100 từ A sang B
+    let ga = LOCK_A.lock().unwrap(); «t1lock1»
+    let gb = LOCK_B.lock().unwrap(); «t1lock2»
+    move_money(&A, &B, 100); «t1move»
+    drop(gb); «t1unlock1»
+    drop(ga); «t1unlock2»
+}
+
+fn t2() {                                // chuyển 50 từ B sang A
+    let (first, second) = if SAME_ORDER { (&LOCK_A, &LOCK_B) } else { (&LOCK_B, &LOCK_A) };
+    let g1 = first.lock().unwrap(); «t2lock1»
+    let g2 = second.lock().unwrap(); «t2lock2»
+    move_money(&B, &A, 50); «t2move»
+    let (ga, gb) = if SAME_ORDER { (g1, g2) } else { (g2, g1) };
+    drop(ga); «t2unlock1»
+    drop(gb); «t2unlock2»
+}
+`,
+  },
+};
+
+const T1_ANCH = ['t1lock1', 't1lock2', 't1move', 't1unlock1', 't1unlock2'];
+const T2_ANCH = ['t2lock1', 't2lock2', 't2move', 't2unlock1', 't2unlock2'];
 
 const CODE_REF: Record<OpKind, string> = {
-  lock: 'counter.c:9',
-  unlock: 'counter.c:11',
+  lock: 'counter:@lock',
+  unlock: 'counter:@unlock',
   load: 'counter.s:2',
   add: 'counter.s:3',
   store: 'counter.s:4',
-  work: 'transfer.c:6',
+  work: 'transfer:@t1move',
 };
 
 function counterProgram(mutex: boolean): Op[] {
@@ -181,16 +389,16 @@ function build(inputs: Record<string, unknown>) {
           </p>
         </>
       ),
-      code: 'counter.c:16-19',
-      log: log.os('pthread_create × 2'),
+      code: 'counter:@spawn',
+      log: log.os('tạo 2 thread (clone)'),
     });
     r.step({
       title: 'counter++ không phải 1 bước',
       note: (
         <>
           <p>
-            Trong C, <code>counter++</code> trông như một thao tác. Nhưng bản chất nó là <b>đọc-sửa-ghi</b>; khi biên dịch không tối ưu{' '}
-            (<code>-O0</code>), trình biên dịch sinh ra <b>3 lệnh máy</b>: <b>LOAD</b> (đọc RAM vào thanh ghi), <b>ADD</b> (cộng trong thanh
+            Trong code, <code>counter++</code> trông như một thao tác. Nhưng bản chất nó là <b>đọc-sửa-ghi</b>; ở mọi ngôn ngữ,
+            compiler/JIT sinh ra <b>3 lệnh máy</b> (file <code>counter.s</code> là bản x86 của <code>gcc -O0</code>): <b>LOAD</b> (đọc RAM vào thanh ghi), <b>ADD</b> (cộng trong thanh
             ghi), <b>STORE</b> (ghi lại RAM).
           </p>
           <p>
@@ -199,8 +407,9 @@ function build(inputs: Record<string, unknown>) {
           </p>
           <p className="muted">
             Kể cả khi bật tối ưu và compiler gộp thành một lệnh <code>add [counter], 1</code>, trên máy nhiều lõi CPU vẫn đọc rồi mới ghi, lõi
-            khác chen vào được. Chỉ lệnh có tiền tố <code>lock</code> (như <code>lock xadd</code> mà <code>atomic_fetch_add</code> sinh ra) mới
-            nguyên tử. Theo chuẩn C, data race như vậy là undefined behavior.
+            khác chen vào được. Chỉ lệnh có tiền tố <code>lock</code> (như <code>lock xadd</code> mà
+            <code>atomic.AddInt64</code>, <code>AtomicInteger</code>, <code>Interlocked.Increment</code> sinh ra) mới nguyên tử. Safe Rust
+            không cho biên dịch kiểu data race này.
           </p>
         </>
       ),
@@ -228,8 +437,8 @@ function build(inputs: Record<string, unknown>) {
           </p>
         </>
       ),
-      code: same ? 'transfer.c:4-5,12-13' : 'transfer.c:4-5,12-13',
-      log: log.os('pthread_create × 2'),
+      code: 'transfer:@t1lock1,@t1lock2,@t2lock1,@t2lock2',
+      log: log.os('tạo 2 thread (clone)'),
     });
   }
 
@@ -275,9 +484,9 @@ function build(inputs: Record<string, unknown>) {
     let advance = true;
     let code = CODE_REF[op.k];
     if (dl) {
-      // mọi lệnh của kịch bản deadlock (kể cả 'work') trỏ đúng dòng trong t1() / t2()
+      // mọi lệnh của kịch bản deadlock (kể cả 'work') trỏ đúng neo trong t1() / t2()
       const idx = prog[t].indexOf(op);
-      code = `transfer.c:${t === 'T1' ? [4, 5, 6, 7, 8][idx] : [12, 13, 14, 15, 16][idx]}`;
+      code = `transfer:@${(t === 'T1' ? T1_ANCH : T2_ANCH)[idx]}`;
     }
 
     const mutate = () => {
@@ -476,7 +685,7 @@ function build(inputs: Record<string, unknown>) {
               </p>
             </>
           ),
-          code: 'transfer.c:5,13',
+          code: 'transfer:@t1lock2,@t2lock2',
           log: log.warn('DEADLOCK: T1→lock_B(T2) , T2→lock_A(T1)'),
         },
         () => {},
@@ -513,7 +722,7 @@ function build(inputs: Record<string, unknown>) {
           </p>
         </>
       ),
-      code: 'counter.c:22',
+      code: 'counter:@print',
       log: ok ? log.ok(`counter = ${s.counter}`) : log.warn(`counter = ${s.counter} (mong đợi 4)`),
     });
   } else {
@@ -539,7 +748,7 @@ function build(inputs: Record<string, unknown>) {
           <p>Thử tắt tuỳ chọn này để thấy deadlock, hoặc chọn kịch bản counter để xem race condition.</p>
         </>
       ),
-      code: s.deadlock ? 'transfer.c:12-13' : 'transfer.c:12-16',
+      code: s.deadlock ? 'transfer:@t2lock1,@t2lock2' : 'transfer:@' + T2_ANCH.join(',@'),
       log: s.deadlock ? log.warn('chương trình treo') : log.ok(`A=${s.acct.A} B=${s.acct.B}`),
     });
   }
@@ -704,7 +913,7 @@ function View({ frame, inputs }: ViewProps<S>) {
               {s.stores} lần STORE · mất {s.lost}
             </text>
           </Box>
-          {lockBox('m', 196, 'mutex m', mutex ? 'pthread_mutex_t' : '(không dùng)', !mutex)}
+          {lockBox('m', 196, 'mutex m', mutex ? 'lock / unlock' : '(không dùng)', !mutex)}
           {s.flow && (
             <Wire
               from={s.flow.dir === 'load' ? [s.flow.th === 'T1' ? CX : CX + CW, 108] : [edgeX(s.flow.th), 84]}
@@ -843,7 +1052,7 @@ function Explain() {
           </tr>
           <tr>
             <td>Trao đổi dữ liệu</td>
-            <td>Qua pipe, socket, shared memory: phải copy/serialize</td>
+            <td>Pipe/socket thường cần copy/serialize; shared memory đọc trực tiếp nhưng vẫn phải đồng bộ</td>
             <td>Đọc thẳng biến chung: rẻ nhưng phải đồng bộ</td>
           </tr>
           <tr>
@@ -979,7 +1188,7 @@ atomic_fetch_add(&counter, 1);
       </p>
 
       <h2>Deadlock</h2>
-      <p>Bốn điều kiện cùng xảy ra thì có deadlock:</p>
+      <p>Deadlock cần đồng thời bốn điều kiện sau. Với tài nguyên có nhiều bản sao, riêng việc thấy các điều kiện này chưa đủ kết luận đã deadlock:</p>
       <ol>
         <li>Loại trừ lẫn nhau: khóa chỉ một thread giữ.</li>
         <li>Giữ và chờ: đang giữ khóa này vẫn đi xin khóa khác.</li>
@@ -1045,9 +1254,9 @@ const lesson: Lesson<S> = {
   short: 'Thread & đồng bộ',
   summary: 'Hai thread cùng tăng một biến đếm và mất cập nhật. Xem vì sao, rồi sửa bằng mutex.',
   code: [
-    { name: 'counter.c', lang: 'c', source: COUNTER_C, caption: 'Hai thread cùng tăng counter' },
+    { name: 'counter', lang: 'go', source: '', variants: COUNTER, caption: 'Hai thread cùng tăng counter' },
     { name: 'counter.s', lang: 'text', source: COUNTER_S, caption: 'counter++ thật ra là 3 lệnh máy' },
-    { name: 'transfer.c', lang: 'c', source: TRANSFER_C, caption: 'Kịch bản deadlock: hai khóa' },
+    { name: 'transfer', lang: 'go', source: '', variants: TRANSFER, caption: 'Kịch bản deadlock: hai khóa' },
   ],
   inputs: [
     {

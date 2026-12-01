@@ -83,10 +83,11 @@ func paygateWebhook(w http.ResponseWriter, r *http.Request) { «route»
 	}
 
 	var ev Event
-	json.Unmarshal(raw, &ev) // chỉ parse SAU khi kiểm chữ ký «parse»
-	db.Exec(r.Context(), \`INSERT INTO webhook_inbox (event_id, type, payload, status) «insert»
+	if json.Unmarshal(raw, &ev) != nil || ev.ID == "" { http.Error(w, "invalid event", 400); return } // chỉ parse SAU khi kiểm chữ ký «parse»
+	_, err := db.Exec(r.Context(), \`INSERT INTO webhook_inbox (event_id, type, payload, status) «insert»
 		VALUES ($1, $2, $3, 'pending') ON CONFLICT (event_id) DO NOTHING\`, «insert»
 		ev.ID, ev.Type, raw) // trùng event id → bỏ qua «insert»
+	if err != nil { http.Error(w, "inbox unavailable", 503); return } // chưa lưu bền vững: để provider retry
 	w.WriteHeader(200) // trả 2xx NGAY, dưới 1 giây «ack»
 }
 
@@ -269,13 +270,15 @@ func processNext(ctx context.Context) error {
 		err := tx.QueryRow(ctx, \`SELECT event_id, payload FROM webhook_inbox WHERE status = 'pending' «pick»
 			ORDER BY received_at LIMIT 1 FOR UPDATE SKIP LOCKED\`).Scan(&ev.ID, &ev.Payload) «pick»
 		if errors.Is(err, pgx.ErrNoRows) { return nil } «pick»
+		if err != nil { return err }
 		p := ev.Payload.Data
 		// Chỉ áp dụng khi sự kiện MỚI hơn trạng thái đang có (chống sai thứ tự)
-		tag, _ := tx.Exec(ctx, \`UPDATE orders SET status = $1, psp_version = $2 «apply»
+		tag, err := tx.Exec(ctx, \`UPDATE orders SET status = $1, psp_version = $2 «apply»
 			WHERE id = $3 AND psp_version < $2\`, p.Status, p.Version, p.Order) «apply»
+		if err != nil { return err }
 		applied := tag.RowsAffected() == 1
 		if applied && p.Status == "succeeded" { // email, ERP, điểm: qua outbox «outbox»
-			tx.Exec(ctx, "INSERT INTO outbox (topic, payload) VALUES ('order.paid', $1)", p) «outbox»
+			if _, err = tx.Exec(ctx, "INSERT INTO outbox (topic, payload) VALUES ('order.paid', $1)", p); err != nil { return err } «outbox»
 		}
 		status := map[bool]string{true: "done", false: "stale"}[applied] «mark»
 		_, err = tx.Exec(ctx, "UPDATE webhook_inbox SET status = $1 WHERE event_id = $2", status, ev.ID) «mark»
@@ -863,9 +866,7 @@ function build(inputs: Record<string, unknown>) {
               nhật: sự kiện cũ không thể kéo đơn từ succeeded lùi về pending. Inbox ghi <code>stale</code> để còn tra cứu.
             </p>
             <p>
-              Nếu payload không có version, hai cách khác: so <code>created</code> của sự kiện với mốc đã lưu, hoặc coi webhook chỉ là{' '}
-              <b>"tín hiệu có thay đổi"</b> rồi gọi API provider lấy trạng thái mới nhất (<code>GET /payments/pay_1</code>). Cách sau chậm hơn
-              một chút nhưng luôn đúng.
+              PayGate trong bài giả định có version tăng theo từng payment. Nếu provider không có version, đừng dùng timestamp sự kiện như số thứ tự: nhiều sự kiện có thể cùng timestamp. Coi webhook là <b>tín hiệu có thay đổi</b>, gọi API lấy trạng thái hiện tại và tuần tự hoá hoặc kiểm trạng thái chuyển tiếp khi cập nhật. Hai worker đọc API ở hai thời điểm vẫn có thể ghi ngược nếu thiếu kiểm soát đồng thời.
             </p>
           </>
         ),
@@ -1448,7 +1449,7 @@ v1             = hex( HMAC-SHA256(key = whsec_…, signed_payload) )`}</code>
           <tr>
             <td>Không bảo đảm thứ tự</td>
             <td>trạng thái mới bị sự kiện cũ ghi đè</td>
-            <td>so version/created, hoặc gọi API lấy trạng thái mới nhất</td>
+            <td>so version của tài nguyên; hoặc lấy trạng thái hiện tại và kiểm soát cập nhật đồng thời</td>
           </tr>
         </tbody>
       </table>
@@ -1457,7 +1458,7 @@ v1             = hex( HMAC-SHA256(key = whsec_…, signed_payload) )`}</code>
       <ol>
         <li>Route riêng, raw body, kiểm chữ ký + timestamp. Sai → 400 (hoặc 401), không làm gì thêm.</li>
         <li>
-          Ghi sự kiện vào <b>inbox</b> (bảng có PRIMARY KEY event_id, hoặc đẩy vào queue sau khi dedup) rồi trả <b>2xx ngay</b>.
+          Ghi sự kiện vào <b>inbox bền vững</b> (bảng có PRIMARY KEY event_id), commit thành công rồi trả <b>2xx</b>. DB lỗi thì trả 5xx để provider gửi lại. Nếu chuyển sang queue, dùng outbox hoặc cơ chế publish bền vững; dedup xong rồi crash trước enqueue có thể làm mất sự kiện.
         </li>
         <li>
           Worker xử lý bất đồng bộ (bài <a href="#/lesson/message-queue">Message queue</a>), cập nhật có điều kiện theo version, tác dụng phụ qua{' '}
@@ -1506,7 +1507,7 @@ if abs(time.time() - int(t)) > 300 or not hmac.compare_digest(expected, v1):
           10.0.0.0/8, localhost), kiểm lại sau khi resolve DNS, gửi qua egress proxy riêng.
         </li>
         <li>
-          <b>Thin vs fat event</b>: payload "mỏng" (chỉ id + loại, người nhận gọi API lấy chi tiết) tránh được lỗi sai thứ tự và dữ liệu cũ, đổi
+          <b>Thin vs fat event</b>: payload "mỏng" (chỉ id + loại, người nhận gọi API lấy chi tiết) giảm phụ thuộc snapshot cũ, nhưng vẫn cần kiểm soát thứ tự ghi giữa các worker; đổi
           lại thêm một lần gọi. Payload "dày" tiện nhưng có thể đã cũ khi tới nơi.
         </li>
         <li>
@@ -1533,7 +1534,7 @@ if abs(time.time() - int(t)) > 300 or not hmac.compare_digest(expected, v1):
           endpoint. Lưu bền rồi xử lý bất đồng bộ.
         </li>
         <li>
-          <b>Hai sự kiện tới sai thứ tự thì sao?</b> Cập nhật có điều kiện theo version/created, hoặc coi webhook là tín hiệu và gọi API lấy
+          <b>Hai sự kiện tới sai thứ tự thì sao?</b> Cập nhật có điều kiện theo version tài nguyên, hoặc coi webhook là tín hiệu và gọi API lấy
           trạng thái mới nhất.
         </li>
       </ul>

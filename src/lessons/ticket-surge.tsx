@@ -907,7 +907,7 @@ function build(inputs: InputValues) {
     () => {
       s.hl = ['admit', 'edge', 'users'];
       s.pills.edge = [{ text: 'HTML tĩnh, cache', tone: 'net' }, { text: 'kiểm token HMAC', tone: 'ok' }];
-      go('users', 'p-tok', [{ text: 'token', tone: 'ok' }, 'exp 10 min'], 'event.uid.exp.jti.mac');
+      go('users', 'p-tok', [{ text: 'token', tone: 'ok' }, '10 min'], 'uid.exp.jti.mac');
       st('Người không có token không bao giờ chạm Booking API', 'ok');
     },
   );

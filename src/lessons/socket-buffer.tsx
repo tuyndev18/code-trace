@@ -867,8 +867,9 @@ function Explain() {
         <li>Cách gộp/cắt thay đổi theo tải, độ trễ, cửa sổ, MSS: chạy local thấy đúng chưa chắc production đúng.</li>
       </ul>
       <p>
-        UDP thì ngược lại: mỗi <code>sendto()</code> là một datagram, đến nguyên vẹn hoặc không đến (bài{' '}
-        <a href="#/lesson/tcp-udp">TCP vs UDP</a>).
+        UDP giữ ranh giới datagram: một lần nhận lấy tối đa một datagram. Datagram có thể mất hoặc trùng, và buffer nhận quá nhỏ làm mất
+        phần đuôi thay vì để dành cho lần đọc sau (Linux báo <code>MSG_TRUNC</code> qua <code>recvmsg()</code>). Xem{' '}
+        <a href="#/lesson/tcp-udp">TCP vs UDP</a>.
       </p>
 
       <h2>Ba chiến lược đóng khung</h2>

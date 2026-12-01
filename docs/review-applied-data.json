@@ -1,0 +1,414 @@
+{
+  "reviewer": "review_data",
+  "date": "2026-12-01",
+  "scope": "Independent read-only QA of 18 other architecture cases; own 32 authored cases validated separately.",
+  "method": [
+    "Đọc context/invariant/assumptions/evidence/strategies/runbook/review/estimate/signals của từng case.",
+    "So model tại 3 strategies ×2 fault ở tải 1, đối chiếu công thức và các giới hạn tải.",
+    "Nguồn primary được mở bằng web; mô phỏng không thay thế DB/cluster integration drill."
+  ],
+  "peerCoverage": [
+    {
+      "id": "arch-outbox-aggregate-order",
+      "level": "Middle",
+      "status": "reviewed_keep",
+      "note": "CAS snapshot và xử lý delta gap được phân biệt. Hàng đợi được báo riêng với tính đúng; review chỉ đúng câu UPDATE thiếu gate.",
+      "sources": [
+        "https://www.postgresql.org/docs/16/transaction-iso.html",
+        "https://kafka.apache.org/40/design/design/"
+      ]
+    },
+    {
+      "id": "arch-idempotency-long-window",
+      "level": "Middle",
+      "status": "finding_sent_to_root",
+      "note": "Business operation key bền xử lý retry dài hơn cache TTL; đã báo mốc fault 49 giờ sau cleanup thành 73 giờ, vượt contract 72 giờ.",
+      "sources": [
+        "https://aws.amazon.com/builders-library/making-retries-safe-with-idempotent-APIs/",
+        "https://www.postgresql.org/docs/16/transaction-iso.html"
+      ]
+    },
+    {
+      "id": "arch-warehouse-fencing",
+      "level": "Middle",
+      "status": "reviewed_keep",
+      "note": "Token được kiểm nguyên tử tại nơi nhận lệnh; pause vượt lease không dựa vào callback phía worker. Review xác định đúng thiếu token gate.",
+      "sources": [
+        "https://redis.io/docs/latest/develop/clients/patterns/distributed-locks/",
+        "https://www.postgresql.org/docs/16/transaction-iso.html"
+      ]
+    },
+    {
+      "id": "arch-retry-budget-graph",
+      "level": "Middle",
+      "status": "reviewed_keep",
+      "note": "27 attempt được tính từ ba tầng, mỗi tầng 3 attempt. Budget và deadline là hợp đồng riêng; estimate 13.500 call/s đúng.",
+      "sources": [
+        "https://grpc.io/docs/guides/deadlines/",
+        "https://aws.amazon.com/builders-library/timeouts-retries-and-backoff-with-jitter/"
+      ]
+    },
+    {
+      "id": "arch-hot-key-rebalance",
+      "level": "Senior",
+      "status": "reviewed_keep",
+      "note": "Counter cộng được và eventual được nêu rõ; routing epoch, dedup và tập bucket qua cutover có đường đối soát. Số năng lực và tỷ lệ lỗi được khai báo là giả định.",
+      "sources": [
+        "https://cloud.google.com/spanner/docs/schema-design"
+      ]
+    },
+    {
+      "id": "arch-home-region-epoch",
+      "level": "Senior",
+      "status": "reviewed_keep",
+      "note": "Single home, authority epoch và storage fencing rõ; không dùng wall clock để xác định quyền ghi. Đường drain và barrier có trong runbook.",
+      "sources": [
+        "https://www.cockroachlabs.com/blog/data-homing-in-cockroachdb/",
+        "https://redis.io/docs/latest/develop/clients/patterns/distributed-locks/"
+      ]
+    },
+    {
+      "id": "arch-crdt-tombstone-retirement",
+      "level": "Senior",
+      "status": "reviewed_keep",
+      "note": "Giới hạn OR-set/dot và membership rõ, thiết bị quá 7 ngày phải resync. Không khẳng định mọi CRDT có cùng GC. URL PDF cũ redirect lỗi; tìm được bản paper từ trang đồng tác giả.",
+      "sources": [
+        "https://www.lri.fr/~mbl/ENS/CSCW/2022/papers/CRDT-study11.pdf"
+      ]
+    },
+    {
+      "id": "arch-workflow-replay-version",
+      "level": "Middle",
+      "status": "reviewed_keep",
+      "note": "History replay, thứ tự command và activity I/O phân biệt đúng. Review bắt current feature flag ngoài history và đổi command không patch.",
+      "sources": [
+        "https://docs.temporal.io/workflows",
+        "https://docs.temporal.io/encyclopedia/event-history/event-history-typescript"
+      ]
+    },
+    {
+      "id": "arch-cron-dst-misfire",
+      "level": "Middle",
+      "status": "reviewed_keep",
+      "note": "Calendar policy nêu rõ gap/fold và một báo cáo/ngày; occurrence ledger xử lý trigger lặp. Ước tính catch-up và review 24 giờ elapsed đúng.",
+      "sources": [
+        "https://kubernetes.io/docs/concepts/workloads/controllers/cron-jobs/"
+      ]
+    },
+    {
+      "id": "arch-late-billing-adjustment",
+      "level": "Middle",
+      "status": "reviewed_keep",
+      "note": "Event time, kỳ đã chốt, adjustment và exception quá grace được tách rõ. Dedup và ledger cùng transaction; estimate 108 USD đúng.",
+      "sources": [
+        "https://docs.confluent.io/platform/current/streams/concepts.html"
+      ]
+    },
+    {
+      "id": "arch-optional-brownout-bulkhead",
+      "level": "Middle",
+      "status": "finding_sent_to_root",
+      "note": "Bulkhead và fallback bảo toàn luồng tiền hợp lý; đã báo model pool 500 vẫn gán lỗi dù 40/s × 3 s chỉ cần 120 connection theo fault đã nêu.",
+      "sources": [
+        "https://sre.google/sre-book/handling-overload/",
+        "https://grpc.io/docs/guides/deadlines/"
+      ]
+    },
+    {
+      "id": "arch-erasure-repair-budget",
+      "level": "Senior",
+      "status": "reviewed_keep",
+      "note": "Dung lượng 6+3 là 1,5 lần, repair đọc 6 fragment được nêu là Reed–Solomon thường. 12 GiB/400 MiB/s=30,72 s; hai repair=61,44 s, không lẫn GiB/GB.",
+      "sources": [
+        "https://docs.ceph.com/en/latest/rados/operations/erasure-code/"
+      ]
+    },
+    {
+      "id": "arch-cross-shard-backup",
+      "level": "Senior",
+      "status": "finding_sent_to_root",
+      "note": "Freeze phải bao phủ mọi writer và drain; independent pg_dump không tạo global snapshot. Đã báo shell cần abort khi freeze/barrier thất bại và cleanup khi dump lỗi.",
+      "sources": [
+        "https://www.postgresql.org/docs/current/backup-dump.html"
+      ]
+    },
+    {
+      "id": "arch-residency-failover",
+      "level": "Senior",
+      "status": "finding_sent_to_root",
+      "note": "Allowlist đi qua processing/log/backup, global capacity không được tính cho tenant. Đã báo thiếu điều kiện phục vụ đủ tải trong invariant trong khi model dùng rejection làm fail.",
+      "sources": [
+        "https://docs.aws.amazon.com/wellarchitected/latest/reliability-pillar/plan-for-disaster-recovery-dr.html"
+      ]
+    },
+    {
+      "id": "arch-session-timeline",
+      "level": "Senior",
+      "status": "finding_sent_to_root",
+      "note": "Lineage và commit containment đúng, primary mới không tự giữ commit async đã mất. Đã báo metric wait của primary đang lấy thời gian replay standby.",
+      "sources": [
+        "https://www.postgresql.org/docs/current/warm-standby.html",
+        "https://www.postgresql.org/docs/current/continuous-archiving.html"
+      ]
+    },
+    {
+      "id": "arch-control-data-plane",
+      "level": "Senior",
+      "status": "reviewed_keep",
+      "note": "Received/validated/activated/ACK và last-known-good có contract freshness riêng. Bootstrap validate không bị coi là đủ kiểm references xDS.",
+      "sources": [
+        "https://www.envoyproxy.io/docs/envoy/latest/intro/arch_overview/operations/dynamic_configuration"
+      ]
+    },
+    {
+      "id": "arch-global-quota-blocks",
+      "level": "Senior",
+      "status": "reviewed_keep",
+      "note": "Allowance được trừ nguyên tử trước cấp block, partition chỉ dùng credit đã nhận; không reclaim từ heartbeat. Tải cao phân biệt local limits và global quota đúng.",
+      "sources": [
+        "https://etcd.io/docs/v3.6/learning/api_guarantees/"
+      ]
+    },
+    {
+      "id": "arch-evacuation-dependencies",
+      "level": "Senior",
+      "status": "reviewed_keep",
+      "note": "API routing khác phục hồi end-to-end; copy sau mất nguồn được đánh dấu không thể. Hotset, KMS, role, RPO và capacity được kiểm; 120 GiB/100 MiB/s=1.228,8 s.",
+      "sources": [
+        "https://docs.aws.amazon.com/wellarchitected/latest/reliability-pillar/plan-for-disaster-recovery-dr.html",
+        "https://docs.aws.amazon.com/AmazonS3/latest/userguide/replication.html"
+      ]
+    }
+  ],
+  "findings": [
+    {
+      "id": "peer-data-01",
+      "caseId": "arch-idempotency-long-window",
+      "severity": "content",
+      "finding": "Fault mô tả retry 49 giờ sau khi cache 24 giờ được dọn, tổng 73 giờ vượt retry bound 72 giờ.",
+      "recommendation": "Dùng 48 giờ sau cleanup hoặc 49 giờ tính từ lần đầu.",
+      "source": "https://aws.amazon.com/builders-library/making-retries-safe-with-idempotent-APIs/"
+    },
+    {
+      "id": "peer-data-02",
+      "caseId": "arch-cross-shard-backup",
+      "severity": "correctness",
+      "finding": "runbook.sh không abort khi curl freeze hoặc jq barrier thất bại; lệnh pg_dump kế tiếp vẫn có thể chạy. Dump thất bại cũng cần bảo đảm unfreeze có kiểm soát.",
+      "recommendation": "Thêm set -eu/guard rõ, xác minh freeze token và trap cleanup; không tiếp tục khi thiếu global barrier.",
+      "source": "https://www.postgresql.org/docs/18/backup-dump.html"
+    },
+    {
+      "id": "peer-data-03",
+      "caseId": "arch-optional-brownout-bulkhead",
+      "severity": "model",
+      "finding": "Phương án tăng shared pool 500 bị gán 10% tác động lỗi ở fault 40 request/s, reco 3 s, nhưng nhu cầu steady 120 connection chưa cạn 500. Tỷ lệ lỗi không xuất phát từ fault đã mô tả.",
+      "recommendation": "Tính inflight so với pool/core reservation, hoặc khai báo giới hạn downstream/latency lớn hơn làm pool 500 thất bại.",
+      "source": "https://sre.google/sre-book/handling-overload/"
+    },
+    {
+      "id": "peer-data-04",
+      "caseId": "arch-residency-failover",
+      "severity": "contract",
+      "finding": "EU-only từ chối 500 RPS vẫn giữ hai điều kiện đã viết: không ra ngoài allowlist và chỉ nhận tải trong capacity. Model đánh invariant false vì availability là yêu cầu chưa viết.",
+      "recommendation": "Thêm yêu cầu phục vụ đủ tải tenant trong invariant hoặc tách availability khỏi safety.",
+      "source": "https://sre.google/sre-book/handling-overload/"
+    },
+    {
+      "id": "peer-data-05",
+      "caseId": "arch-session-timeline",
+      "severity": "metric",
+      "finding": "Đọc primary đang có commit trong lần chạy thường không cần chờ 0,2 s replica replay; metric strategy 1 dùng cùng lag standby.",
+      "recommendation": "Đặt replica wait=0 cho primary hoặc khai báo network/queue latency primary riêng.",
+      "source": "https://www.postgresql.org/docs/18/warm-standby.html"
+    },
+    {
+      "id": "peer-data-06",
+      "caseId": "svc-schema-registry-rollout",
+      "severity": "content",
+      "finding": "Avro thêm writer-only field không làm old reader lỗi vì reader bỏ field đó. Thiếu default gây lỗi khi new reader đòi field không có trong old writer.",
+      "recommendation": "Đảo đúng hướng reader/writer trong evidence hoặc mô tả breaking type change.",
+      "source": "https://avro.apache.org/docs/1.12.0/specification/#schema-resolution"
+    },
+    {
+      "id": "peer-data-07",
+      "caseId": "svc-mtls-trust-rollover",
+      "severity": "wording",
+      "finding": "Estimate hỏi thời điểm hết hạn leaf nhưng đáp án 3.630 s gồm thêm skew 30 s; NotAfter vẫn 3.600 s.",
+      "recommendation": "Đổi câu hỏi sang thời điểm an toàn retire trust có 30 s skew, hoặc đổi đáp án về 3.600 s.",
+      "source": "https://www.envoyproxy.io/docs/envoy/latest/intro/arch_overview/security/ssl.html"
+    }
+  ],
+  "extraServicesRead": [
+    "svc-mtls-trust-rollover",
+    "svc-schema-registry-rollout",
+    "svc-erasure-propagation",
+    "svc-provider-unknown-result",
+    "svc-signing-key-compromise"
+  ],
+  "primarySourcesVerified": [
+    "https://www.postgresql.org/docs/18/warm-standby.html",
+    "https://www.postgresql.org/docs/18/continuous-archiving.html",
+    "https://www.postgresql.org/docs/18/backup-dump.html",
+    "https://redis.io/docs/latest/develop/clients/patterns/distributed-locks/",
+    "https://etcd.io/docs/v3.6/learning/api_guarantees/",
+    "https://docs.ceph.com/en/latest/rados/operations/erasure-code/",
+    "https://www.envoyproxy.io/docs/envoy/latest/intro/arch_overview/operations/dynamic_configuration",
+    "https://kubernetes.io/docs/concepts/workloads/controllers/cron-jobs/",
+    "https://docs.temporal.io/workflow-execution",
+    "https://cloud.google.com/spanner/docs/schema-design",
+    "https://docs.confluent.io/platform/current/streams/concepts.html",
+    "https://docs.aws.amazon.com/AmazonS3/latest/userguide/replication.html",
+    "https://grpc.io/docs/guides/deadlines/",
+    "https://sre.google/sre-book/handling-overload/",
+    "https://avro.apache.org/docs/1.12.0/specification/#schema-resolution",
+    "https://aws.amazon.com/builders-library/making-retries-safe-with-idempotent-APIs/",
+    "https://www.cockroachlabs.com/blog/data-homing-in-cockroachdb/",
+    "https://asc.di.fct.unl.pt/~nmp/pubs/tr-inria-2011.pdf"
+  ],
+  "sourceNotes": [
+    "URL CRDT-study11 tại lri.fr redirect không đọc được qua web; bản paper đồng tác giả Nuno Preguiça tại asc.di.fct.unl.pt đã được mở và xác minh.",
+    "Các tỷ lệ lỗi giả định và capacity bài tập được kiểm như input đã nêu, không được coi benchmark production."
+  ],
+  "ownCaseFixes": [
+    {
+      "id": "dbops-autovacuum-debt",
+      "note": "FULL 300 s chưa commit trong window 60 s nên cleaned=0; không coi tiến độ rewrite là tuple đã thu hồi."
+    },
+    {
+      "id": "dbops-idle-xmin",
+      "note": "RR snapshot cũ và fault holder cũ khác còn giữ horizon; không gán snapshot mới pin tuple đã chết trước đó."
+    },
+    {
+      "id": "dbops-generic-plan-skew",
+      "note": "pg_stat_statements dùng mean_exec_time, không median không có trong view."
+    },
+    {
+      "id": "dbops-replica-identity",
+      "note": "80% INSERT,20% U/D; missing và old-image traffic chỉ tính 20%; estimate 0,7968 MB/s."
+    },
+    {
+      "id": "dbops-large-transaction-apply",
+      "note": "WAL tính row-attempt, fault whole job 3 triệu attempts=3.000 MB; contract visibility<=1 s và retry<=5.000 row."
+    },
+    {
+      "id": "dbops-invalid-concurrent-index",
+      "note": "Concurrent hai scan; valid khác online block; thêm lock<=1 s vào contract."
+    },
+    {
+      "id": "dbops-ddl-lock-convoy",
+      "note": "Bug review là retry thực thi; metric tổng DDL wait không suy thành wait từng request."
+    },
+    {
+      "id": "dbops-pooler-session-state",
+      "note": "Fail closed thiếu SET LOCAL là request bị chặn, không phải leak; isolation riêng capacity."
+    },
+    {
+      "id": "dbops-deferred-constraint-swap",
+      "note": "Schema và review nêu position NOT NULL, deferred không hoãn NOT NULL."
+    },
+    {
+      "id": "dbops-changefeed-snapshot-barrier",
+      "note": "Overlap 7 s và gap=max(0,lag-7)*rate; boolean theo gap, không strategy guard."
+    },
+    {
+      "id": "dbops-slot-wal-disk",
+      "note": "28.800 MB là WAL không replay qua slot cũ, không snapshot size; contract debt/headroom rõ."
+    },
+    {
+      "id": "dbops-reshard-write-epoch",
+      "note": "Boolean theo divergent writes; không bắt chỉ strategy 1 được đúng khi không có stale router."
+    },
+    {
+      "id": "dbops-online-fk-validation",
+      "note": "Contract thêm online write-blocking<=1 s để khớp model."
+    },
+    {
+      "id": "dbops-replica-read-barrier",
+      "note": "Contract thêm fallback budget 1.500 GET/s; token cùng lineage và không so LSN bằng chuỗi."
+    },
+    {
+      "id": "dbops-outbox-per-key-order",
+      "note": "Tách backlog do tải khỏi invariant projection version/gap."
+    },
+    {
+      "id": "dbops-unique-collation-cutover",
+      "note": "Model dùng 200 nhóm collision có thật; fault để unresolved chứ không tự đặt tối thiểu 1 nhóm."
+    },
+    {
+      "id": "arch-tenant-fair-work-conserving",
+      "note": "Model strategy 0 là strict priority cho tenant lớn; đổi tên và assumptions đúng, không gọi FIFO."
+    },
+    {
+      "id": "arch-bff-deadline-hedging",
+      "note": "Eligible hedge 5% thường/20% fault, cap 10%; extra tính theo eligible, không nhân đôi vô điều kiện."
+    },
+    {
+      "id": "arch-cdc-delete-resurrection",
+      "note": "Retry 20% fault, chia nửa stale/nửa cần thiết; model mất/hồi sinh 50 event/s mỗi nhóm; contract completeness, không hardcode strategy."
+    },
+    {
+      "id": "arch-escrow-inventory",
+      "note": "Central authority cũng cap 100 vé, không mô phỏng primary oversell khi không partition."
+    },
+    {
+      "id": "arch-cache-version-tombstone",
+      "note": "Lua invalidate/fill compare+write nguyên tử, watermark TTL 600 s và version<2^53."
+    },
+    {
+      "id": "arch-kafka-isr-durability",
+      "note": "Nêu Kafka 4.0, ELR tắt và chỉ hợp đồng lỗi mất leader/ISR đã chọn."
+    },
+    {
+      "id": "dbops-advisory-lock-pooler",
+      "note": "Review thêm lỗi thực thi dòng 2: bỏ qua kết quả false của pg_try_advisory_lock nhưng vẫn gọi sendInvoice."
+    },
+    {
+      "id": "dbops-queue-claim-fairness",
+      "note": "Starvation được đặt ở đợt burst 2×; baseline 90+10 job/s dưới capacity 120/s không gây đói. Cửa sổ mô phỏng bắt đầu queue rỗng."
+    },
+    {
+      "id": "dbops-visibility-map",
+      "note": "Giả định hàng query phân bố đều theo trang, nên tỷ lệ all-visible xấp xỉ tỷ lệ hàng tránh heap fetch."
+    },
+    {
+      "id": "dbops-sequence-cutover",
+      "note": "Fault importer còn chạy 1 giây cuối trong cửa sổ 2 giây, phù hợp 100 ID chèn muộn ở tải 1."
+    },
+    {
+      "id": "dbops-vacuum-freeze-horizon",
+      "note": "Freeze cần 2 giờ cộng safety margin ít nhất 1 giờ; gate runway >=3 giờ."
+    }
+  ],
+  "validation": {
+    "ownCases": 32,
+    "ownConfigurations": 768,
+    "loads": [
+      0.5,
+      1,
+      1.75,
+      3
+    ],
+    "faults": [
+      false,
+      true
+    ],
+    "strategies": [
+      0,
+      1,
+      2
+    ],
+    "recommendedBaselinePass": 32,
+    "finiteNonnegativeFourMetrics": true,
+    "fullAppliedGate": {
+      "cases": 100,
+      "levels": {
+        "Middle": 50,
+        "Senior": 50
+      },
+      "evaluations": 2400,
+      "questions": 600,
+      "passed": true
+    },
+    "typecheck": "PASS: npm run typecheck (tsc --noEmit)."
+  }
+}

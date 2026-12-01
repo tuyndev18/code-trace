@@ -1,15 +1,26 @@
 import type { Lesson } from '../engine/types';
+import { APPLIED_LESSONS } from './applied';
 import adClickAggregation from './ad-click-aggregation';
 import apiGateway from './api-gateway';
+import apiVersioning from './api-versioning';
+import asyncAwait from './async-await';
 import authSessionJwt from './auth-session-jwt';
+import authorizationRbac from './authorization-rbac';
 import backpressure from './backpressure';
+import backupPitr from './backup-pitr';
+import batchMapreduce from './batch-mapreduce';
+import bigO from './big-o';
 import binaryNumbers from './binary-numbers';
+import bloomHll from './bloom-hll';
 import branchPrediction from './branch-prediction';
 import btree from './btree';
+import bulkImport from './bulk-import';
 import cacheAside from './cache-aside';
 import cacheHierarchy from './cache-hierarchy';
 import cacheStampede from './cache-stampede';
+import callStack from './call-stack';
 import capConsistency from './cap-consistency';
+import capacityEstimation from './capacity-estimation';
 import casLockfree from './cas-lockfree';
 import cdc from './cdc';
 import cdn from './cdn';
@@ -17,12 +28,16 @@ import chatRealtime from './chat-realtime';
 import cicdDeploy from './cicd-deploy';
 import circuitBreaker from './circuit-breaker';
 import clocksOrdering from './clocks-ordering';
+import collabEditing from './collab-editing';
+import compileInterpret from './compile-interpret';
 import congestionControl from './congestion-control';
 import connectionPool from './connection-pool';
 import consistentHashing from './consistent-hashing';
 import containerNetworking from './container-networking';
+import corsCookies from './cors-cookies';
 import cpuPipeline from './cpu-pipeline';
 import cqrsEventSourcing from './cqrs-event-sourcing';
+import cryptoBasics from './crypto-basics';
 import dataExport from './data-export';
 import dbDeadlock from './db-deadlock';
 import deepPagination from './deep-pagination';
@@ -35,6 +50,7 @@ import dockerContainer from './docker-container';
 import dockerImage from './docker-image';
 import encapsulation from './encapsulation';
 import eventLoop from './event-loop';
+import featureFlags from './feature-flags';
 import fileStorage from './file-storage';
 import fileSystem from './file-system';
 import fileUpload from './file-upload';
@@ -42,23 +58,30 @@ import flashSale from './flash-sale';
 import forkExecSignals from './fork-exec-signals';
 import fullTextSearch from './full-text-search';
 import garbageCollection from './garbage-collection';
+import gitBasics from './git-basics';
 import gossip from './gossip';
 import gracefulShutdown from './graceful-shutdown';
 import graphql from './graphql';
+import greenThreads from './green-threads';
 import groupBy from './group-by';
 import grpc from './grpc';
+import hashTable from './hash-table';
+import heapTopk from './heap-topk';
 import heartbeat from './heartbeat';
 import httpBasics from './http-basics';
 import httpCaching from './http-caching';
 import httpVersions from './http-versions';
+import idGeneration from './id-generation';
 import idempotencyKey from './idempotency-key';
 import ieee754 from './ieee754';
 import imagePipeline from './image-pipeline';
 import indexing from './indexing';
 import instructionCycle from './instruction-cycle';
+import integrationTesting from './integration-testing';
 import ioModels from './io-models';
 import ipv6 from './ipv6';
 import isolationLevels from './isolation-levels';
+import jobQueueDb from './job-queue-db';
 import joinAlgorithms from './join-algorithms';
 import k8sArchitecture from './k8s-architecture';
 import k8sConfigHelm from './k8s-config-helm';
@@ -66,20 +89,28 @@ import k8sDeployment from './k8s-deployment';
 import k8sIngressHpa from './k8s-ingress-hpa';
 import kafka from './kafka';
 import lanMacIp from './lan-mac-ip';
+import layeredArchitecture from './layered-architecture';
 import leaderboard from './leaderboard';
 import likeCounter from './like-counter';
+import linuxShell from './linux-shell';
 import liveComments from './live-comments';
+import liveDataMigration from './live-data-migration';
 import loadBalancing from './load-balancing';
 import loadLeveling from './load-leveling';
+import loadTesting from './load-testing';
 import loggingTracing from './logging-tracing';
 import logicGates from './logic-gates';
+import lruCache from './lru-cache';
 import lsmTree from './lsm-tree';
 import matchmaking from './matchmaking';
 import memoryLeak from './memory-leak';
+import memoryModel from './memory-model';
 import messageQueue from './message-queue';
 import mlfq from './mlfq';
+import monolithMicroservices from './monolith-microservices';
 import mtls from './mtls';
 import multiRegionFailover from './multi-region-failover';
+import multiTenantSaas from './multi-tenant-saas';
 import mvcc from './mvcc';
 import nPlusOne from './n-plus-one';
 import nagleDelayedAck from './nagle-delayed-ack';
@@ -89,10 +120,15 @@ import nginx from './nginx';
 import nosqlModeling from './nosql-modeling';
 import notificationSystem from './notification-system';
 import oauth2Oidc from './oauth2-oidc';
+import olapColumnar from './olap-columnar';
+import oomIncident from './oom-incident';
+import optimisticLocking from './optimistic-locking';
 import orderCheckout from './order-checkout';
 import otpLogin from './otp-login';
 import pageReplacement from './page-replacement';
 import passwordHashing from './password-hashing';
+import passwordReset from './password-reset';
+import paymentReconciliation from './payment-reconciliation';
 import paymentSystem from './payment-system';
 import processScheduling from './process-scheduling';
 import producerConsumer from './producer-consumer';
@@ -100,44 +136,59 @@ import profiling from './profiling';
 import prometheusGrafana from './prometheus-grafana';
 import proximityService from './proximity-service';
 import queryPlanner from './query-planner';
+import quorumReplication from './quorum-replication';
 import rabbitmq from './rabbitmq';
 import raft from './raft';
 import rateLimiterDesign from './rate-limiter-design';
 import rateLimiting from './rate-limiting';
 import redisCache from './redis-cache';
+import redisDataStructures from './redis-data-structures';
 import replication from './replication';
 import requestJourney from './request-journey';
 import restApiDesign from './rest-api-design';
 import retryBackoff from './retry-backoff';
+import retryStorm from './retry-storm';
 import rideDispatch from './ride-dispatch';
 import routing from './routing';
 import saga from './saga';
 import scheduledJobs from './scheduled-jobs';
+import schemaDesign from './schema-design';
 import searchAutocomplete from './search-autocomplete';
+import searchSync from './search-sync';
+import serialization from './serialization';
 import serviceMesh from './service-mesh';
 import sharding from './sharding';
+import skipList from './skip-list';
 import sloAlerting from './slo-alerting';
 import slowApiIncident from './slow-api-incident';
 import socketApi from './socket-api';
 import socketBuffer from './socket-buffer';
 import socketPort from './socket-port';
 import sqlJoins from './sql-joins';
+import sseLongPolling from './sse-long-polling';
 import statelessScaling from './stateless-scaling';
+import streamProcessing from './stream-processing';
 import subnet from './subnet';
 import switchArp from './switch-arp';
 import syscall from './syscall';
+import tablePartitioning from './table-partitioning';
+import tailLatency from './tail-latency';
 import tcpHandshake from './tcp-handshake';
 import tcpTeardown from './tcp-teardown';
 import tcpUdp from './tcp-udp';
 import terraform from './terraform';
+import textEncoding from './text-encoding';
 import threadPool from './thread-pool';
 import threadsSync from './threads-sync';
 import ticketBooking from './ticket-booking';
 import ticketSurge from './ticket-surge';
+import timestampsTimezone from './timestamps-timezone';
 import tlsHandshake from './tls-handshake';
 import transactionalOutbox from './transactional-outbox';
+import transactionsAcid from './transactions-acid';
 import twoPhaseCommit from './two-phase-commit';
 import twosComplement from './twos-complement';
+import unitTesting from './unit-testing';
 import urlShortener from './url-shortener';
 import virtualMemory from './virtual-memory';
 import voucherRedeem from './voucher-redeem';
@@ -154,17 +205,28 @@ import zeroDowntimeMigration from './zero-downtime-migration';
 
 /** Danh sách mọi bài học. Thêm bài mới: tạo file src/lessons/<id>.tsx rồi chạy node scripts/new-lesson-stubs.mjs. */
 export const LESSONS: Lesson[] = [
+  ...APPLIED_LESSONS,
   adClickAggregation,
   apiGateway,
+  apiVersioning,
+  asyncAwait,
   authSessionJwt,
+  authorizationRbac,
   backpressure,
+  backupPitr,
+  batchMapreduce,
+  bigO,
   binaryNumbers,
+  bloomHll,
   branchPrediction,
   btree,
+  bulkImport,
   cacheAside,
   cacheHierarchy,
   cacheStampede,
+  callStack,
   capConsistency,
+  capacityEstimation,
   casLockfree,
   cdc,
   cdn,
@@ -172,12 +234,16 @@ export const LESSONS: Lesson[] = [
   cicdDeploy,
   circuitBreaker,
   clocksOrdering,
+  collabEditing,
+  compileInterpret,
   congestionControl,
   connectionPool,
   consistentHashing,
   containerNetworking,
+  corsCookies,
   cpuPipeline,
   cqrsEventSourcing,
+  cryptoBasics,
   dataExport,
   dbDeadlock,
   deepPagination,
@@ -190,6 +256,7 @@ export const LESSONS: Lesson[] = [
   dockerImage,
   encapsulation,
   eventLoop,
+  featureFlags,
   fileStorage,
   fileSystem,
   fileUpload,
@@ -197,23 +264,30 @@ export const LESSONS: Lesson[] = [
   forkExecSignals,
   fullTextSearch,
   garbageCollection,
+  gitBasics,
   gossip,
   gracefulShutdown,
   graphql,
+  greenThreads,
   groupBy,
   grpc,
+  hashTable,
+  heapTopk,
   heartbeat,
   httpBasics,
   httpCaching,
   httpVersions,
+  idGeneration,
   idempotencyKey,
   ieee754,
   imagePipeline,
   indexing,
   instructionCycle,
+  integrationTesting,
   ioModels,
   ipv6,
   isolationLevels,
+  jobQueueDb,
   joinAlgorithms,
   k8sArchitecture,
   k8sConfigHelm,
@@ -221,20 +295,28 @@ export const LESSONS: Lesson[] = [
   k8sIngressHpa,
   kafka,
   lanMacIp,
+  layeredArchitecture,
   leaderboard,
   likeCounter,
+  linuxShell,
   liveComments,
+  liveDataMigration,
   loadBalancing,
   loadLeveling,
+  loadTesting,
   loggingTracing,
   logicGates,
+  lruCache,
   lsmTree,
   matchmaking,
   memoryLeak,
+  memoryModel,
   messageQueue,
   mlfq,
+  monolithMicroservices,
   mtls,
   multiRegionFailover,
+  multiTenantSaas,
   mvcc,
   nPlusOne,
   nagleDelayedAck,
@@ -244,10 +326,15 @@ export const LESSONS: Lesson[] = [
   nosqlModeling,
   notificationSystem,
   oauth2Oidc,
+  olapColumnar,
+  oomIncident,
+  optimisticLocking,
   orderCheckout,
   otpLogin,
   pageReplacement,
   passwordHashing,
+  passwordReset,
+  paymentReconciliation,
   paymentSystem,
   processScheduling,
   producerConsumer,
@@ -255,44 +342,59 @@ export const LESSONS: Lesson[] = [
   prometheusGrafana,
   proximityService,
   queryPlanner,
+  quorumReplication,
   rabbitmq,
   raft,
   rateLimiterDesign,
   rateLimiting,
   redisCache,
+  redisDataStructures,
   replication,
   requestJourney,
   restApiDesign,
   retryBackoff,
+  retryStorm,
   rideDispatch,
   routing,
   saga,
   scheduledJobs,
+  schemaDesign,
   searchAutocomplete,
+  searchSync,
+  serialization,
   serviceMesh,
   sharding,
+  skipList,
   sloAlerting,
   slowApiIncident,
   socketApi,
   socketBuffer,
   socketPort,
   sqlJoins,
+  sseLongPolling,
   statelessScaling,
+  streamProcessing,
   subnet,
   switchArp,
   syscall,
+  tablePartitioning,
+  tailLatency,
   tcpHandshake,
   tcpTeardown,
   tcpUdp,
   terraform,
+  textEncoding,
   threadPool,
   threadsSync,
   ticketBooking,
   ticketSurge,
+  timestampsTimezone,
   tlsHandshake,
   transactionalOutbox,
+  transactionsAcid,
   twoPhaseCommit,
   twosComplement,
+  unitTesting,
   urlShortener,
   virtualMemory,
   voucherRedeem,

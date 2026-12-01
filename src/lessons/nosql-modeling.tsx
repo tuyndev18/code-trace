@@ -534,7 +534,8 @@ function build(inputs: Record<string, unknown>) {
         </p>
         <p>
           Với phần lớn NoSQL (Redis, Cassandra, DynamoDB, và MongoDB ở mức độ ít hơn) ta làm ngược lại: thiết kế theo <b>truy vấn</b> (access
-          pattern). Dữ liệu được <i>ghép sẵn lúc ghi</i> thành đúng hình dạng mà truy vấn cần đọc, vì database không ghép giúp lúc đọc. Nên
+          pattern). Dữ liệu thường được <i>ghép sẵn lúc ghi</i> theo truy vấn để giảm trao đổi qua nhiều node. MongoDB vẫn có thể JOIN bằng
+          <code>$lookup</code>; chi phí và khả năng hỗ trợ khác Cassandra/Redis. Vì vậy
           bước 1 luôn là liệt kê truy vấn: ba truy vấn chính ở khung trái.
         </p>
         <p className="muted">
@@ -2620,8 +2621,9 @@ function Explain() {
         dữ liệu ra nhiều máy dễ dàng, độ trễ thấp và mô hình dữ liệu gần với code hơn.
       </p>
       <p>
-        "NoSQL" không phải một công nghệ mà là bốn họ khá khác nhau. Điểm chung: <b>không ghép dữ liệu lúc đọc</b>, nên phải ghép sẵn lúc ghi,
-        theo đúng hình dạng mà truy vấn cần.
+        "NoSQL" không phải một công nghệ mà là nhiều họ khác nhau. Thiết kế theo access pattern thường giúp tránh JOIN qua nhiều node,
+        nhưng không có luật mọi NoSQL đều không JOIN: MongoDB có <code>$lookup</code> và transaction nhiều document. Cần xem tính năng và
+        giới hạn cụ thể của engine thay vì suy từ nhãn NoSQL.
       </p>
 
       <h2>Tư duy ngược: thiết kế theo truy vấn</h2>
@@ -2725,8 +2727,8 @@ function Explain() {
       <h2>Cassandra: chọn partition key và clustering key</h2>
       <ul>
         <li>
-          <b>Partition key</b> quyết định node và là điều kiện bắt buộc trong WHERE. Nó phải có <i>nhiều giá trị</i> (phân tán đều) và đi kèm
-          mọi truy vấn của bảng.
+          <b>Partition key</b> quyết định tập replica; truy vấn chính nên có đủ partition key để đi thẳng tới dữ liệu. Truy vấn theo index
+          (như SAI), token range hoặc filtering có quy tắc và chi phí khác. Key cần đủ phân tán, đồng thời tránh một partition quá nóng/lớn.
         </li>
         <li>
           <b>Clustering key</b> quyết định thứ tự hàng trong partition, cho phép lọc khoảng và <code>LIMIT</code> rẻ. Thứ tự là cố định lúc tạo
@@ -2841,7 +2843,8 @@ function Explain() {
           sau một năm (đọc chậm, compaction nặng, chạm 16 MB).
         </li>
         <li>
-          <b>ALLOW FILTERING</b> trên production: quét toàn cụm. Nếu cần nó, nghĩa là thiếu một bảng.
+          <b>ALLOW FILTERING</b> không có giới hạn rõ: có thể quét rất nhiều partition; ngay trong một partition cũng có thể đọc rất nhiều
+          hàng trước LIMIT. Nó không luôn quét toàn cụm. Đo số hàng/partition được đọc và cân nhắc bảng theo truy vấn hoặc index phù hợp.
         </li>
         <li>
           <b>KEYS *</b> trên Redis production: chặn server đơn luồng. Dùng <code>SCAN</code>, và tốt hơn nữa là đừng cần duyệt keyspace.
@@ -2872,8 +2875,8 @@ function Explain() {
           đổi độc lập hoặc không giới hạn.
         </li>
         <li>
-          <b>Vì sao Cassandra từ chối WHERE trên cột không phải khoá?</b> Không có partition key thì không biết node nào giữ dữ liệu, phải quét
-          toàn cụm; Cassandra bắt bạn ghi rõ <code>ALLOW FILTERING</code> để thấy cái giá.
+          <b>Vì sao Cassandra có thể từ chối WHERE trên cột không phải khoá?</b> Khi không có access path bằng key/index phù hợp, truy vấn cần
+          filtering với chi phí khó đoán. Index như SAI hỗ trợ thêm truy vấn; <code>ALLOW FILTERING</code> chỉ là cho phép lọc, không tối ưu nó.
         </li>
         <li>
           <b>Denormalize thì giữ nhất quán thế nào?</b> Một nguồn sự thật; cập nhật bản sao qua batch (cùng partition), outbox/CDC, job đối soát

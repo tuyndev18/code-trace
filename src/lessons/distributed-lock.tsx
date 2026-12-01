@@ -64,7 +64,8 @@ func RunJob(ctx context.Context) error {
 }
 
 func doJob(ctx context.Context, owner string) error {
-	token := rdb.Incr(ctx, "fence:send-invoices").Val() // fencing token tăng dần «incr»
+	token, err := rdb.Eval(ctx, "if redis.call('GET',KEYS[1]) ~= ARGV[1] then return -1 end; return redis.call('INCR',KEYS[2])", []string{lockKey, "fence:send-invoices"}, owner).Int64() // kiểm tra chủ khoá + cấp token nguyên tử «incr»
+	if err != nil || token < 0 { return fmt.Errorf("không cấp được token: khoá đã mất hoặc Redis lỗi") }
 	defer releaseLua.Run(ctx, rdb, []string{lockKey}, owner) // chỉ xoá nếu khoá còn là của mình «release»
 	if db.IsDone(ctx, "invoices", month()) { «check»
 		return nil
@@ -95,7 +96,8 @@ export async function runJob() {
 }
 
 async function doJob(owner: string) {
-  const token = await redis.incr("fence:send-invoices"); // fencing token tăng dần «incr»
+  const token = await redis.eval("if redis.call('GET',KEYS[1]) ~= ARGV[1] then return -1 end; return redis.call('INCR',KEYS[2])", 2, LOCK, "fence:send-invoices", owner) as number; // nguyên tử «incr»
+  if (token < 0) throw new Error("lease expired before token allocation");
   try {
     if (await db.isDone("invoices", month())) return; «check»
     const { rows: batch } = await db.query("SELECT * FROM invoices WHERE sent = false"); «select»
@@ -132,7 +134,8 @@ class InvoiceJob {
   }
 
   void doJob(String owner) {
-    long token = redis.opsForValue().increment("fence:send-invoices"); // fencing token tăng dần «incr»
+    Long token = redis.execute(new DefaultRedisScript<>("if redis.call('GET',KEYS[1]) ~= ARGV[1] then return -1 end; return redis.call('INCR',KEYS[2])", Long.class), List.of(LOCK, "fence:send-invoices"), owner); // nguyên tử «incr»
+    if (token == null || token < 0) throw new IllegalStateException("lease expired before token allocation");
     try {
       if (db.isDone("invoices", month())) return; «check»
       List<Invoice> batch = db.query("SELECT * FROM invoices WHERE sent = false"); «select»
@@ -168,7 +171,8 @@ public class InvoiceJob(IDatabase redis, InvoiceDb db, Storage storage, Mailer m
 
     async Task DoJob(string owner)
     {
-        var token = await redis.StringIncrementAsync("fence:send-invoices"); // fencing token tăng dần «incr»
+        var token = (long)await redis.ScriptEvaluateAsync("if redis.call('GET',KEYS[1]) ~= ARGV[1] then return -1 end; return redis.call('INCR',KEYS[2])", [Lock, "fence:send-invoices"], [owner]); // nguyên tử «incr»
+        if (token < 0) throw new InvalidOperationException("lease expired before token allocation");
         try
         {
             if (await db.IsDone("invoices", Month())) return; «check»
@@ -204,7 +208,8 @@ async fn run_job(rdb: &mut MultiplexedConnection, db: &Db) -> anyhow::Result<()>
 }
 
 async fn do_job(rdb: &mut MultiplexedConnection, db: &Db, owner: &str) -> anyhow::Result<()> {
-    let token: i64 = rdb.incr("fence:send-invoices", 1).await?; // fencing token tăng dần «incr»
+    let token: i64 = Script::new("if redis.call('GET',KEYS[1]) ~= ARGV[1] then return -1 end; return redis.call('INCR',KEYS[2])").key(LOCK).key("fence:send-invoices").arg(owner).invoke_async(rdb).await?; // nguyên tử «incr»
+    if token < 0 { anyhow::bail!("lease expired before token allocation"); }
     let res: anyhow::Result<()> = async {
         if db.is_done("invoices", month()).await? { return Ok(()); } «check»
         let batch = db.query("SELECT * FROM invoices WHERE sent = false").await?; «select»
@@ -378,7 +383,8 @@ function build(inputs: Record<string, unknown>) {
           </p>
           <p>
             Giá trị của khoá là <code>uuid-a1</code>, một chuỗi ngẫu nhiên riêng cho lần giữ khoá này, để lúc nhả khoá biết khoá còn là của mình
-            không. Sau đó W1 lấy <b>fencing token</b> = <code>INCR</code> = 33: một số tăng dần, lần giữ khoá sau luôn có số lớn hơn.
+            không. Sau đó Lua kiểm tra khoá vẫn thuộc W1 rồi <code>INCR</code> nguyên tử để cấp <b>fencing token</b> = 33. Nếu TTL đã hết
+            trước bước cấp token thì W1 phải dừng; không được cấp token mới cho chủ khoá cũ.
           </p>
         </>
       ),
@@ -805,10 +811,11 @@ function build(inputs: Record<string, unknown>) {
       note: (
         <>
           <p>
-            Token phải <b>tăng dần</b> và gắn chặt với mỗi lần cấp khoá. Ở đây ta dùng <code>INCR</code> trên Redis, đơn giản nhưng không nguyên
-            tử cùng lệnh SET (có thể gộp bằng Lua). Các hệ thống đồng thuận cho sẵn: <b>etcd</b> có <code>revision</code> của key khoá,{' '}
+            Token phải <b>tăng dần</b> và gắn chặt với mỗi lần cấp khoá. Code dùng Lua để kiểm tra owner và <code>INCR</code> nguyên tử:
+            worker hết TTL không thể thức dậy rồi lấy token lớn hơn chủ mới. Ví dụ giả định một Redis không mất trạng thái; nếu dùng Redis
+            Cluster thì hai key của script phải có cùng hash tag. Các hệ thống đồng thuận cho sẵn: <b>etcd</b> có <code>revision</code> của key khoá,{' '}
             <b>ZooKeeper</b> có <code>zxid</code> / số thứ tự của znode. Chúng cũng sống sót qua failover, còn Redis một node + replica bất đồng
-            bộ có thể mất khoá khi primary chết.
+            bộ có thể mất cả khoá lẫn bước tăng counter khi primary chết. Bài toán cần đúng qua failover nên lấy token từ hệ đồng thuận.
           </p>
           <p>
             Storage phải hỗ trợ kiểm tra token: một cột <code>fence</code> và câu <code>UPDATE … WHERE fence &lt; $token</code> là đủ với SQL. Nếu

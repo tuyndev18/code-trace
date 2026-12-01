@@ -1006,8 +1006,8 @@ traceroute -n 8.8.8.8    # Windows: tracert -d 8.8.8.8`}</code>
       </pre>
       <p>
         Chạy <code>tcpdump -e</code> rồi <code>ping 8.8.8.8</code>: bạn sẽ thấy MAC đích luôn là MAC của router nhà bạn, dù IP đích là
-        8.8.8.8. Kết quả <code>ping</code> có dòng <code>ttl=117</code>: gói trả lời xuất phát với TTL 128 hoặc 64 và đã bị các router trừ
-        dần trên đường về.
+        8.8.8.8. Kết quả <code>ping</code> có dòng <code>ttl=117</code>: TTL ban đầu phải ít nhất là 117 (thường có thể là 128), rồi giảm ở
+        các router trên đường về. Chưa biết TTL ban đầu thì chưa suy ra chắc chắn số chặng.
       </p>
 
       <h2>Câu hỏi phỏng vấn hay gặp</h2>

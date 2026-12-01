@@ -788,7 +788,7 @@ function Explain() {
           Đơn vị được lập lịch là <b>thread</b> (kernel gọi là task), không phải tiến trình. Một tiến trình 8 thread bận có thể chiếm 8 lõi.
         </li>
         <li>
-          <code>nice</code> (−20…19) đổi trọng số: mỗi nấc chênh nhau khoảng 10% thời gian CPU khi tranh nhau. Ngoài ra có lớp real-time (
+          <code>nice</code> (−20…19) đổi trọng số: trọng số hai mức kề nhau chênh khoảng 1,25 lần; phần CPU còn phụ thuộc các task và cgroup đang tranh nhau. Ngoài ra có lớp real-time (
           <code>SCHED_FIFO</code>, <code>SCHED_RR</code>) luôn chạy trước mọi task thường.
         </li>
         <li>
@@ -800,8 +800,7 @@ function Explain() {
       <p>
         Mô phỏng này giả định mọi tiến trình chỉ dùng CPU. Thực tế, khi code gọi <code>recv()</code> blocking mà dữ liệu chưa tới, thread
         chuyển sang <b>Blocked</b> và <i>rời khỏi</i> run queue, không tốn CPU khi chờ mạng. Với Node.js, <code>await fetch()</code> không
-        chặn thread nào: event loop làm việc khác, chỉ khi hết việc mới ngủ trong <code>epoll_wait</code>. Vì vậy server I/O-bound hầu như
-        không cạnh tranh CPU. Xem <a href="#/lesson/syscall">System call & Blocking I/O</a> và <a href="#/lesson/mlfq">MLFQ</a>.
+        chặn thread nào: event loop làm việc khác, chỉ khi hết việc mới ngủ trong <code>epoll_wait</code>. Chờ I/O không chiếm CPU, nhưng parse, TLS, callback và xử lý kết quả vẫn cạnh tranh CPU khi tải tăng. Xem <a href="#/lesson/syscall">System call & Blocking I/O</a> và <a href="#/lesson/mlfq">MLFQ</a>.
       </p>
       <ul>
         <li>

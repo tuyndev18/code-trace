@@ -894,7 +894,7 @@ function build(inputs: Record<string, unknown>) {
       log: log.warn(`first rebuild takes ${msText(nv.t1 * 1000)}; ${fmt(nv.missed)} requests missed meanwhile`),
     },
     (s) => {
-      ev(1, 'GET home:v1 (người mới)', `→ nil × ${fmt(nv.missed)}`, 'danger');
+      ev(1, 'GET (request mới)', `→ nil × ${fmt(nv.missed)}`, 'danger');
       s.db = { cpu: 100, active: nv.conc, pool: C, wait: Math.max(0, nv.missed - C) };
     },
   );
@@ -1735,6 +1735,7 @@ function build(inputs: Record<string, unknown>) {
     (s) => {
       s.panel = 'compare';
       s.head = 'So sánh các cách chống stampede';
+      s.caption = 'Mô hình tay: số liệu để so sánh tương đối giữa các cách';
       s.phase = { text: 'So sánh', tone: 'net' };
       s.keys = [{ k: 'home:v1', v: BODY, ttl: '60 s', tone: 'dns' }];
       s.db = NORMAL_DB;
@@ -2069,7 +2070,7 @@ function Hist({ s }: { s: S }) {
 }
 
 const COMPLEX: Record<Kind, string> = { naive: 'thấp', singleflight: 'thấp', lock: 'trung bình', xfetch: 'trung bình', swr: 'trung bình+', jitter: 'rất thấp' };
-const STALE: Record<Kind, string> = { naive: 'không', singleflight: 'không', lock: 'khi thua khoá', xfetch: 'không', swr: '≤ 60 s', jitter: 'không' };
+const STALE: Record<Kind, string> = { naive: 'không', singleflight: 'không', lock: 'thua khoá', xfetch: 'không', swr: '≤ 60 s', jitter: 'không' };
 
 function Compare({ n, cap, cur }: { n: number; cap: number; cur: Strategy }) {
   const kinds: Kind[] = ['naive', 'singleflight', 'lock', 'xfetch', 'swr', 'jitter'];

@@ -1458,8 +1458,7 @@ function Explain() {
     <>
       <h2>Vì sao Redis nhanh, và vì sao điều đó có giá</h2>
       <p>
-        Redis giữ toàn bộ dữ liệu trong RAM và chạy lệnh trên <b>một thread</b>. Không có đĩa trên đường đọc, không có khoá giữa các thread, không
-        có context switch: một instance thường xử lý 100 nghìn lệnh mỗi giây trở lên với độ trễ dưới mili giây. Cái giá:
+        Redis phục vụ dữ liệu chủ yếu từ RAM; lệnh thông thường được thực thi trên <b>main thread</b>, trong khi I/O, persistence và giải phóng bộ nhớ có thể dùng thread nền. Cache hit không cần đọc đĩa, nhưng vẫn có chi phí hệ điều hành và mạng. Throughput và latency phải đo theo lệnh, kích thước dữ liệu, phiên bản và tải. Cái giá:
       </p>
       <ul>
         <li>

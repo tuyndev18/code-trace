@@ -1,14 +1,16 @@
 // Chạy audit-lessons.mjs theo lô (mỗi lô một trình duyệt mới) để tránh trình duyệt hết bộ nhớ khi chạy hơn 100 bài.
 //   node scripts/audit-all.mjs [kích-thước-lô=10] [từ-bài-id]
-import { readdirSync } from 'fs';
 import { spawnSync } from 'child_process';
+import { createServer } from 'vite';
 
 const size = Number(process.argv[2] ?? 10);
 const from = process.argv[3];
-let ids = readdirSync('src/lessons')
-  .filter((f) => f.endsWith('.tsx') && !f.startsWith('_'))
-  .map((f) => f.replace(/\.tsx$/, ''))
-  .sort();
+const vite = await createServer({ server: { middlewareMode: true, hmr: false, ws: false }, appType: 'custom', logLevel: 'error' });
+let ids;
+try {
+  const { LESSONS } = await vite.ssrLoadModule('/src/lessons/index.ts');
+  ids = LESSONS.filter(l => !l.draft).map(l => l.id).sort();
+} finally { await vite.close(); }
 if (from) ids = ids.slice(Math.max(0, ids.indexOf(from)));
 
 const failed = [];

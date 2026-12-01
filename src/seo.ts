@@ -10,6 +10,8 @@
 import type { Route } from './router';
 import { href } from './router';
 import { COURSES, courseLessons, courseOf } from './lessons/courses';
+import { CHALLENGES, challengeById } from './challenges/model.mjs';
+import { NATIVE_LESSONS } from './challenges/native';
 
 export const SITE_NAME = 'CodeTrace';
 const TAGLINE = 'Học Backend bằng mô phỏng trực quan';
@@ -49,6 +51,18 @@ export function metaFor(route: Route): PageMeta {
       return { title: `Hồ sơ học tập | ${SITE_NAME}`, description: HOME_DESC, path: href.me(), noindex: true };
     case 'review':
       return { title: `Luyện tập | ${SITE_NAME}`, description: HOME_DESC, path: href.review(), noindex: true };
+    case 'practice':
+      return { title:`Phòng luyện Backend & Quiz | ${SITE_NAME}`,description:'Luyện Backend qua quiz, log sự cố, điền bản vá, tính ngân sách và phỏng vấn. Chọn chủ đề, cấp độ, dạng câu và ôn lại điểm yếu.',path:href.practice() };
+    case 'incidents':
+      return { title: `Phòng điều tra sự cố | ${SITE_NAME}`, description: 'Tự thu thập log, metrics và trace; chẩn đoán bằng bằng chứng rồi kiểm chứng cách sửa hệ thống.', path: href.incidents(route.runId), noindex: Boolean(route.runId) };
+    case 'challenges': {
+      const native = route.challengeId?.startsWith('lab-') ? NATIVE_LESSONS.find((l) => l.id === route.challengeId!.slice(4)) : undefined;
+      if (native) return { title: `Thử thách: ${native.title} | ${SITE_NAME}`, description: native.summary, path: href.challenges(`lab-${native.id}`), type: 'article' };
+      const c = route.challengeId ? challengeById(route.challengeId) : undefined;
+      return { title: `${c?.title ?? 'Thử thách sửa hệ thống'} | ${SITE_NAME}`,
+        description: c?.description ?? 'Tìm nút thắt Backend, thử cấu hình và kiểm chứng bằng số liệu mô phỏng. Thực hành tối ưu database, cache, connection pool và hàng đợi.',
+        path: href.challenges(route.challengeId), noindex: Boolean(route.challengeId && !c) };
+    }
     case 'course': {
       const c = courseOf(route.course);
       const n = courseLessons(route.course).filter((l) => !l.draft).length;
@@ -75,7 +89,10 @@ export function metaFor(route: Route): PageMeta {
 
 /** Mọi trang công khai, dùng lúc build để sinh sitemap.xml và seo.json. */
 export function seoPages(): PageMeta[] {
-  const routes: Route[] = [{ name: 'home' }, { name: 'path' }, { name: 'library' }, { name: 'me' }, { name: 'review' }];
+  const practiceRoute: Route = {name:'practice'};
+  const routes: Route[] = [{ name: 'home' }, { name: 'path' }, { name: 'library' }, { name: 'me' }, { name: 'review' }, { name: 'incidents' }];
+  routes.push(practiceRoute, { name: 'challenges' }, ...CHALLENGES.map((c) => ({ name: 'challenges' as const, challengeId: c.id })));
+  routes.push(...NATIVE_LESSONS.map((l) => ({ name: 'challenges' as const, challengeId: `lab-${l.id}` })));
   for (const c of [...COURSES].sort((a, b) => a.order - b.order)) {
     routes.push({ name: 'course', course: c.id });
     for (const l of courseLessons(c.id)) routes.push({ name: 'lesson', course: c.id, lesson: l });

@@ -13,13 +13,22 @@ import { chromium } from 'playwright-core';
 import fs from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
+import { createServer } from 'vite';
 
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 const BASE = process.env.BASE ?? 'http://localhost:5181';
 const only = process.argv.slice(2);
-const idx = fs.readFileSync(path.join(ROOT, 'src/lessons/index.ts'), 'utf8');
-let ids = [...idx.matchAll(/from '\.\/([\w-]+)'/g)].map((m) => m[1]);
+const vite = await createServer({ server: { middlewareMode: true, hmr: false, ws: false }, appType: 'custom', logLevel: 'error' });
+let ids;
+try {
+  const { LESSONS } = await vite.ssrLoadModule('/src/lessons/index.ts');
+  ids = LESSONS.filter(l => !l.draft).map(l => l.id);
+} finally { await vite.close(); }
 if (only.length) ids = ids.filter((i) => only.includes(i));
+if (only.some(id => !ids.includes(id))) throw new Error(`Unregistered lesson: ${only.filter(id => !ids.includes(id)).join(', ')}`);
+if (process.env.AUDIT_PREFIX) ids = ids.filter(id => id.startsWith(process.env.AUDIT_PREFIX));
+if (!ids.length) throw new Error('No lessons selected for browser audit');
+const fast = process.env.FAST === '1'; // Geometry-only: disable movement, then wait for layout frames.
 
 const channel = process.env.BROWSER ?? (process.platform === 'win32' ? 'msedge' : 'chrome');
 const browser = await chromium.launch({ channel });
@@ -67,12 +76,13 @@ function inspect() {
 
 async function openLesson(id) {
   await page.goto(`${BASE}/#/lesson/${id}`);
+  if (fast) await page.addStyleTag({ content: '*, *::before, *::after { animation: none !important; transition: none !important; }' });
   // Trang bài mở ở phần Tổng quan: bấm sang phần Mô phỏng
   await page.waitForSelector('.part-step, .draft-card', { timeout: 10000 }).catch(() => {});
   await page.evaluate(() => [...document.querySelectorAll('.part-step')].find((b) => /Mô phỏng/.test(b.textContent || ''))?.click());
   await page.waitForSelector('svg.stage', { timeout: 10000 }).catch(() => {});
   await page.waitForSelector('.tl-step', { timeout: 10000 }).catch(() => {});
-  await page.waitForTimeout(500);
+  await page.waitForTimeout(fast ? 50 : 500);
 }
 
 /** Đi qua mọi bước bằng cách bấm dải bước, xác nhận bộ đếm "Bước i/n" trước khi kiểm tra. */
@@ -90,7 +100,8 @@ async function walk(issues, label) {
       continue;
     }
     reached++;
-    await page.waitForTimeout(950); // chờ animation di chuyển xong
+    if (fast) await page.evaluate(() => new Promise(resolve => requestAnimationFrame(() => requestAnimationFrame(resolve))));
+    else await page.waitForTimeout(950); // chờ animation di chuyển xong
     for (const s of await page.evaluate(inspect)) {
       const k = `[${label}] ${s}`;
       if (!issues.has(k)) issues.set(k, []);
@@ -122,7 +133,13 @@ async function setInput(inp, value) {
   await page.evaluate(() => [...document.querySelectorAll('.side-tabs button')].find((b) => /Thử nghiệm/.test(b.textContent || ''))?.click());
   if (inp.kind === 'select') await page.selectOption(`#${inp.id}`, String(value));
   else if (inp.kind === 'toggle') await page.click(`#${inp.id}`);
-  else await page.fill(`#${inp.id}`, String(value));
+  else await page.evaluate(({ id, value }) => {
+    const el = document.getElementById(id);
+    if (!(el instanceof HTMLInputElement)) throw new Error(`Missing range ${id}`);
+    Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value').set.call(el, String(value));
+    el.dispatchEvent(new Event('input', { bubbles: true }));
+    el.dispatchEvent(new Event('change', { bubbles: true }));
+  }, { id: inp.id, value });
   await page.waitForTimeout(300);
 }
 
@@ -163,7 +180,8 @@ for (const id of ids) {
   for (const e of errs) console.log(`   JS: ${e}`);
   for (const s of lines.slice(0, 15)) console.log(`   - ${s}`);
 }
-fs.writeFileSync(path.join(ROOT, 'audit-report.json'), JSON.stringify(report, null, 1));
-console.log(`\nTổng: ${Object.keys(report).length} bài, ${totalIssues} vấn đề. Chi tiết: audit-report.json`);
+const reportPath = process.env.AUDIT_REPORT ?? path.join(ROOT, 'audit-report.json');
+fs.writeFileSync(reportPath, JSON.stringify(report, null, 1));
+console.log(`\nTổng: ${Object.keys(report).length} bài, ${totalIssues} vấn đề. Chi tiết: ${reportPath}`);
 await browser.close();
 process.exit(totalIssues ? 1 : 0);

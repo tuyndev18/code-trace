@@ -1,0 +1,132 @@
+{
+  "reviewedAt": "2026-12-01",
+  "scope": "Read-only peer QA of 25 SERVICES_CASES and 7 ARCH_DATA_CASES. Compared assumptions, strategies, model/assess, invariant, runbook, review and numerical estimate. Findings were sent to root for the owning authors; owner fixes were not revalidated by this report.",
+  "coverageCount": 32,
+  "coverage": {
+    "src/lessons/applied/services.ts": [
+      "svc-refresh-token-race",
+      "svc-jwks-rollover",
+      "svc-ssrf-redirect",
+      "svc-webhook-secret-rotation",
+      "svc-authorization-revocation",
+      "svc-reservation-late-confirm",
+      "svc-partial-refund-budget",
+      "svc-webhook-replay-window",
+      "svc-csv-formula-export",
+      "svc-upload-quarantine-version",
+      "svc-client-disconnect-cancel",
+      "svc-graphql-query-budget",
+      "svc-provider-quota-sharing",
+      "svc-mtls-trust-rollover",
+      "svc-schema-registry-rollout",
+      "svc-otp-pumping-budget",
+      "svc-account-takeover-recovery",
+      "svc-erasure-propagation",
+      "svc-provider-unknown-result",
+      "svc-token-audience-confusion",
+      "svc-internal-identity-propagation",
+      "svc-signing-key-compromise",
+      "svc-notification-preference-race",
+      "svc-http-signature-canonicalization",
+      "svc-streaming-body-limits"
+    ],
+    "src/lessons/applied/architecture-data.ts": [
+      "arch-tenant-fair-work-conserving",
+      "arch-cross-shard-username",
+      "arch-escrow-inventory",
+      "arch-bff-deadline-hedging",
+      "arch-cache-version-tombstone",
+      "arch-cdc-delete-resurrection",
+      "arch-kafka-isr-durability"
+    ]
+  },
+  "findings": [
+    {
+      "id": "arch-tenant-fair-work-conserving",
+      "status": "reported_to_root_for_owner_review",
+      "issue": "Strategy 0 is named global FIFO, but smallCap=max(0,120-big) gives strict priority to the large tenant. At arrival rates 180/s and 10/s, it assigns zero service capacity to the small tenant; that is not an arrival-mixed FIFO model.",
+      "suggestion": "Rename the strategy to explicit priority/batch monopolisation, or calculate FIFO service share and backlog from a stated arrival-order assumption.",
+      "basis": "Static model inspection and capacity arithmetic. SQS documentation provides supporting context for the distinction between fair delivery and throughput.",
+      "sources": ["sqs-fair-queues"]
+    },
+    {
+      "id": "arch-bff-deadline-hedging",
+      "status": "reported_to_root_for_owner_review",
+      "issue": "The fault says 20% of calls are slow and strategy 0 hedges slow calls, yet its extra attempts become 100% of base. The 800 extra calls/s do not follow from 20% slow calls.",
+      "suggestion": "Use slow fraction times base for hedge attempts, or state that every call crosses the hedge threshold even though only 20% exceeds the latency SLO.",
+      "basis": "Static comparison of fault, mechanism and assess; numerical finding derived from this lesson's own assumptions.",
+      "sources": ["tail-at-scale"]
+    },
+    {
+      "id": "arch-cdc-delete-resurrection",
+      "status": "reported_to_root_for_owner_review",
+      "issue": "Dropping retry events reports loss of all 500*load events/s even with fault off; assumptions do not say every source event is a retry. The invariant explicitly requires strategy===2 instead of deriving safety from evaluated effects.",
+      "suggestion": "State and model a retry fraction/fault, derive loss from it, and express the invariant using loss, resurrection and retention conditions.",
+      "basis": "Static comparison of assumptions and assess."
+    },
+    {
+      "id": "svc-client-disconnect-cancel",
+      "status": "reported_to_root_for_owner_review",
+      "issue": "The fault says 20 clients/s disconnect, while model rate20 and exposure0.2 count only 4 abandoned queries/s. Forty connections held for 10s support at most 4 such queries/s, unlike strategy0 capacity25/s unless another workload interpretation is stated. Estimate200 is concurrency demand, not resident connections in a pool of40.",
+      "suggestion": "Reconcile total arrival rate, abandonment fraction, occupancy and capacity. Label the Little-law result as demand and show admitted occupancy/backlog separately.",
+      "basis": "Little-law arithmetic using the lesson's stated pool size and hold time."
+    },
+    {
+      "id": "svc-reservation-late-confirm",
+      "status": "reported_to_root_for_owner_review",
+      "issue": "The runbook begins a transaction and confirms when expires_at>now(). PostgreSQL now() is transaction start time, so a transaction or lock wait extending beyond expiry can still test against an earlier time.",
+      "suggestion": "Acquire the row lock before a wall-clock expiry decision and use clock_timestamp() at the defined decision point, with bounded transaction/lock duration. Document the exact expiry contract.",
+      "basis": "PostgreSQL Date/Time Functions section 9.9.5: now() equals transaction_timestamp(), while clock_timestamp() advances.",
+      "sources": ["postgres-datetime", "postgres-locking"]
+    },
+    {
+      "id": "svc-token-audience-confusion",
+      "status": "reported_to_root_for_owner_review",
+      "issue": "The review snippet returns claims.sub on line5 before authorizeAdmin(claims.scope) on line6. Authorization is unreachable, but the bug list only addresses missing token-profile checks.",
+      "suggestion": "Move authorization before return or include the unreachable authorization as a second review defect.",
+      "basis": "Static review-snippet control-flow inspection. RFC8725 supports the separate need for token-profile validation.",
+      "sources": ["jwt-bcp"]
+    },
+    {
+      "id": "svc-notification-preference-race",
+      "status": "reported_to_root_for_owner_review",
+      "issue": "Reading current suppression before a provider call leaves a race if opt-out commits between that read and the network call. The invariant/test must specify when dispatch becomes in-flight.",
+      "suggestion": "Serialise an atomic dispatch-intent/gate with opt-out and count a claimed intent as in-flight, or narrow the guarantee and test the remaining interval explicitly.",
+      "basis": "Static check-then-act interleaving. A consistent lookup alone does not make separate operations atomic.",
+      "sources": ["postgres-locking"]
+    }
+  ],
+  "sources": [
+    {
+      "id": "postgres-datetime",
+      "title": "PostgreSQL current Date/Time Functions: current time semantics",
+      "url": "https://www.postgresql.org/docs/current/functions-datetime.html#FUNCTIONS-DATETIME-CURRENT",
+      "verifiedByWeb": true
+    },
+    {
+      "id": "postgres-locking",
+      "title": "PostgreSQL explicit locking",
+      "url": "https://www.postgresql.org/docs/current/explicit-locking.html",
+      "verifiedByWeb": true
+    },
+    {
+      "id": "tail-at-scale",
+      "title": "Google Research: The Tail at Scale",
+      "url": "https://research.google/pubs/the-tail-at-scale/",
+      "verifiedByWeb": true
+    },
+    {
+      "id": "jwt-bcp",
+      "title": "RFC 8725: JSON Web Token Best Current Practices",
+      "url": "https://www.rfc-editor.org/rfc/rfc8725.html",
+      "verifiedByWeb": true
+    },
+    {
+      "id": "sqs-fair-queues",
+      "title": "Amazon SQS fair queue behaviour",
+      "url": "https://docs.aws.amazon.com/AWSSimpleQueueService/latest/SQSDeveloperGuide/sqs-fair-queues-detailed.html",
+      "verifiedByWeb": true
+    }
+  ],
+  "limitations": "Capacity and exposure values declared as synthetic exercise inputs were not treated as measured product benchmarks. No edits were made to the peer-owned datasets by this review."
+}

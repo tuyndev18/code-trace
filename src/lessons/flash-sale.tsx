@@ -166,8 +166,8 @@ func buyForUpdate(ctx context.Context, userID int64) error { «fu»
 
 // ✅ Cách 3: trừ trước trong Redis (Lua), ghi Postgres sau qua hàng đợi
 func buyRedis(ctx context.Context, userID int64) (int, error) { «rd»
-	keys := []string{"sale:42:stock", "sale:42:buyers"}
-	res, err := reserve.Run(ctx, rdb, keys, userID, time.Now().Unix()).Int() «rdLua»
+	keys := []string{"sale:{42}:stock", "sale:{42}:buyers", "orders:{42}"}
+	res, err := reserve.Run(ctx, rdb, keys, userID, time.Now().Unix(), productID).Int() «rdLua»
 	if err != nil {
 		return 503, err // Redis lỗi: từ chối, đừng đoán «rdDown»
 	}
@@ -177,11 +177,7 @@ func buyRedis(ctx context.Context, userID int64) (int, error) { «rd»
 	case -1:
 		return 409, ErrAlreadyBought «rdDup»
 	}
-	err = rdb.XAdd(ctx, &redis.XAddArgs{Stream: "orders", «rdQueue»
-		Values: map[string]any{"product": productID, "user": userID}}).Err() «rdQueue»
-	if err != nil {
-		return 500, err
-	}
+	// XADD đã nằm trong Lua cùng DECR; không có khe hở giữa hai lệnh mạng «rdQueue»
 	return 202, nil // "đã giữ hàng, đơn đang được tạo" «rdAccept»
 }
 
@@ -203,7 +199,7 @@ import { Pool } from "pg";
 import Redis from "ioredis";
 const db = new Pool({ max: 20 });                // mỗi instance 20 connection
 const redis = new Redis();
-redis.defineCommand("reserve", { numberOfKeys: 2, lua: readFileSync("reserve.lua", "utf8") });
+redis.defineCommand("reserve", { numberOfKeys: 3, lua: readFileSync("reserve.lua", "utf8") });
 const PRODUCT = 42;
 
 // ❌ Code ngây thơ: đọc, kiểm tra trong app, rồi mới trừ
@@ -257,13 +253,13 @@ async function buyForUpdate(userId: number) { «fu»
 async function buyRedis(userId: number): Promise<number> { «rd»
   let r: number;
   try {
-    r = await (redis as any).reserve("sale:42:stock", "sale:42:buyers", userId, Date.now() / 1000 | 0); «rdLua»
+    r = await (redis as any).reserve("sale:{42}:stock", "sale:{42}:buyers", "orders:{42}", userId, Math.floor(Date.now() / 1000), PRODUCT); «rdLua»
   } catch {
     return 503;                                  // Redis lỗi: từ chối, đừng đoán «rdDown»
   }
   if (r === 0) return 409;                       // hết hàng «rdZero»
   if (r === -1) return 409;                      // đã giữ 1 suất rồi «rdDup»
-  await redis.xadd("orders", "*", "product", PRODUCT, "user", userId); // đẩy vào hàng đợi «rdQueue»
+  // Lua đã XADD vào orders:{42} cùng DECR, không publish riêng sau reserve «rdQueue»
   return 202;                                    // đã giữ hàng, đơn đang được tạo «rdAccept»
 }
 
@@ -322,14 +318,14 @@ class OrderService {
   ResponseEntity<?> buyRedis(long userId) { «rd»
     Long r;
     try {
-      r = redis.execute(RESERVE, List.of("sale:42:stock", "sale:42:buyers"), «rdLua»
-          String.valueOf(userId), String.valueOf(Instant.now().getEpochSecond())); «rdLua»
+      r = redis.execute(RESERVE, List.of("sale:{42}:stock", "sale:{42}:buyers", "orders:{42}"), «rdLua»
+          String.valueOf(userId), String.valueOf(Instant.now().getEpochSecond()), "42"); «rdLua»
     } catch (RedisConnectionFailureException e) {
       return ResponseEntity.status(503).build(); // Redis lỗi: từ chối, đừng đoán «rdDown»
     }
     if (r == 0) return ResponseEntity.status(409).body("sold_out"); «rdZero»
     if (r == -1) return ResponseEntity.status(409).body("already_bought"); «rdDup»
-    redis.opsForStream().add("orders", Map.of("product", "42", "user", String.valueOf(userId))); // đẩy vào hàng đợi «rdQueue»
+    // Lua đã XADD orders:{42} cùng DECR, không publish riêng sau reserve «rdQueue»
     return ResponseEntity.accepted().build(); // 202: đã giữ hàng, đơn đang được tạo «rdAccept»
   }
 
@@ -394,13 +390,13 @@ public class OrderService(NpgsqlDataSource ds, IDatabase redis)
         long r;
         try {
             r = (long)await redis.ScriptEvaluateAsync(ReserveLua, «rdLua»
-                new RedisKey[] { "sale:42:stock", "sale:42:buyers" }, new RedisValue[] { userId, DateTimeOffset.UtcNow.ToUnixTimeSeconds() }); «rdLua»
+                new RedisKey[] { "sale:{42}:stock", "sale:{42}:buyers", "orders:{42}" }, new RedisValue[] { userId, DateTimeOffset.UtcNow.ToUnixTimeSeconds(), Product }); «rdLua»
         } catch (RedisConnectionException) {
             return Results.StatusCode(503); // Redis lỗi: từ chối, đừng đoán «rdDown»
         }
         if (r == 0) return Results.Conflict("sold_out"); «rdZero»
         if (r == -1) return Results.Conflict("already_bought"); «rdDup»
-        await redis.StreamAddAsync("orders", new NameValueEntry[] { new("product", Product), new("user", userId) }); // đẩy vào hàng đợi «rdQueue»
+        // Lua đã XADD orders:{42} cùng DECR, không publish riêng sau reserve «rdQueue»
         return Results.Accepted(); // 202: đã giữ hàng, đơn đang được tạo «rdAccept»
     }
 
@@ -467,17 +463,15 @@ async fn buy_for_update(db: &PgPool, user_id: i64) -> Result<(), AppError> { «f
 
 // ✅ Cách 3: trừ trước trong Redis (Lua), ghi Postgres sau qua hàng đợi
 async fn buy_redis(con: &mut MultiplexedConnection, user_id: i64) -> StatusCode { «rd»
-    let res: redis::RedisResult<i64> = RESERVE.key("sale:42:stock").key("sale:42:buyers") «rdLua»
-        .arg(user_id).arg(unix_now()).invoke_async(con).await; «rdLua»
+    let res: redis::RedisResult<i64> = RESERVE.key("sale:{42}:stock").key("sale:{42}:buyers").key("orders:{42}") «rdLua»
+        .arg(user_id).arg(unix_now()).arg(PRODUCT).invoke_async(con).await; «rdLua»
     let Ok(res) = res else { return StatusCode::SERVICE_UNAVAILABLE }; // Redis lỗi: từ chối, đừng đoán «rdDown»
     match res {
         0 => return StatusCode::CONFLICT,  // hết hàng «rdZero»
         -1 => return StatusCode::CONFLICT, // đã giữ 1 suất rồi «rdDup»
         _ => {}
     }
-    let pushed: redis::RedisResult<String> = con «rdQueue»
-        .xadd("orders", "*", &[("product", PRODUCT), ("user", user_id)]).await; // đẩy vào hàng đợi «rdQueue»
-    if pushed.is_err() { return StatusCode::INTERNAL_SERVER_ERROR; }
+    // Lua đã XADD orders:{42} cùng DECR, không publish riêng sau reserve «rdQueue»
     StatusCode::ACCEPTED // 202: đã giữ hàng, đơn đang được tạo «rdAccept»
 }
 
@@ -494,9 +488,12 @@ async fn save_order(db: &PgPool, product: i64, user: i64) -> sqlx::Result<()> { 
 };
 
 const LUA = `-- reserve.lua: Redis chạy cả script như MỘT lệnh (đơn luồng, không ai chen giữa)
--- KEYS[1] = sale:42:stock   (string: số suất còn)
--- KEYS[2] = sale:42:buyers  (ZSET: user → thời điểm giữ suất)
--- ARGV[1] = user_id         ARGV[2] = now (unix giây)
+-- KEYS[1] = sale:{42}:stock   (string: số suất còn)
+-- KEYS[2] = sale:{42}:buyers  (ZSET: user → thời điểm giữ suất)
+-- KEYS[3] = orders:{42} (stream); cả ba key cùng hash slot {42}
+-- ARGV[1] = user_id, ARGV[2] = now (unix giây), ARGV[3] = product_id
+local kind = redis.call('TYPE', KEYS[3]).ok
+if kind ~= 'none' and kind ~= 'stream' then return redis.error_reply('invalid stream type') end
 if redis.call('ZSCORE', KEYS[2], ARGV[1]) then
   return -1                          -- người này đã giữ 1 suất rồi
 end
@@ -506,15 +503,14 @@ if stock <= 0 then
 end
 redis.call('DECR', KEYS[1])
 redis.call('ZADD', KEYS[2], ARGV[2], ARGV[1])
+redis.call('XADD', KEYS[3], '*', 'product', ARGV[3], 'user', ARGV[1])
 return 1                             -- giữ suất thành công
 
 -- Nạp trước giờ mở bán (redis-cli):
---   SET sale:42:stock 100
---   DEL sale:42:buyers
--- Đối soát (job mỗi phút): ai giữ suất > 120 giây mà Postgres chưa có đơn?
---   ZRANGEBYSCORE sale:42:buyers -inf <now-120>
---   → không có đơn: ZREM sale:42:buyers <user> rồi INCR sale:42:stock
---     (gói 2 lệnh này trong 1 script Lua nữa cho nguyên tử)
+--   SET sale:{42}:stock 100
+--   DEL sale:{42}:buyers
+-- Đối soát: đọc pending stream và reclaim message của worker chết; không tự hoàn kho chỉ vì quá 120s.
+-- Muốn huỷ reservation: cần trạng thái/generation bền trong DB để chặn message cũ trước khi trả suất.
 `;
 
 const SQL = `-- schema.sql (PostgreSQL 16, mức cô lập mặc định READ COMMITTED)
@@ -1332,7 +1328,7 @@ function build(inputs: Record<string, unknown>) {
           <>
             <p>
               Ý tưởng: để Postgres khỏi phải đỡ {U} request, chuyển phần "còn hàng không?" sang <b>Redis</b>. Trước giờ sale, nạp{' '}
-              <code>SET sale:42:stock 100</code>. Mỗi request chạy một <b>script Lua</b>: kiểm tra đã mua chưa, còn hàng không, rồi DECR.
+              <code>SET sale:{42}:stock 100</code>. Mỗi request chạy một <b>script Lua</b>: kiểm tra đã mua chưa, còn hàng không, rồi DECR.
             </p>
             <p>
               Redis xử lý lệnh <b>trên một luồng, từng lệnh một</b>; một script Lua chạy trọn vẹn như một lệnh, không ai chen vào giữa. Nên
@@ -1341,7 +1337,7 @@ function build(inputs: Record<string, unknown>) {
           </>
         ),
         code: LU('if redis.call', 'return 1'),
-        log: log.app('SET sale:42:stock 100 · SCRIPT LOAD reserve.lua'),
+        log: log.app('SET sale:{42}:stock 100 · SCRIPT LOAD reserve.lua'),
       },
       (s) => {
         s.phase = { text: 'Cách 3', tone: 'dns' };
@@ -1357,7 +1353,7 @@ function build(inputs: Record<string, unknown>) {
         title: 't1: R1 EVAL reserve.lua → 1 (giữ được suất)',
         note: (
           <p>
-            Script của R1 chạy: A chưa có trong <code>sale:42:buyers</code>, stock = 1 {'>'} 0 → <code>DECR</code> còn 0,{' '}
+            Script của R1 chạy: A chưa có trong <code>sale:{42}:buyers</code>, stock = 1 {'>'} 0 → <code>DECR</code> còn 0,{' '}
             <code>ZADD</code> A vào buyers kèm thời điểm. Trả về 1. Tất cả trong một bước, ~0,1 ms.
           </p>
         ),
@@ -1400,7 +1396,7 @@ function build(inputs: Record<string, unknown>) {
         note: (
           <>
             <p>
-              R1 chưa ghi Postgres. Nó <code>XADD</code> một message vào Redis Stream <code>orders</code> rồi trả <b>202 Accepted</b>: "bạn đã
+              R1 chưa ghi Postgres. Script Lua đã <code>XADD</code> vào stream cùng thao tác giữ suất; API chỉ trả <b>202 Accepted</b> sau khi script thành công: "bạn đã
               giữ được hàng, đơn đang được tạo". App client hiện màn hình chờ và hỏi lại trạng thái đơn sau 1–2 giây.
             </p>
             <p className="muted">Đổi trải nghiệm: khách không nhận "đặt hàng thành công" ngay, mà nhận "đã giữ suất".</p>
@@ -1546,7 +1542,7 @@ function build(inputs: Record<string, unknown>) {
           note: (
             <>
               <p>
-                A bấm hai lần. Script Lua kiểm <code>ZSCORE sale:42:buyers A</code> <b>trong cùng script</b> với DECR: lần 1 giữ suất, lần 2
+                A bấm hai lần. Script Lua kiểm <code>ZSCORE sale:{42}:buyers A</code> <b>trong cùng script</b> với DECR: lần 1 giữ suất, lần 2
                 thấy A đã có → trả −1 → 409 "Bạn đã mua rồi", kho Redis không bị trừ thêm.
               </p>
               <p>
@@ -1619,61 +1615,62 @@ function build(inputs: Record<string, unknown>) {
     } else {
       r.step(
         {
-          title: 'api-1 chết sau Lua, trước XADD: Redis và Postgres lệch nhau',
+          title: 'api-1 chết sau Lua: message đã có trong stream',
           note: (
             <>
               <p>
-                Kho còn 1. Script của D chạy xong (Redis còn 0, D có trong buyers), rồi api-1 bị kill <b>trước khi</b> XADD. Không có message
-                nào, worker không tạo đơn. Redis nói "hết", Postgres nói "còn 1, mới bán 99". Một suất bị <b>treo</b>; khách D thì nhận lỗi
-                mạng.
+                Kho còn 1. Script của D giảm stock, ghi buyers và XADD trong cùng lượt thực thi trên Redis. api-1 bị kill trước khi trả
+                202, nhưng message đã nằm trong stream. D nhận lỗi mạng; worker vẫn có việc để tiếp tục.
               </p>
               <p>
-                Redis và Postgres không chung một transaction, nên không có ROLLBACK nào cứu. Đây là cái giá của việc có hai nguồn sự thật.
+                Nếu tách XADD thành lời gọi sau Lua thì crash giữa hai lời gọi sẽ làm mất việc. Gộp trong script đóng khe hở đó, nhưng
+                không biến Redis và Postgres thành một transaction và không tự bảo đảm dữ liệu sống qua mọi Redis failover.
               </p>
             </>
           ),
           code: 'order:@rdLua,@rdQueue',
-          log: [log.app('D: EVALSHA → 1 (Redis stock 0)'), log.warn('api-1 killed trước XADD'), log.warn('Redis: 0 còn · Postgres: 99 đơn')],
+          log: [log.app('D: Lua DECR + ZADD + XADD → 1'), log.warn('api-1 killed trước response'), log.app('stream còn message D để worker xử lý')],
         },
         (s) => {
           s.phase = { text: 'Server chết', tone: 'danger' };
           reset(1, 99, ['R1 · user D · api-1', 'R2 · user E · api-2', 'job đối soát']);
           s.redis = { stock: 1, buyers: 99, stream: 0, hl: true };
-          s.caption = 'Redis nói hết, Postgres nói còn 1';
+          s.caption = 'API chết, nhưng message đã được ghi trong Redis';
           ev(0, 'EVAL reserve.lua', '→ 1, Redis còn 0', 'dns');
-          ev(0, '💥 api-1 chết', 'chưa XADD', 'danger');
+          ev(0, '💥 api-1 chết', 'message đã có', 'danger');
           ev(1, 'EVAL reserve.lua', '→ 0 · 409 hết', 'dns');
-          s.redis = { stock: 0, buyers: 100, stream: 0, hl: true };
+          s.redis = { stock: 0, buyers: 100, stream: 1, hl: true };
           s.rejected = 1;
-          s.verdict = { text: 'lệch 1 suất ✗', tone: 'danger' };
+          s.verdict = { text: 'chờ worker xử lý', tone: 'kernel' };
         },
       );
       r.step(
         {
-          title: 'Job đối soát: trả suất "treo" về kho Redis',
+          title: 'Worker tiếp tục từ message đã ghi',
           note: (
             <>
               <p>
-                Mỗi phút một job chạy: lấy những user giữ suất quá 120 giây (<code>ZRANGEBYSCORE sale:42:buyers -inf now-120</code>), hỏi
-                Postgres xem họ có đơn chưa. D không có đơn → <code>ZREM</code> D và <code>INCR sale:42:stock</code> (gói trong một script Lua).
-                Suất quay lại cho người sau.
+                Worker đọc stream và tạo đơn cho D. Nếu worker trước đã nhận message rồi chết, consumer khác reclaim pending message
+                sau thời gian phù hợp. UNIQUE chặn đơn trùng; CHECK stock không âm là chốt cuối khi Redis đã mất dữ liệu.
               </p>
               <p>
-                Ngưỡng 120 giây phải dài hơn thời gian worker xử lý bình thường, nếu không job sẽ trả lại suất của người đang được tạo đơn. Nhờ{' '}
-                <code>UNIQUE</code> trong Postgres, kể cả khi lỡ trả nhầm thì cũng không có ai mua được 2 lần, chỉ có thể bán thiếu/vượt tối đa
-                vài suất trong khoảnh khắc, nên vẫn cần CHECK (stock {'>='} 0) ở Postgres làm chốt chặn cuối.
+                Không tự INCR trả suất chỉ vì DB chưa có đơn sau 120 giây: worker có thể chỉ đang chậm. Muốn huỷ, phải ghi trạng thái và
+                generation của reservation bền, cho worker kiểm trong transaction trước khi tạo đơn, rồi mới trả suất. UNIQUE theo user
+                không ngăn hai user khác nhau cùng được hứa một suất.
               </p>
             </>
           ),
-          code: Q('Cách 3: đối soát', '$1 = user giữ suất'),
-          log: [log.app('reconcile: ZRANGEBYSCORE → [D]; orders có D? → không'), log.ok('ZREM D; INCR sale:42:stock → 1')],
+          code: 'order:@wk,@wkInsert',
+          log: [log.app('worker: đọc hoặc reclaim message D'), log.ok('tạo đơn D + trừ kho trong cùng statement; XACK sau commit')],
         },
         (s) => {
-          s.caption = 'Job đối soát trả suất treo về Redis';
-          ev(2, 'ZRANGEBYSCORE', '→ D giữ > 120 s', 'dns');
-          ev(2, 'SELECT orders (D)', '→ không có đơn', 'kernel');
-          ev(2, 'ZREM D · INCR', '✓ Redis còn 1', 'ok');
-          s.redis = { stock: 1, buyers: 99, stream: 0, hl: true };
+          s.caption = 'Worker tạo đơn D từ message đã ghi trước crash';
+          ev(2, 'XREADGROUP / XAUTOCLAIM', '→ D', 'dns');
+          ev(2, 'INSERT + UPDATE', 'đơn D · stock 0', 'kernel');
+          ev(2, 'COMMIT rồi XACK', '✓ đủ 100 đơn', 'ok');
+          s.stock = 0;
+          order('D');
+          s.redis = { stock: 0, buyers: 100, stream: 0, hl: true };
           s.dbq = 1;
           s.verdict = { text: 'đã khớp lại ✓', tone: 'ok' };
         },
@@ -2170,7 +2167,7 @@ function View({ frame, inputs }: ViewProps<S>) {
           {s.redis ? (
             <div style={{ padding: '2px 10px', fontFamily: 'var(--mono)', fontSize: 12, lineHeight: 1.45 }}>
               <div>
-                sale:42:stock = <b style={{ color: 'var(--c-dns)' }}>{s.redis.stock}</b> · buyers: {s.redis.buyers}
+                sale:{42}:stock = <b style={{ color: 'var(--c-dns)' }}>{s.redis.stock}</b> · buyers: {s.redis.buyers}
               </div>
               <div>stream orders: {s.redis.stream} message</div>
             </div>
@@ -2267,7 +2264,7 @@ function Explain() {
           </tr>
           <tr>
             <td>Redis Lua + hàng đợi + worker</td>
-            <td>Đúng nếu có đối soát</td>
+            <td>DB có CHECK/UNIQUE; reserve + enqueue cùng Lua; worker idempotent</td>
             <td>Rất cao: Redis đỡ hết, Postgres chỉ thấy 100 đơn</td>
             <td>Cao: 2 nguồn sự thật, worker, job đối soát, 202 + polling</td>
             <td>Tải vượt sức một hàng Postgres, hoặc DB phục vụ cả hệ thống</td>
@@ -2354,8 +2351,8 @@ seq 5 | xargs -P5 -I{} curl -s -o /dev/null -w "%{http_code}\\n" -X POST \\
   -H "X-User-Id: 7" localhost:8080/products/42/buy
 
 # Cách 3: xem Redis
-redis-cli GET sale:42:stock
-redis-cli ZCARD sale:42:buyers
+redis-cli GET sale:{42}:stock
+redis-cli ZCARD sale:{42}:buyers
 redis-cli XLEN orders
 redis-cli XPENDING orders workers      # message đã giao nhưng chưa ACK`}</code>
       </pre>
@@ -2387,7 +2384,7 @@ redis-cli XPENDING orders workers      # message đã giao nhưng chưa ACK`}</c
         </li>
         <li>Viết script k6 20.000 user, chạy từng mode, ghi lại: số đơn, số user có 2 đơn, p95/p99, lỗi.</li>
         <li>Thêm worker đọc Redis Stream bằng consumer group, kill worker giữa chừng (kill -9) và chứng minh không có đơn trùng.</li>
-        <li>Viết job đối soát: so <code>ZCARD sale:42:buyers</code> với <code>count(*)</code> trong orders, tự trả suất treo.</li>
+        <li>Viết job đối soát: so <code>ZCARD sale:{42}:buyers</code> với <code>count(*)</code> trong orders, reclaim message pending. Chỉ trả suất khi đã huỷ reservation bền và chặn được worker cũ.</li>
         <li>Thêm rate limit 1 request/2 s mỗi user bằng Redis, đo lại.</li>
       </ol>
 

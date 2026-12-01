@@ -2486,7 +2486,8 @@ function Explain() {
           <b>Chặn toàn bộ ICMPv6</b> trên security group/firewall: mất NDP trong LAN, mất PMTUD trên Internet (request nhỏ chạy, response lớn treo).
         </li>
         <li>
-          <b>Rate limit, ban theo địa chỉ /128.</b> Mỗi người dùng có cả một /64 và địa chỉ tạm thay đổi. Gộp theo /64.
+          <b>Rate limit chỉ theo /128</b> dễ bị né bằng địa chỉ tạm. Có thể gộp theo /64, nhưng một prefix có thể dùng chung cho nhiều người
+          hoặc kẻ lạm dụng có cả dải lớn hơn; kết hợp tài khoản, phiên và tín hiệu hành vi để tránh chặn nhầm.
         </li>
         <li>
           <b>Nghĩ "không NAT nên máy bị lộ".</b> Bảo vệ thật đến từ firewall có trạng thái, không phải từ NAT. Với IPv6 cần chính sách mặc định chặn chiều vào.

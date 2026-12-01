@@ -1199,7 +1199,7 @@ function Explain() {
 
       <h2>Replication lag và read-your-writes</h2>
       <p>
-        <b>Trả lời câu hỏi tự kiểm tra</b>: đọc từ replica ngay sau khi ghi vào primary có thể thấy dữ liệu <b>cũ</b>, vì replica chưa replay
+        <b>Trả lời câu hỏi luyện tập</b>: đọc từ replica ngay sau khi ghi vào primary có thể thấy dữ liệu <b>cũ</b>, vì replica chưa replay
         tới thay đổi đó. Còn có thể thấy dữ liệu "đi lùi" (monotonic reads bị phá): lần 1 đọc replica nhanh thấy mới, lần 2 rơi vào replica chậm
         thấy cũ. Các cách xử lý:
       </p>
@@ -1228,7 +1228,8 @@ function Explain() {
           <b>Nghĩ sync = mọi replica luôn mới</b>: sync chỉ áp dụng cho standby sync, và mặc định (<code>on</code>) chỉ chờ flush, chưa replay.
         </li>
         <li>
-          <b>Không giám sát lag</b>: replica tụt 10 phút vì query dài mà không ai biết. Cảnh báo trên <code>replay_lag</code>.
+          <b>Không giám sát lag</b>: replica tụt 10 phút vì query dài mà không ai biết. Theo dõi cả chênh lệch LSN, kết nối và độ trễ replay.
+          <code>replay_lag</code> có thể là NULL khi hệ thống rảnh, không phải lúc nào cũng là thời gian còn lại để bắt kịp.
         </li>
         <li>
           <b>Failover không fencing</b>: primary cũ sống lại và vẫn nhận ghi → split-brain. Dùng Patroni/RDS, đừng tự viết script promote.
@@ -1243,13 +1244,15 @@ function Explain() {
         <code>{`-- Trên primary: mỗi replica đang ở đâu
 SELECT application_name, state, sync_state, sent_lsn, replay_lsn,
        write_lag, flush_lag, replay_lag,
-       pg_wal_lsn_diff(sent_lsn, replay_lsn) AS bytes_behind
+       pg_wal_lsn_diff(pg_current_wal_lsn(), replay_lsn) AS bytes_behind
 FROM pg_stat_replication;
 
 -- Trên replica
 SELECT pg_is_in_recovery();                       -- true = đang là replica
 SELECT pg_last_wal_receive_lsn(), pg_last_wal_replay_lsn(),
-       now() - pg_last_xact_replay_timestamp() AS lag;
+       now() - pg_last_xact_replay_timestamp() AS last_replayed_xact_age;
+-- Tuổi giao dịch replay cuối vẫn tăng khi primary rảnh dù replica đã bắt kịp.
+-- receive_lsn - replay_lsn chỉ là phần đã nhận mà chưa apply, không gồm WAL chưa nhận.
 
 -- Patroni
 patronictl -c /etc/patroni.yml list               -- leader, replica, lag, timeline

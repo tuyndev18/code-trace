@@ -1195,7 +1195,7 @@ function Explain() {
         Mô phỏng là MLFQ "sách giáo khoa" (3 mức, đơn vị thời gian rời rạc). Solaris (lớp TS), FreeBSD (ULE) và Windows dùng các biến thể:
         nhiều mức ưu tiên động, tăng ưu tiên cho thread vừa thức dậy sau I/O, giảm dần với thread ngốn CPU; macOS cũng có ưu tiên động theo
         mức dùng CPU. Linux từ 2.6.23 dùng <b>CFS</b> (từ 6.6 là <b>EEVDF</b>): không có hàng đợi theo mức mà chia CPU theo “thời gian ảo”{' '}
-        <code>vruntime</code>, task đã dùng ít CPU nhất được chạy trước. Kết quả gần giống MLFQ: job ngủ nhiều (I/O-bound) có vruntime thấp
+        <code>vruntime</code>, CFS chọn vruntime nhỏ, còn EEVDF chọn deadline ảo sớm trong các task đủ điều kiện. Kết quả gần giống MLFQ: job ngủ nhiều (I/O-bound) có vruntime thấp
         nên được chạy sớm khi thức dậy. Đó là lý do server API chờ mạng phần lớn thời gian vẫn phản hồi nhanh dù máy đang chạy job nặng.
       </p>
 

@@ -855,7 +855,7 @@ function Explain() {
         thì vài lệnh sau lại phải đọc nó về: mỗi lần là một <b>page fault</b> tốn cỡ mili giây.
       </p>
 
-      <h2>Ba thuật toán</h2>
+      <h2>Bốn thuật toán</h2>
       <table>
         <thead>
           <tr>
@@ -894,7 +894,7 @@ function Explain() {
       </table>
       <p>
         Kết quả với chuỗi kinh điển <code>7 0 1 2 0 3 0 4 2 3 0 3 2 1 2 0 1 7 0 1</code> và 3 frame: FIFO 15, Clock 14, LRU 12, OPT 9 lỗi
-        (6 lỗi đầu tiên là “cold miss” bắt buộc vì có 6 trang khác nhau).
+        (trong tổng số lỗi có 6 “cold miss” bắt buộc do lần đầu chạm 6 trang khác nhau; chúng không nhất thiết là 6 lỗi đầu).
       </p>
 
       <h2>Dị thường Belady</h2>

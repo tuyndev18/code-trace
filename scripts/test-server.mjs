@@ -165,6 +165,55 @@ try {
     db.prepare("SELECT COUNT(*) AS n FROM activity WHERE kind = 'review' AND lesson_id = 'data'").get().n === 1,
   );
 
+  // ---- Thử thách sửa hệ thống ----
+  const challengeUrl = `${base}/api/me/challenges/n-plus-one/attempts`;
+  const experiment = { id: crypto.randomUUID(), variant: 'base', config: { query: 'batch', index: 'on', replicas: '1' },
+    hypothesis: 'Gom query và thêm index giảm tải database dùng chung.', prediction: 'lower', hints: 0, result: { passed: false } };
+  r = await fetch(`${base}/api/me/challenges`);
+  check('Thử thách yêu cầu đăng nhập', r.status === 401);
+  r = await fetch(challengeUrl, { method: 'POST', headers: cookie, body: JSON.stringify(experiment) });
+  check('Thử thách yêu cầu header chống CSRF', r.status === 403);
+  r = await fetch(challengeUrl, { method: 'POST', headers: h, body: JSON.stringify(experiment) });
+  const expAttempt = await r.json();
+  check('Server tự tính số liệu, bỏ qua kết quả client gửi', r.status === 201 && expAttempt.result?.passed === true && !expAttempt.completedAt);
+  r = await fetch(challengeUrl, { method: 'POST', headers: h, body: JSON.stringify(experiment) });
+  check('Retry cùng id không tạo thêm thí nghiệm', r.ok && db.prepare('SELECT COUNT(*) AS n FROM challenge_attempts').get().n === 1);
+  r = await fetch(challengeUrl, { method: 'POST', headers: h, body: JSON.stringify({ ...experiment, config: { ...experiment.config, replicas: '2' } }) });
+  check('Không dùng lại id cho cấu hình khác', r.status === 409);
+  for (const change of [{ variant: 'bad' }, { config: { ...experiment.config, replicas: '999' } }, { hypothesis: 'ngắn' }, { hints: -1 }, { prediction: 'yes' }]) {
+    r = await fetch(challengeUrl, { method: 'POST', headers: h, body: JSON.stringify({ ...experiment, id: crypto.randomUUID(), ...change }) });
+    check(`Thử thách từ chối dữ liệu sai: ${Object.keys(change)[0]}`, r.status === 400);
+  }
+  const reflectUrl = `${challengeUrl}/${experiment.id}/reflection`;
+  r = await fetch(reflectUrl, { method: 'PUT', headers: h, body: JSON.stringify({ reflection: 'x' }) });
+  check('Không hoàn tất khi chưa giải thích đủ', r.status === 400);
+  const reflectBody = { reflection: 'Database là nút thắt. Gom truy vấn giảm số query mỗi request; index giảm thời gian tra cứu còn lại.' };
+  r = await fetch(reflectUrl, { method: 'PUT', headers: h, body: JSON.stringify(reflectBody) });
+  const reflected = await r.json();
+  check('Đạt kỹ thuật và giải thích thì hoàn tất', r.ok && Boolean(reflected.completedAt));
+  r = await fetch(reflectUrl, { method: 'PUT', headers: h, body: JSON.stringify(reflectBody) });
+  check('Lưu lại giải thích giữ ngày hoàn tất cũ', (await r.json()).completedAt === reflected.completedAt);
+  r = await fetch(`${base}/api/me/challenges`, { headers: cookie });
+  const challengeData = await r.json();
+  check('Hồ sơ thử thách có lịch sử, trạng thái và ngày ôn sau 7 ngày', challengeData.history.length === 1 && challengeData.progress[0].solved === 1
+    && challengeData.progress[0].transferred === 0 && challengeData.progress[0].dueDay > challengeData.today);
+  const badExperiment = { ...experiment, id: crypto.randomUUID(), config: { query: 'n1', index: 'off', replicas: '1' }, result: { passed: true } };
+  await fetch(challengeUrl, { method: 'POST', headers: h, body: JSON.stringify(badExperiment) });
+  r = await fetch(`${challengeUrl}/${badExperiment.id}/reflection`, { method: 'PUT', headers: h, body: JSON.stringify(reflectBody) });
+  const notSolved = await r.json();
+  check('Giải thích không biến cấu hình lỗi thành đã giải', !notSolved.result.passed && notSolved.completedAt === null);
+  db.prepare("INSERT INTO users (login, name) VALUES ('other', 'Other')").run();
+  const otherId = db.prepare("SELECT id FROM users WHERE login = 'other'").get().id;
+  const otherToken = crypto.randomBytes(32).toString('base64url');
+  db.prepare("INSERT INTO sessions (token_hash, user_id, expires_at) VALUES (?, ?, datetime('now', '+1 day'))")
+    .run(crypto.createHash('sha256').update(otherToken).digest('hex'), otherId);
+  const otherHeaders = { ...h, Cookie: `ct_session=${otherToken}` };
+  r = await fetch(`${base}/api/me/challenges`, { headers: otherHeaders });
+  check('Tài khoản khác không thấy lịch sử', (await r.json()).history.length === 0);
+  r = await fetch(reflectUrl, { method: 'PUT', headers: otherHeaders, body: JSON.stringify(reflectBody) });
+  check('Tài khoản khác không sửa được lời giải thích', r.status === 404);
+  db.prepare('DELETE FROM users WHERE id = ?').run(otherId);
+
   // ---- Thời gian học ----
   r = await fetch(`${base}/api/me/time`, { method: 'POST', headers: h, body: JSON.stringify({ lessonId: 'dns', seconds: 60 }) });
   check('Ghi thời gian học → 204', r.status === 204);
@@ -218,11 +267,53 @@ try {
   const exp = await r.json();
   check(
     'Xuất dữ liệu: có đủ các phần',
-    exp.user?.login === 'tester' && exp.notes.length === 1 && Array.isArray(exp.activity) && exp.practice.length === 2 && exp.studyTime.length === 1,
+    exp.user?.login === 'tester' && exp.notes.length === 1 && Array.isArray(exp.activity) && exp.practice.length === 2 && exp.studyTime.length === 1 && exp.challengeAttempts.length === 2,
   );
 
   r = await fetch(`${base}/api/me/summary`);
   check('API hồ sơ khi chưa đăng nhập → 401', r.status === 401);
+
+  // Native lesson challenges reuse the actual simulation and verify against persisted practice.
+  const nativeCatalog = JSON.parse(fs.readFileSync('src/challenges/lesson-catalog.json', 'utf8'));
+  const nativeCase = nativeCatalog.find((c) => c.id === 'id-generation');
+  const objective = nativeCase.questions.filter((q) => q.kind !== 'open');
+  const verifyIds = (objective.length ? objective : nativeCase.questions).slice(0, 4).map((q) => q.id);
+  const nativeBody = { runId: crypto.randomUUID(), beforeConfig: nativeCase.defaults, afterConfig: nativeCase.defaults,
+    hypothesis: 'Hai node cùng worker ID có thể phát lại cùng timestamp và sequence.',
+    reflection: 'Phải cấp worker ID độc nhất và xử lý clock lùi. Tăng throughput không thay cho unique constraint và idempotency của request.' };
+  const nativeUrl = `${base}/api/me/lesson-challenges/${nativeCase.id}`;
+  r = await fetch(nativeUrl);
+  check('Thử thách theo bài: yêu cầu đăng nhập', r.status === 401);
+  r = await fetch(nativeUrl, { method: 'PUT', headers: h, body: JSON.stringify(nativeBody) });
+  check('Không hoàn tất nếu câu kiểm chứng chưa đạt', r.status === 409);
+  for (const id of verifyIds) await fetch(`${base}/api/me/practice/${id}`, { method: 'PUT', headers: h, body: JSON.stringify({ result: 2 }) });
+  r = await fetch(nativeUrl, { method: 'PUT', headers: h, body: JSON.stringify({ ...nativeBody, afterConfig: { ...nativeBody.afterConfig, injected: true } }) });
+  check('Thử thách theo bài: từ chối tham số không có trong mô phỏng', r.status === 400);
+  r = await fetch(nativeUrl, { method: 'PUT', headers: h, body: JSON.stringify(nativeBody) });
+  const nativeSaved = await r.json();
+  check('Lưu cấu hình, bằng chứng và kết luận sau kiểm chứng', r.ok && nativeSaved.verifiedIds.length === verifyIds.length && nativeSaved.hypothesis === nativeBody.hypothesis);
+  r = await fetch(nativeUrl, { method: 'PUT', headers: h, body: JSON.stringify(nativeBody) });
+  check('Thử lại cùng run ID giữ thời điểm hoàn tất', r.ok && (await r.json()).completedAt === nativeSaved.completedAt);
+  r = await fetch(nativeUrl, { method: 'PUT', headers: h, body: JSON.stringify({ ...nativeBody, reflection: nativeBody.reflection + ' Khác.' }) });
+  check('Không ghi đè run ID bằng nội dung khác', r.status === 409);
+  r = await fetch(nativeUrl, { headers: cookie });
+  check('Mở lại khôi phục snapshot và lịch ôn sau 7 ngày', r.ok && (await r.json()).dueDay > new Date().toLocaleDateString('en-CA'));
+  r = await fetch(`${base}/api/me/challenges?summaryOnly=1`, { headers: cookie });
+  check('Roadmap đọc được tiến độ thử thách theo bài', (await r.json()).lessonProgress.some((p) => p.lessonId === nativeCase.id));
+  db.prepare("UPDATE lesson_challenges SET verified_ids='[]' WHERE user_id=1 AND lesson_id=?").run(nativeCase.id);
+  r = await fetch(nativeUrl, { headers: cookie });
+  check('Khi bộ câu kiểm chứng thay đổi, bản cũ được yêu cầu kiểm tra lại', (await r.json()).needsRecheck === true);
+  await fetch(nativeUrl, { method: 'PUT', headers: h, body: JSON.stringify({ ...nativeBody, runId: crypto.randomUUID() }) });
+  r = await fetch(`${base}/api/me/export`, { headers: cookie });
+  check('Xuất dữ liệu gồm cấu hình và kết luận thử thách theo bài', (await r.json()).lessonChallenges.length === 1);
+  db.prepare("INSERT INTO users (login, name) VALUES ('native-other', 'Other')").run();
+  const nativeOtherId = db.prepare("SELECT id FROM users WHERE login='native-other'").get().id;
+  const nativeOtherToken = crypto.randomBytes(32).toString('base64url');
+  db.prepare("INSERT INTO sessions (token_hash,user_id,expires_at) VALUES (?,?,datetime('now','+1 day'))")
+    .run(crypto.createHash('sha256').update(nativeOtherToken).digest('hex'), nativeOtherId);
+  r = await fetch(nativeUrl, { headers: { Cookie: `ct_session=${nativeOtherToken}` } });
+  check('Không đọc được snapshot của tài khoản khác', r.ok && await r.json() === null);
+  db.prepare('DELETE FROM users WHERE id=?').run(nativeOtherId);
 
   const stored = db.prepare('SELECT token_hash FROM sessions').get();
   check('DB chỉ lưu mã băm của token, không lưu token gốc', stored.token_hash === hash && stored.token_hash !== token);
@@ -240,7 +331,7 @@ try {
   r = await fetch(`${base}/api/me/account`, { method: 'DELETE', headers: h2, body: JSON.stringify({ confirm: 'sai-ten' }) });
   check('Xoá tài khoản khi xác nhận sai → 400', r.status === 400);
   r = await fetch(`${base}/api/me/account`, { method: 'DELETE', headers: h2, body: JSON.stringify({ confirm: 'tester' }) });
-  const left = ['users', 'identities', 'sessions', 'progress', 'activity', 'bookmarks', 'notes', 'self_checks', 'answers', 'practice', 'study_time'].map(
+  const left = ['users', 'identities', 'sessions', 'progress', 'activity', 'bookmarks', 'notes', 'self_checks', 'answers', 'practice', 'study_time', 'challenge_attempts', 'lesson_challenges'].map(
     (t) => db.prepare(`SELECT COUNT(*) AS n FROM ${t}`).get().n,
   );
   check('Xoá tài khoản xoá sạch mọi dữ liệu liên quan', r.status === 204 && left.every((n) => n === 0), left.join(','));

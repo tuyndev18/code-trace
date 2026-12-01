@@ -688,10 +688,12 @@ function build(inputs: Record<string, unknown>) {
               <b>Luôn có TTL</b>: giới hạn thời gian sai tối đa. Dữ liệu càng nhạy cảm, TTL càng ngắn.
             </li>
             <li>
-              <b>Xoá thay vì ghi đè</b> khi ghi; với race đọc/ghi thì dùng <b>delayed double delete</b>: xoá, chờ vài trăm ms, xoá lần nữa.
+              <b>Xoá thay vì ghi đè</b> khi ghi; <b>delayed double delete</b> (xoá, đợi, xoá lần nữa) chỉ giảm xác suất race.
+              Reader hoặc replica chậm hơn thời gian đợi vẫn có thể nạp lại bản cũ sau lần xoá thứ hai.
             </li>
             <li>
-              <b>Version/CAS</b>: lưu kèm version (updated_at) và chỉ SET nếu version mới hơn bản đang có (Lua script hoặc{' '}
+              <b>Version/CAS</b>: dùng version tăng dần do DB cấp, chỉ SET nếu mới hơn bản đang có; không coi updated_at từ nhiều đồng hồ
+              là thứ tự đáng tin. Khi xoá key phải giữ watermark/tombstone của version, nếu không bản cũ có thể được SET vào key rỗng (Lua script hoặc{' '}
               <code>WATCH</code>/<code>MULTI</code>).
             </li>
             <li>
@@ -932,7 +934,8 @@ function Explain() {
         </li>
         <li>
           <b>Miss rồi đọc từ replica</b>: sau khi ghi primary và DEL, reader miss và SELECT từ replica đang trễ, nạp lại giá cũ với TTL đầy
-          đủ. Khi nạp cache, đọc từ primary, hoặc dùng delayed double delete lâu hơn độ trễ replica (xem{' '}
+          đủ. Khi cần read-your-writes, nạp từ primary hoặc đợi replica replay tới LSN yêu cầu. Delayed double delete không bảo đảm đúng vì
+          replica lag và reader pause có thể vượt thời gian chờ (xem{' '}
           <a href="#/lesson/replication">Replication</a>).
         </li>
         <li>

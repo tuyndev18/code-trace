@@ -8,6 +8,10 @@ import { Home, Library } from './pages/Home';
 import { PathPage } from './pages/Path';
 import { MePage } from './pages/Me';
 import { ReviewPage } from './pages/Review';
+import { PracticePage } from './pages/Practice';
+import { ChallengesPage } from './pages/Challenges';
+import { NativeChallengePage } from './pages/NativeChallenge';
+import { IncidentsPage } from './pages/Incidents';
 import { href, useRoute } from './router';
 import { applyMeta } from './seo';
 
@@ -51,6 +55,13 @@ export function App() {
     );
   }
 
+  if (route.name === 'challenges' && route.challengeId) {
+    if (route.challengeId.startsWith('lab-')) return <><NativeChallengePage key={route.challengeId} id={route.challengeId.slice(4)} /><CommandPalette open={palette} onClose={() => setPalette(false)} /></>;
+    return <><ChallengesPage key={route.challengeId} id={route.challengeId} /><CommandPalette open={palette} onClose={() => setPalette(false)} /></>;
+  }
+
+  if (route.name === 'incidents' && route.runId) return <><IncidentsPage key={route.runId} runId={route.runId} /><CommandPalette open={palette} onClose={() => setPalette(false)} /></>;
+
   return (
     <div className="app">
       <SiteHeader route={route} />
@@ -60,6 +71,9 @@ export function App() {
         {route.name === 'library' && <Library />}
         {route.name === 'me' && <MePage />}
         {route.name === 'review' && <ReviewPage />}
+        {route.name === 'practice' && <PracticePage />}
+        {route.name === 'challenges' && <ChallengesPage id={route.challengeId} />}
+        {route.name === 'incidents' && <IncidentsPage />}
         {route.name === 'course' && <CoursePage key={route.course} sec={route.course} />}
         {route.name === 'notfound' && (
           <div className="page">

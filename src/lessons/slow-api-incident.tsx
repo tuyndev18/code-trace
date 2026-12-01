@@ -2312,11 +2312,11 @@ const RIGHT: Record<Cause, string> = {
   index: 'rollback',
   n1: 'rollback',
   gc: 'rollback',
-  downstream: 'tắt flag / fallback',
+  downstream: 'tắt flag',
 };
 
 function ComparePanel({ cause, mit }: { cause: Cause; mit: Mit }) {
-  const sym = (k: 'fix' | 'worse' | 'none' | 'partial') => (k === 'fix' ? okc('✓ hồi phục') : k === 'worse' ? red('✗ tệ hơn') : k === 'none' ? red('✗ không đổi') : warnc('~ đỡ chút'));
+  const sym = (k: 'fix' | 'worse' | 'none' | 'partial') => (k === 'fix' ? okc('✓ hồi phục') : k === 'worse' ? red('✗ tệ hơn') : k === 'none' ? red('✗ vô ích') : warnc('~ đỡ chút'));
   const causes: Cause[] = ['deploy', 'index', 'n1', 'gc', 'downstream'];
   const short: Record<Cause, string> = { deploy: 'N+1 + thiếu index', index: 'thiếu index', n1: 'N+1', gc: 'GC / heap', downstream: 'shipping chậm' };
   return (

@@ -66,18 +66,112 @@ const PRESETS: Record<string, number[]> = {
 const hex = (n: number, w = 4) => '0x' + n.toString(16).toUpperCase().padStart(w, '0');
 const hx = (n: number) => n.toString(16).toUpperCase();
 
-const APP_C = `// app.c: mỗi lần đọc/ghi bộ nhớ, CPU phát ra một ĐỊA CHỈ ẢO
-int counter;                    // vùng data   → trang ảo 2
-char *buf;                      // vùng heap   → trang ảo 3, 4
+const APP: CodeFile['variants'] = {
+  go: {
+    file: 'app.go',
+    source: `// app.go: mỗi lần đọc/ghi bộ nhớ, CPU phát ra một ĐỊA CHỈ ẢO
+package main
 
-int main(void) {                // vùng code   → trang ảo 0, 1
-    int local = 7;              // vùng stack  → trang ảo F
-    buf = malloc(8192);         // giả sử trang 3 tái dùng (đang ở swap), trang 4 mới
-    counter += buf[0xB04];      // đọc địa chỉ ảo 0x3B04
-    buf[4096] = 1;              // lần đầu chạm trang 4
-    printf("%p\\n", &counter);   // in ra địa chỉ ẢO, không phải RAM thật
+import "fmt"
+
+var counter int // vùng data → trang ảo 2 «data»
+var buf []byte  // mảng nằm ở heap → trang ảo 3, 4 «data»
+
+func main() { // vùng code → trang ảo 0, 1 «code»
+	local := 7 // vùng stack → trang ảo F «stack»
+	// heap của Go lớn lên bằng mmap: kernel chỉ ghi nhận vùng địa chỉ,
+	// trang chỉ có RAM khi bị chạm lần đầu (lazy)
+	buf = make([]byte, 8192) «alloc»
+	counter += int(buf[0xB04]) + local // đọc 0x3B04: trang 3 (giả sử đang ở swap) «read»
+	buf[4096] = 1                      // lần đầu chạm trang 4 → page fault «touch»
+	fmt.Printf("%p\\n", &counter)       // in ra địa chỉ ẢO, không phải RAM thật «print»
+}`,
+  },
+  node: {
+    file: 'app.ts',
+    source: `// app.ts: mỗi lần đọc/ghi bộ nhớ, CPU phát ra một ĐỊA CHỈ ẢO
+let counter = 0;    // biến toàn cục (V8 heap) → trang ảo 2 «data»
+let buf: Buffer;    // Buffer nằm ngoài V8 heap → trang ảo 3, 4 «data»
+
+function main() {   // mã máy do JIT sinh → trang ảo 0, 1 «code»
+  const local = 7;  // stack → trang ảo F «stack»
+  // Buffer.alloc: calloc → vùng lớn đi thẳng mmap, trang có RAM khi bị chạm.
+  // Buffer.allocUnsafe: malloc không ghi 0 → có thể chứa dữ liệu cũ của tiến trình
+  buf = Buffer.alloc(8192); «alloc»
+  counter += buf[0xB04] + local; // đọc 0x3B04: trang 3 (giả sử đang ở swap) «read»
+  buf[4096] = 1;                 // lần đầu chạm trang 4 → page fault «touch»
+  // JS không lộ con trỏ; RSS chỉ đếm những trang đã thật sự có RAM
+  console.log(process.memoryUsage().rss); «print»
 }
-`;
+main();`,
+  },
+  java: {
+    file: 'App.java',
+    source: `// App.java: mỗi lần đọc/ghi bộ nhớ, CPU phát ra một ĐỊA CHỈ ẢO
+import java.nio.MappedByteBuffer;
+import java.nio.channels.FileChannel;
+import java.nio.file.Path;
+import static java.nio.file.StandardOpenOption.*;
+
+public class App {
+  static long counter;            // trường static → trang ảo 2 «data»
+  static MappedByteBuffer buf;    // vùng mmap ngoài GC heap → trang ảo 3, 4 «data»
+
+  public static void main(String[] args) throws Exception { // JIT → trang ảo 0, 1 «code»
+    int local = 7;                // stack của thread → trang ảo F «stack»
+    // ByteBuffer.allocateDirect: malloc + ghi 0 → chạm hết trang ngay lúc cấp.
+    // FileChannel.map = mmap thật: trang chỉ có RAM khi bị chạm (lazy)
+    try (var ch = FileChannel.open(Path.of("scratch.bin"), CREATE, READ, WRITE)) {
+      buf = ch.map(FileChannel.MapMode.READ_WRITE, 0, 8192); «alloc»
+    }
+    counter += buf.get(0xB04) + local; // đọc 0x3B04: trang 3 (giả sử đang ở swap) «read»
+    buf.put(4096, (byte) 1);           // lần đầu chạm trang 4 → page fault «touch»
+    System.out.println(counter); // Java không lộ con trỏ; JVM cũng chỉ thấy địa chỉ ảo «print»
+  }
+}`,
+  },
+  csharp: {
+    file: 'Program.cs',
+    source: `// Program.cs: mỗi lần đọc/ghi bộ nhớ, CPU phát ra một ĐỊA CHỈ ẢO
+using System.IO.MemoryMappedFiles;
+
+class App {
+    static long counter;                          // trường static → trang ảo 2 «data»
+    static MemoryMappedViewAccessor buf = null!;  // vùng mmap → trang ảo 3, 4 «data»
+
+    static void Main() {                          // JIT → trang ảo 0, 1 «code»
+        int local = 7;                            // stack → trang ảo F «stack»
+        // mapName null: vùng nhớ không gắn file (Linux: mmap, Windows: CreateFileMapping).
+        // new byte[] lấy từ GC heap; ArrayPool<byte>.Shared.Rent tái dùng mảng cũ
+        using var mmf = MemoryMappedFile.CreateNew(null, 8192); «alloc»
+        buf = mmf.CreateViewAccessor(); «alloc»
+        counter += buf.ReadByte(0xB04) + local;   // đọc 0x3B04: trang 3 (giả sử ở swap) «read»
+        buf.Write(4096, (byte)1);                 // lần đầu chạm trang 4 → page fault «touch»
+        var va = buf.SafeMemoryMappedViewHandle.DangerousGetHandle();
+        Console.WriteLine($"0x{va:X}");           // địa chỉ ẢO, không phải RAM thật «print»
+    }
+}`,
+  },
+  rust: {
+    file: 'main.rs',
+    source: `// main.rs: mỗi lần đọc/ghi bộ nhớ, CPU phát ra một ĐỊA CHỈ ẢO
+use memmap2::MmapMut;
+use std::sync::atomic::{AtomicU64, Ordering};
+
+static COUNTER: AtomicU64 = AtomicU64::new(0); // vùng data → trang ảo 2 «data»
+
+fn main() -> std::io::Result<()> { // vùng code → trang ảo 0, 1 «code»
+    let local = 7u64;               // vùng stack → trang ảo F «stack»
+    // Vec::with_capacity(8192): malloc, chưa ghi gì nên kernel chưa cấp trang.
+    // memmap2 gọi thẳng mmap(MAP_ANONYMOUS): trang có RAM khi bị chạm lần đầu
+    let mut buf = MmapMut::map_anon(8192)?; // → trang ảo 3, 4 «alloc,data»
+    COUNTER.fetch_add(buf[0xB04] as u64 + local, Ordering::Relaxed); // đọc 0x3B04 (trang 3, ở swap) «read»
+    buf[4096] = 1;                  // lần đầu chạm trang 4 → page fault «touch»
+    println!("{:p}", &COUNTER);     // in ra địa chỉ ẢO, không phải RAM thật «print»
+    Ok(())
+}`,
+  },
+};
 
 const MMU: CodeFile['variants'] = {
   go: {
@@ -300,7 +394,7 @@ function build(inputs: Record<string, unknown>) {
     note: (
       <>
         <p>
-          Con trỏ trong code của bạn (<code>&counter</code>, <code>buf</code>…) là <b>địa chỉ ảo</b>. Mỗi tiến trình tưởng mình có riêng
+          Con trỏ và tham chiếu trong code của bạn (<code>Con trỏ trong code của bạn (<code>&counter</code>, <code>buf</code>…)counter</code>, <code>buf</code>…) là <b>địa chỉ ảo</b>. Mỗi tiến trình tưởng mình có riêng
           trọn 64 KB (trong bài này, địa chỉ 16 bit) bắt đầu từ 0. RAM thật thì dùng chung cho kernel và mọi tiến trình.
         </p>
         <p className="muted">
@@ -309,11 +403,11 @@ function build(inputs: Record<string, unknown>) {
         </p>
         <p>
           Bộ nhớ được chia thành các <b>trang</b> (page) 4 KB. <b>Page table</b> của tiến trình ghi trang ảo nào đang nằm ở <b>frame</b> (ô 4
-          KB) nào của RAM. Có trang chưa ở RAM: trang 3 đã bị đẩy ra đĩa (swap), trang 4 mới <code>malloc</code> nhưng chưa ai chạm.
+          KB) nào của RAM. Có trang chưa ở RAM: trang 3 đã bị đẩy ra đĩa (swap), trang 4 vừa được cấp (<code>malloc</code>, <code>make</code>, <code>mmap</code>…) nhưng chưa ai chạm.
         </p>
       </>
     ),
-    code: 'app.c:1-6',
+    code: 'app:@data,@code,@stack,@alloc',
     log: log.os(`page 4 KB · RAM 8 frame · TLB ${tlbSize} mục`),
   });
   r.step({
@@ -501,7 +595,7 @@ function build(inputs: Record<string, unknown>) {
           note: (
             <p>
               MMU đọc dòng VPN {hx(vpn)}: bit <b>valid = 0</b>, trang không có trong RAM. MMU không tự giải quyết được: nó phát{' '}
-              <b>page fault</b>, CPU dừng lệnh đang chạy và nhảy vào kernel. {onDisk ? 'Trang này từng ở RAM nhưng đã bị đẩy ra swap.' : 'Trang này đã được malloc nhưng chưa ai chạm vào lần nào.'}
+              <b>page fault</b>, CPU dừng lệnh đang chạy và nhảy vào kernel. {onDisk ? 'Trang này từng ở RAM nhưng đã bị đẩy ra swap.' : 'Trang này đã được cấp phát nhưng chưa ai chạm vào lần nào.'}
             </p>
           ),
           code: 'mmu:@pte,@invalid',
@@ -532,7 +626,7 @@ function build(inputs: Record<string, unknown>) {
             </>
           ) : (
             <p>
-              <code>malloc</code> chỉ hứa hẹn vùng địa chỉ; RAM thật được cấp <b>lười</b> (lazy), lúc trang bị chạm lần đầu. Kernel lấy frame{' '}
+              Cấp phát (<code>malloc</code>, <code>make</code>, <code>mmap</code>…) chỉ hứa hẹn vùng địa chỉ; RAM thật được cấp <b>lười</b> (lazy), lúc trang bị chạm lần đầu. Kernel lấy frame{' '}
               {frame}, xoá sạch bằng số 0 (để không lộ dữ liệu của tiến trình trước), không cần đọc đĩa. Loại này gọi là <i>minor fault</i>, chỉ
               tốn vài micro giây.
             </p>
@@ -789,15 +883,14 @@ function View({ frame, inputs }: ViewProps<S>) {
         y={228}
         w={280}
         h={160}
-        title={`TLB (${tlbSize} mục)`}
-        sub="cache trong MMU"
+        title={`TLB · cache trong MMU (${tlbSize} mục)`}
         tone="kernel"
         active={ph === 'tlb-hit' || ph === 'tlb-miss' || ph === 'fill'}
       />
       {(ph === 'tlb-hit' || ph === 'tlb-miss') && (
         <Pill x={238} y={238} anchor="start" text={ph === 'tlb-hit' ? 'HIT' : 'MISS'} tone={ph === 'tlb-hit' ? 'ok' : 'danger'} solid />
       )}
-      <Html x={32} y={280} w={256} h={104}>
+      <Html x={32} y={256} w={256} h={130}>
         <MiniTable
           tone="kernel"
           head={['VPN', 'frame', 'dùng gần nhất']}
@@ -953,15 +1046,15 @@ function Explain() {
       <h2>Hiểu nhầm hay gặp</h2>
       <ul>
         <li>
-          <b>“malloc(1 GB) thành công nghĩa là đã có 1 GB RAM.”</b> Không. Kernel chỉ ghi nhận vùng địa chỉ; RAM được cấp khi chạm từng trang.
-          Vì vậy cột <code>VIRT</code> trong <code>top</code> rất lớn còn <code>RES</code> thì nhỏ.
+          <b>“malloc/mmap 1 GB thành công nghĩa là đã có 1 GB RAM.”</b> Không nhất thiết: với demand paging, trang vật lý được cấp khi chạm
+          tới. Hàm cấp phát có khởi tạo/ghi dữ liệu có thể chạm trang ngay. Phải xem <code>RES</code>, không suy RAM từ <code>VIRT</code>.
         </li>
         <li>
           <b>“Page fault là lỗi.”</b> Không hẳn. Phần lớn page fault là bình thường (lazy allocation, nạp file mmap). Chỉ truy cập ngoài vùng
           hợp lệ mới thành segfault.
         </li>
         <li>
-          <b>“Địa chỉ in ra bằng %p là địa chỉ RAM.”</b> Đó là địa chỉ ảo; hai tiến trình có thể in ra cùng một giá trị mà trỏ tới hai chỗ
+          <b>“Địa chỉ con trỏ in ra (%p trong C/Go) là địa chỉ RAM.”</b> Đó là địa chỉ ảo; hai tiến trình có thể in ra cùng một giá trị mà trỏ tới hai chỗ
           khác nhau trong RAM.
         </li>
       </ul>
@@ -987,8 +1080,9 @@ function Explain() {
           rảnh. Vì vậy nhiều hệ thống (Redis, Elasticsearch, Kubernetes node) khuyên tắt swap hoặc đặt <code>vm.swappiness</code> thấp.
         </li>
         <li>
-          Không có swap thì hết RAM sẽ gặp <b>OOM killer</b>: kernel giết tiến trình tốn RAM nhất (<code>dmesg</code> ghi “Out of memory: Killed
-          process”). Trong container, chạm <code>memory.max</code> của cgroup là bị giết ngay, Kubernetes báo <code>OOMKilled</code>.
+          Khi thu hồi bộ nhớ không đủ, kernel có thể gọi <b>OOM killer</b>; nạn nhân được chọn theo điểm OOM và cấu hình, không đơn giản là
+          tiến trình dùng RAM nhiều nhất. Trong container, chạm <code>memory.max</code> sẽ thử reclaim trước; không giảm được mới có thể
+          OOM kill trong cgroup. Xem <code>memory.events</code> và trạng thái <code>OOMKilled</code>.
         </li>
         <li>
           Theo dõi <b>RSS</b> (RAM thật đang chiếm), không phải VIRT. Với Node.js hay JVM, RSS gồm heap do GC quản lý cộng bộ nhớ ngoài heap
@@ -997,8 +1091,8 @@ function Explain() {
         </li>
         <li>
           Database dùng <b>huge pages</b> (2 MB) để một mục TLB phủ được nhiều bộ nhớ hơn, giảm TLB miss. Ngược lại, Redis và MongoDB khuyên tắt{' '}
-          <i>Transparent Huge Pages</i>: kernel gộp/tách trang ngầm gây độ trễ bất chợt, và sau <code>fork</code> một lần ghi nhỏ phải chép cả 2
-          MB.
+          <i>Transparent Huge Pages</i>: gộp/tách trang và copy-on-write sau <code>fork</code> có thể gây độ trễ hoặc tăng RAM. Kernel có thể
+          chép huge page hoặc tách thành trang nhỏ; cần đối chiếu phiên bản kernel và khuyến nghị của database đang dùng.
         </li>
       </ul>
       <p>
@@ -1038,7 +1132,7 @@ const lesson: Lesson<S> = {
     'Địa chỉ con trỏ trong code của bạn không phải địa chỉ RAM thật. Xem CPU dịch địa chỉ ảo sang vật lý qua TLB và page table.',
   code: [
     { name: 'mmu', lang: 'go', source: '', variants: MMU, caption: 'MMU dịch địa chỉ và kernel xử lý page fault (mô phỏng)' },
-    { name: 'app.c', lang: 'c', source: APP_C, caption: 'Code của bạn chỉ thấy địa chỉ ảo' },
+    { name: 'app', lang: 'go', source: '', variants: APP, caption: 'Code của bạn chỉ thấy địa chỉ ảo' },
   ],
   inputs: [
     {

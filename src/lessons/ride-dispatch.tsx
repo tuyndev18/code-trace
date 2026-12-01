@@ -891,7 +891,7 @@ function build(inputs: InputValues) {
       s.hl = ['dispatch', 'gw', 'drivers', 'trips'];
       s.pills.dispatch = [{ text: 'lock D2 15s', tone: 'kernel' }];
       s.pills.trips = [{ text: 'OFFERING', tone: 'kernel' }];
-      go('drivers', 'p-offer', [{ text: 'OFFER', tone: 'kernel' }, 'r:901 · 10 s']);
+      go('drivers', 'p-offer', [{ text: 'OFFER', tone: 'kernel' }, '10 s']);
       met(['Tài xế đang bị khoá', '1 (D2)', 'kernel'], ['Gán trùng', '0', 'ok'], ['Lời mời gửi sau', '0,4 s', 'ok']);
       st('Khoá có hạn để không kẹt; DB unique index để không sai', 'ok');
     },
@@ -1232,8 +1232,7 @@ function build(inputs: InputValues) {
               <b> trừ điểm</b> trong xếp hạng. Một job dọn dẹp xoá hẳn tài xế im lặng quá 2 phút khỏi index.
             </p>
             <p>
-              So thứ tự bằng <b>giờ GPS</b>, không bằng đồng hồ điện thoại: đồng hồ máy có thể lệch vài phút (clock skew), giờ GPS thì chuẩn. Gói có giờ
-              GPS cũ hơn gói đã nhận bị bỏ.
+              So thứ tự bằng <b>giờ GPS</b>, không bằng đồng hồ điện thoại: đồng hồ máy có thể lệch vài phút (clock skew), giờ GPS cũng phải được kiểm tra độ hợp lý. Trong production nên dùng session_id + sequence tăng dần theo tài xế để chống gói đảo thứ tự, và giờ server nhận để tính độ tươi; không tin timestamp do client gửi như bằng chứng tuyệt đối.
             </p>
           </>
         ),
@@ -1471,7 +1470,7 @@ const WIRES: [N, N, [number, number], [number, number], Tone][] = [
   ['riders', 'api', [120, 355], [135, 355], 'app'],
   ['api', 'dispatch', [280, 355], [295, 355], 'app'],
   ['dispatch', 'geo', [370, 300], [370, 280], 'kernel'],
-  ['dispatch', 'eta', [445, 315], [460, 150], 'dns'],
+  ['dispatch', 'eta', [452, 300], [460, 150], 'dns'],
   ['dispatch', 'trips', [445, 380], [460, 380], 'ok'],
   ['geo', 'surge', [445, 230], [460, 230], 'danger'],
 ];
@@ -2351,7 +2350,7 @@ function Explain() {
           <b>Khoá không có hạn.</b> Dispatcher chết là tài xế "biến mất" khỏi hệ thống.
         </li>
         <li>
-          <b>Tin đồng hồ điện thoại.</b> Dùng giờ GPS hoặc giờ server nhận để sắp thứ tự.
+          <b>Tin timestamp từ thiết bị.</b> Kiểm tra khoảng thời gian hợp lý, dùng session + sequence cho thứ tự và giờ server nhận cho độ tươi.
         </li>
       </ul>
 

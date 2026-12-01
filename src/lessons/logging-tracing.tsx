@@ -691,7 +691,7 @@ function build(inputs: Record<string, unknown>) {
       note: (
         <>
           <p>
-            Một agent (Fluent Bit, Promtail, Vector) chạy trên mỗi node dưới dạng DaemonSet, <b>tail</b> file log của container, gắn label (
+            Một agent (Fluent Bit, Grafana Alloy, Vector) chạy trên mỗi node dưới dạng DaemonSet, <b>tail</b> file log của container, gắn label (
             <code>app</code>, <code>env</code>, <code>pod</code>) rồi đẩy lên <b>Loki</b> (hoặc Elasticsearch trong bộ ELK).
           </p>
           <p>
@@ -1166,7 +1166,7 @@ logger.warn({ user_id: user.id, amount, err: e.code, duration_ms: 1850 }, "charg
           nhau.
         </li>
         <li>
-          <b>Ghi ra stdout</b>, để hạ tầng (Fluent Bit, Vector, Promtail) gom. Không tự mở file, không tự gửi qua mạng từ trong request.
+          <b>Ghi ra stdout</b>, để hạ tầng (Fluent Bit, Vector, Grafana Alloy) gom. Promtail đã hết bảo trì từ 2/3/2026; chuyển cấu hình cũ sang agent còn được duy trì.
         </li>
         <li>
           <b>Không log bí mật</b>: mật khẩu, token, số thẻ, dữ liệu cá nhân. Cấu hình <code>redact</code> của pino cho các path nhạy cảm.

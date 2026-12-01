@@ -1212,7 +1212,7 @@ upstream api {
 }
 location /api/ {
     proxy_pass http://api;
-    proxy_http_version 1.1;          # upstream mặc định là HTTP/1.0 (không keep-alive)
+    proxy_http_version 1.1;          # đặt rõ để chạy cả bản cũ; nginx >= 1.29.7 mặc định 1.1
     proxy_set_header Connection "";  # xoá "Connection: close"
 }`}</code>
       </pre>

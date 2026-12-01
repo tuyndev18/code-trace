@@ -89,23 +89,144 @@ function runAll(trav: string, assoc: string) {
   return { hits, misses, cycles: hits * HIT_CY + misses * MISS_CY };
 }
 
-const C_SRC = `#define R 4
-#define C 8
-int a[R][C];      // row-major: a[r][c] nằm ở byte (r*C + c) * 4
-long sum = 0;
+const LAYOUT: CodeFile['variants'] = {
+  go: {
+    file: 'layout.go',
+    source: `// layout.go: cùng phép tính, hai thứ tự duyệt
+const R, C = 4, 8
 
-void by_row(void) {               // duyệt theo hàng
-    for (int r = 0; r < R; r++)
-        for (int c = 0; c < C; c++)
-            sum += a[r][c];       // địa chỉ tăng đều +4 byte
+var a [R][C]int32 // mảng cố định: row-major, a[r][c] ở byte (r*C + c) * 4 «array»
+var sum int64
+
+func byRow() { // duyệt theo hàng «row»
+	for r := 0; r < R; r++ { «row»
+		for c := 0; c < C; c++ { «row»
+			sum += int64(a[r][c]) // địa chỉ tăng đều +4 byte «row,rowacc»
+		}
+	}
 }
 
-void by_col(void) {               // duyệt theo cột
-    for (int c = 0; c < C; c++)
-        for (int r = 0; r < R; r++)
-            sum += a[r][c];       // mỗi bước nhảy C*4 = 32 byte
+func byCol() { // duyệt theo cột «col»
+	for c := 0; c < C; c++ { «col»
+		for r := 0; r < R; r++ { «col»
+			sum += int64(a[r][c]) // mỗi bước nhảy C*4 = 32 byte «col,colacc»
+		}
+	}
 }
-`;
+
+// Cùng lý do: []struct{X, Y, Z float32} (AoS) chỉ đọc X vẫn kéo cả Y, Z lên cache;
+// struct{X, Y, Z []float32} (SoA) thì mỗi line toàn X.`,
+  },
+  node: {
+    file: 'layout.ts',
+    source: `// layout.ts: cùng phép tính, hai thứ tự duyệt
+const R = 4, C = 8;
+// number[][] là mảng của mảng, các hàng nằm rải rác trong heap.
+// Int32Array phẳng mới liền một khối: a[r*C + c] ở byte (r*C + c) * 4
+const a = new Int32Array(R * C); «array»
+let sum = 0;
+
+function byRow() {                  // duyệt theo hàng «row»
+  for (let r = 0; r < R; r++) «row»
+    for (let c = 0; c < C; c++) «row»
+      sum += a[r * C + c];          // địa chỉ tăng đều +4 byte «row,rowacc»
+}
+
+function byCol() {                  // duyệt theo cột «col»
+  for (let c = 0; c < C; c++) «col»
+    for (let r = 0; r < R; r++) «col»
+      sum += a[r * C + c];          // mỗi bước nhảy C*4 = 32 byte «col,colacc»
+}
+
+// Cùng lý do: mảng object {x, y, z} (AoS) chỉ đọc x vẫn kéo cả y, z lên;
+// ba Float32Array xs, ys, zs (SoA) thì mỗi line toàn x.`,
+  },
+  java: {
+    file: 'Layout.java',
+    source: `// Layout.java: cùng phép tính, hai thứ tự duyệt
+class Layout {
+  static final int R = 4, C = 8;
+  // int[][] là mảng của mảng: mỗi hàng là một object riêng trên heap.
+  // Mảng phẳng mới liền một khối: a[r*C + c] ở byte (r*C + c) * 4
+  static final int[] a = new int[R * C]; «array»
+  static long sum = 0;
+
+  static void byRow() {              // duyệt theo hàng «row»
+    for (int r = 0; r < R; r++) «row»
+      for (int c = 0; c < C; c++) «row»
+        sum += a[r * C + c];         // địa chỉ tăng đều +4 byte «row,rowacc»
+  }
+
+  static void byCol() {              // duyệt theo cột «col»
+    for (int c = 0; c < C; c++) «col»
+      for (int r = 0; r < R; r++) «col»
+        sum += a[r * C + c];         // mỗi bước nhảy C*4 = 32 byte «col,colacc»
+  }
+}
+// Cùng lý do: Point[] (AoS) là mảng tham chiếu tới object rải rác;
+// float[] xs, ys, zs (SoA) liền nhau và không có header object.`,
+  },
+  csharp: {
+    file: 'Layout.cs',
+    source: `// Layout.cs: cùng phép tính, hai thứ tự duyệt
+static class Layout
+{
+    const int R = 4, C = 8;
+    // int[,] là mảng chữ nhật thật: row-major, a[r, c] ở byte (r*C + c) * 4
+    // (int[][] thì là mảng của mảng, mỗi hàng một object riêng)
+    static readonly int[,] a = new int[R, C]; «array»
+    static long sum;
+
+    public static void ByRow()           // duyệt theo hàng «row»
+    {
+        for (int r = 0; r < R; r++) «row»
+            for (int c = 0; c < C; c++) «row»
+                sum += a[r, c];          // địa chỉ tăng đều +4 byte «row,rowacc»
+    }
+
+    public static void ByCol()           // duyệt theo cột «col»
+    {
+        for (int c = 0; c < C; c++) «col»
+            for (int r = 0; r < R; r++) «col»
+                sum += a[r, c];          // mỗi bước nhảy C*4 = 32 byte «col,colacc»
+    }
+}
+// Cùng lý do: struct Point[] (AoS) chỉ đọc X vẫn kéo cả Y, Z lên cache;
+// float[] Xs, Ys, Zs (SoA) thì mỗi line toàn X.`,
+  },
+  rust: {
+    file: 'layout.rs',
+    source: `// layout.rs: cùng phép tính, hai thứ tự duyệt
+const R: usize = 4;
+const C: usize = 8;
+
+// mảng cố định: row-major, a[r][c] ở byte (r*C + c) * 4
+// (Vec<Vec<i32>> thì mỗi hàng là một khối heap riêng)
+static A: [[i32; C]; R] = [[0; C]; R]; «array»
+
+fn by_row() -> i64 {                 // duyệt theo hàng «row»
+    let mut sum = 0; «row»
+    for r in 0..R { «row»
+        for c in 0..C { «row»
+            sum += A[r][c] as i64;   // địa chỉ tăng đều +4 byte «row,rowacc»
+        }
+    }
+    sum
+}
+
+fn by_col() -> i64 {                 // duyệt theo cột «col»
+    let mut sum = 0; «col»
+    for c in 0..C { «col»
+        for r in 0..R { «col»
+            sum += A[r][c] as i64;   // mỗi bước nhảy C*4 = 32 byte «col,colacc»
+        }
+    }
+    sum
+}
+// Cùng lý do: Vec<Point> (AoS) chỉ đọc x vẫn kéo cả y, z lên cache;
+// struct { xs: Vec<f32>, ys: Vec<f32> } (SoA) thì mỗi line toàn x.`,
+  },
+};
 
 const CACHE: CodeFile['variants'] = {
   go: {
@@ -250,20 +371,13 @@ fn access(sets: &mut [Vec<Way>], addr: usize, now: u64) -> &'static str {
   },
 };
 
-const finder = (src: string) => (needle: string) => {
-  const i = src.split('\n').findIndex((l) => l.includes(needle));
-  if (i < 0) throw new Error(`Không tìm thấy dòng: ${needle}`);
-  return i + 1;
-};
-const LC = finder(C_SRC);
-
 function build(inputs: Record<string, unknown>) {
   const trav = String(inputs.order ?? 'row') === 'col' ? 'col' : 'row';
   const assoc = String(inputs.assoc ?? 'direct') === '2way' ? '2way' : 'direct';
   const seq = order(trav);
   const cname = assoc === '2way' ? '2-way set associative (2 set × 2 way)' : 'direct-mapped (4 set × 1 way)';
-  const loopLines = trav === 'row' ? `${LC('void by_row')}-${LC('+4 byte')}` : `${LC('void by_col')}-${LC('32 byte')}`;
-  const accLine = trav === 'row' ? LC('+4 byte') : LC('32 byte');
+  const loopLines = trav === 'row' ? '@row' : '@col';
+  const accLine = trav === 'row' ? '@rowacc' : '@colacc';
 
   const r = recorder<S>({
     cur: null,
@@ -335,14 +449,16 @@ function build(inputs: Record<string, unknown>) {
       note: (
         <>
           <p>
-            RAM là một dãy byte một chiều. C, C++ và NumPy (mặc định) xếp mảng 2 chiều <b>hết hàng 0 rồi tới hàng 1</b> (row-major):{' '}
-            <code>a[r][c]</code> nằm ở byte <code>(r·8 + c)·4</code>. Java, JS, Go (<code>[][]int</code>) dùng "mảng của mảng": mỗi hàng
-            là một mảng liền nhau riêng, nên duyệt theo hàng vẫn là cách đúng. Fortran, MATLAB, R thì ngược lại (column-major).
+            RAM là một dãy byte một chiều. Mảng 2 chiều cố định (C, Go <code>[4][8]int32</code>, Rust <code>[[i32; 8]; 4]</code>, C#{' '}
+            <code>int[,]</code>, NumPy mặc định) xếp <b>hết hàng 0 rồi tới hàng 1</b> (row-major): <code>a[r][c]</code> nằm ở byte{' '}
+            <code>(r·8 + c)·4</code>. Java <code>int[][]</code>, JS <code>number[][]</code>, Go <code>[][]int</code> dùng "mảng của mảng":
+            mỗi hàng là một mảng liền nhau riêng, nên duyệt theo hàng vẫn là cách đúng (code mẫu Java/Node dùng mảng phẳng{' '}
+            <code>a[r*8 + c]</code> để có đúng bố cục này). Fortran, MATLAB, R thì ngược lại (column-major).
           </p>
           <p>Mỗi hàng 8 int = 32 B = đúng 2 cache line. Màu nền trong hình cho biết ô nào chung line.</p>
         </>
       ),
-      code: `layout.c:${LC('int a[R][C]')}`,
+      code: 'layout:@array',
     },
     () => {},
   );
@@ -405,7 +521,7 @@ function build(inputs: Record<string, unknown>) {
             <b>sang line khác</b> mỗi lần. Ba int còn lại trong line vừa nạp chưa được dùng ngay.
           </p>
         ),
-      code: `layout.c:${loopLines}`,
+      code: `layout:${loopLines}`,
     },
     () => {},
   );
@@ -516,7 +632,7 @@ function build(inputs: Record<string, unknown>) {
                 : `Có ${h} lần hit nhờ line còn nằm lại trong cache.`}
             </p>
           ),
-        code: `layout.c:${accLine}`,
+        code: `layout:${accLine}`,
         log: log.app(`${groupName}: ${m} miss, ${h} hit`),
       },
       () => {
@@ -575,7 +691,7 @@ function build(inputs: Record<string, unknown>) {
           </p>
         </>
       ),
-      code: `layout.c:${loopLines}`,
+      code: `layout:${loopLines}`,
       log: log.ok(`hit rate ${rate.toFixed(0)}%`),
     },
     () => {},
@@ -632,7 +748,7 @@ function View({ frame, inputs }: ViewProps<S>) {
       })}
 
       {/* Ma trận */}
-      <Box x={250} y={46} w={356} h={232} title="int a[4][8]" sub={trav === 'row' ? 'duyệt theo hàng →' : 'duyệt theo cột ↓'} tone="app" />
+      <Box x={250} y={46} w={356} h={232} title="a[4][8] · int32" sub={trav === 'row' ? 'duyệt theo hàng →' : 'duyệt theo cột ↓'} tone="app" />
       {Array.from({ length: ROWS }).map((_, r) =>
         Array.from({ length: COLS }).map((__, c) => {
           const lnx = lineOf(r, c);
@@ -997,7 +1113,7 @@ const lesson: Lesson<S> = {
   short: 'Cache',
   summary: 'Cache hit, miss, cache line và tính cục bộ. Vì sao duyệt mảng theo hàng nhanh hơn theo cột.',
   code: [
-    { name: 'layout.c', lang: 'c', source: C_SRC, caption: 'Cùng phép tính, hai thứ tự duyệt' },
+    { name: 'layout', lang: 'go', source: '', variants: LAYOUT, caption: 'Cùng phép tính, hai thứ tự duyệt' },
     { name: 'cache', lang: 'go', source: '', variants: CACHE, caption: 'Phần cứng tra cache thế nào (mô phỏng)' },
   ],
   inputs: [

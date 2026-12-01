@@ -1,9 +1,14 @@
 import type { CSSProperties, ReactNode } from 'react';
-import type { Lesson } from '../engine/types';
+import type { Lesson, Level } from '../engine/types';
 import { minutesOf } from '../lessons/courses';
 import { href } from '../router';
 
-export type JState = 'done' | 'next' | 'todo' | 'draft';
+/** done = đã xem hết mô phỏng; mastered = đã nắm (làm đúng mọi câu luyện tập của bài). */
+export type JState = 'mastered' | 'done' | 'next' | 'todo' | 'draft';
+
+/** A route-backed learning activity, such as a system repair challenge. */
+export interface JEntry { id: string; title: string; summary: string; href: string; minutes: number; level?: Level; meta?: string }
+type JLesson = ({ l: Lesson } | { entry: JEntry }) & { state: JState };
 
 export interface JRow {
   key: string;
@@ -15,13 +20,17 @@ export interface JRow {
   /** Màu của chặng (giá trị CSS, vd 'var(--c-net)'). */
   color: string;
   done: number;
+  /** Số bài đã nắm (chỉ có khi đăng nhập). */
+  mastered?: number;
   total: number;
-  groups: { title: string; lessons: { l: Lesson; state: JState }[] }[];
-  /** Nội dung thêm ở cuối thẻ (câu hỏi tự kiểm tra, mini project...). */
+  groups: { title: string; lessons: JLesson[] }[];
+  doneLabel?: string;
+  masteredLabel?: string;
+  /** Nội dung thêm ở cuối thẻ (câu hỏi luyện tập, mini project...). */
   extra?: ReactNode;
 }
 
-const MARK: Record<JState, string> = { done: '✓', next: '', todo: '', draft: '' };
+const MARK: Record<JState, string> = { mastered: '★', done: '✓', next: '', todo: '', draft: '' };
 
 /** Lộ trình dạng đường uốn lượn: mỗi chặng là một vòng tròn đánh số trên đường đi, nội dung so le hai bên. */
 export function Journey({ rows, showLevel = false }: { rows: JRow[]; /** Hiện nhãn cấp độ cạnh từng bài. */ showLevel?: boolean }) {
@@ -46,7 +55,8 @@ export function Journey({ rows, showLevel = false }: { rows: JRow[]; /** Hiện 
                 <h3>{r.title}</h3>
                 {r.desc && <p>{r.desc}</p>}
                 <span className="j-count">
-                  {r.done}/{r.total} bài
+                  {r.done}/{r.total} {r.doneLabel ?? 'đã xem'}
+                  {r.mastered !== undefined && <> · {r.mastered} {r.masteredLabel ?? 'đã nắm'}</>}
                 </span>
               </header>
               {r.groups.map((g) => (
@@ -56,17 +66,19 @@ export function Journey({ rows, showLevel = false }: { rows: JRow[]; /** Hiện 
                     {g.title}
                   </div>
                   <ul>
-                    {g.lessons.map(({ l, state }) => (
-                      <li key={l.id} className={`j-lesson is-${state}`}>
-                        <a href={href.lesson(l)} title={l.summary}>
+                    {g.lessons.map((item) => {
+                      const { state } = item;
+                      const entry: JEntry = 'entry' in item ? item.entry : { id: item.l.id, title: item.l.title, summary: item.l.summary, href: href.lesson(item.l), minutes: minutesOf(item.l), level: item.l.level };
+                      return <li key={entry.id} className={`j-lesson is-${state}`}>
+                        <a href={entry.href} title={entry.summary}>
                           <i className="j-dot">{MARK[state]}</i>
-                          <span className="j-title">{l.title}</span>
-                          {showLevel && l.level && <span className={`j-lvl lvl-${l.level.toLowerCase()}`}>{l.level}</span>}
+                          <span className="j-title">{entry.title}{entry.meta && <span className="j-entry-meta">{entry.meta}</span>}</span>
+                          {showLevel && entry.level && <span className={`j-lvl lvl-${entry.level.toLowerCase()}`}>{entry.level}</span>}
                           {state === 'next' && <span className="j-tag">Học tiếp</span>}
-                          {state === 'draft' ? <span className="j-tag is-soon">Sắp có</span> : <small>{minutesOf(l)}′</small>}
+                          {state === 'draft' ? <span className="j-tag is-soon">Sắp có</span> : <small>{entry.minutes}′</small>}
                         </a>
-                      </li>
-                    ))}
+                      </li>;
+                    })}
                   </ul>
                 </div>
               ))}

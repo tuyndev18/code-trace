@@ -858,7 +858,7 @@ function Explain() {
           đích có thể cạn cổng. Trên AWS, NAT Gateway giới hạn ~55.000 kết nối đồng thời tới mỗi đích.
         </li>
         <li>
-          <b>Log server chỉ thấy IP của proxy/NAT</b>: nếu có load balancer ở giữa, IP thật của client nằm ở header <code>X-Forwarded-For</code>.
+          <b>Log server chỉ thấy IP của proxy/NAT</b>: nếu có load balancer ở giữa, IP gốc có thể được proxy chuyển qua <code>X-Forwarded-For</code>. NAT thông thường không thêm header HTTP; chỉ tin header từ proxy đã được cấu hình tin cậy.
         </li>
       </ul>
 

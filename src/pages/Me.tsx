@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useMemo, useState } from 'react';
+import { masteredSet } from '../engine/mastery';
 import { loginUrl, logout, PROVIDER_LABEL, unlinkProvider, useAuth, type Provider } from '../engine/auth';
 import { LoginOptions, ProviderMark } from '../engine/AccountButton';
 import {
@@ -195,6 +196,18 @@ function Overview({ data, doneSet, reload }: { data: Summary; doneSet: Set<strin
         <GoalCard data={data} doneSet={doneSet} onSaved={reload} />
       </section>
 
+      <section className="me-card">
+        <h2>Phòng điều tra sự cố</h2>
+        <p className="muted">Tự chọn log, metrics và trace để tìm nguyên nhân. Lưu sổ điều tra, kiểm chứng cách sửa và nhận ca phù hợp với kết quả học của bạn.</p>
+        <a className="btn is-primary" href={href.incidents()}>Nhận ca điều tra →</a>
+      </section>
+
+      <section className="me-card">
+        <h2>Vận dụng: thử thách sửa hệ thống</h2>
+        <p className="muted">Tìm nút thắt, tối ưu trong ngân sách và kiểm chứng bằng số liệu. Lưu giả thuyết, thí nghiệm và giải thích vào tài khoản.</p>
+        <a className="btn is-primary" href={href.challenges()}>Mở phòng thực hành →</a>
+      </section>
+
       <section className="me-kpis">
         <div className="kpi" title={`${trackDone}/${track.length} bài cốt lõi của lộ trình`}>
           <Ring value={trackDone} total={track.length} size={54} stroke={6} />
@@ -324,10 +337,11 @@ function Badges({ data, doneSet }: { data: Summary; doneSet: Set<string> }) {
 /* ---------------- Tab Lộ trình: mỗi cấp độ một khối, mỗi chặng một hàng (thanh bài + chấm câu hỏi) ---------------- */
 function TrackProgress({ data, doneSet }: { data: Summary; doneSet: Set<string> }) {
   const state = new Map(data.practice.map((p) => [p.id, p]));
+  const mastered = masteredSet(state);
   return (
     <div className="me-levels">
       <p className="legend-row muted small">
-        <span>▬ bài đã học</span>
+        <span title="Đã xem: xem hết mô phỏng. Đã nắm: làm đúng mọi câu luyện tập của bài.">▬ đã xem · ★ đã nắm</span>
         <span>
           🎯 <MasteryLegend />
         </span>
@@ -336,6 +350,7 @@ function TrackProgress({ data, doneSet }: { data: Summary; doneSet: Set<string> 
         const phases = PHASES.filter((p) => p.level === lv.id);
         const core = phases.flatMap((p) => p.core);
         const d = core.filter((id) => doneSet.has(id)).length;
+        const m = core.filter((id) => mastered.has(id)).length;
         return (
           <section key={lv.id} className={`me-card me-level lvl-${lv.id.toLowerCase()}`}>
             <header title={lv.desc}>
@@ -344,14 +359,15 @@ function TrackProgress({ data, doneSet }: { data: Summary; doneSet: Set<string> 
                 <h2>{lv.id}</h2>
                 <small className="muted">{lv.years}</small>
               </div>
-              <span className="me-level-count">
-                {d}/{core.length}
+              <span className="me-level-count" title={`Đã xem ${d}/${core.length} · đã nắm ${m}/${core.length}`}>
+                {d}/{core.length} <small>★{m}</small>
               </span>
             </header>
             <ul className="phase-rows">
               {phases.map((p) => {
                 const ls = phaseLessons(p);
                 const pd = ls.filter((l) => doneSet.has(l.id)).length;
+                const pm = ls.filter((l) => mastered.has(l.id)).length;
                 const nextL = ls.find((l) => !l.draft && !doneSet.has(l.id));
                 return (
                   <li key={p.key} className={pd === ls.length ? 'is-done' : ''} title={p.outcome}>
@@ -360,8 +376,8 @@ function TrackProgress({ data, doneSet }: { data: Summary; doneSet: Set<string> 
                       <b>{p.title}</b>
                       <ProgressBar value={pd} total={ls.length} />
                     </span>
-                    <span className="phase-meta" title={`${pd}/${ls.length} bài`}>
-                      {pd}/{ls.length}
+                    <span className="phase-meta" title={`Đã xem ${pd}/${ls.length} · đã nắm ${pm}/${ls.length}`}>
+                      {pd}/{ls.length} <small>★{pm}</small>
                     </span>
                     <PhaseDots items={phaseItems(p.key)} state={state} today={data.today} />
                     {nextL ? (

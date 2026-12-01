@@ -1,5 +1,5 @@
 import type { ReactNode } from 'react';
-import type { Lesson, Tone, ViewProps } from '../engine/types';
+import type { CodeFile, Lesson, Tone, ViewProps } from '../engine/types';
 import { recorder, log } from '../engine/recorder';
 import type { LogEntry } from '../engine/types';
 import { Box, Html, Label, Pill, Stage, Wire } from '../viz/primitives';
@@ -52,58 +52,299 @@ const MODEL_NAME: Record<Model, string> = {
   poll: 'select / poll',
 };
 
-const BLOCKING_C = `// (1) Blocking, 1 thread: phục vụ lần lượt từng kết nối
-int fds[3] = {4, 5, 6};                  // đã accept() xong
-for (int i = 0; i < 3; i++) {
-  n = read(fds[i], buf, sizeof buf);     // ngủ tới khi fds[i] có dữ liệu
-  handle(buf, n);
-  write(fds[i], resp, len);
-}
+const BLOCKING: CodeFile['variants'] = {
+  go: {
+    file: 'blocking.go',
+    source: `// Go: conn.Read() trông như blocking nhưng chỉ goroutine ngủ;
+// bên dưới fd là non-blocking + netpoller (epoll). Ý tưởng vẫn y hệt.
+
+// (1) Blocking, 1 goroutine: phục vụ lần lượt từng kết nối
+buf := make([]byte, 4096)
+for _, c := range conns { // A, B, C đã Accept() xong «seq»
+	n, _ := c.Read(buf) // chờ tới khi c có dữ liệu «seq,read»
+	c.Write(handle(buf[:n])) «seq,reply»
+} «seq»
+
+// (2) Mỗi kết nối một goroutine
+func worker(c net.Conn) {
+	buf := make([]byte, 4096)
+	n, _ := c.Read(buf) // chỉ goroutine này chờ «wread»
+	c.Write(handle(buf[:n])) «wreply»
+} // goroutine kết thúc «wdone»
+
+for _, c := range conns {
+	go worker(c) // goroutine vài KB, không phải 1 OS thread (clone) mỗi kết nối «spawn»
+} «spawn»
+`,
+  },
+  node: {
+    file: 'blocking.ts',
+    source: `// Node không có read() chặn thread: libuv luôn bật O_NONBLOCK.
+// Nhưng "chờ nhầm kết nối" vẫn viết được bằng await tuần tự.
+
+// (1) Lần lượt từng kết nối: xong kết nối này mới tới kết nối sau
+for (const sock of socks) { // A, B, C đã accept xong «seq»
+  const [buf] = await once(sock, "data"); // chỉ chờ đúng sock này «seq,read»
+  sock.write(handle(buf)); «seq,reply»
+} «seq»
+
+// (2) Mỗi kết nối một tiến trình con (socket không gửi sang worker_threads được)
+// worker.ts
+process.on("message", async (_msg, sock: Socket) => {
+  const [buf] = await once(sock, "data"); // chỉ tiến trình này chờ «wread»
+  sock.end(handle(buf)); «wreply»
+  process.exit(0); // tiến trình kết thúc «wdone»
+});
+// server.ts
+for (const sock of socks)
+  fork("./worker.js").send("conn", sock); // fork(): clone + execve, fd chuyển qua IPC «spawn»
+`,
+  },
+  java: {
+    file: 'Blocking.java',
+    source: `// (1) Blocking, 1 thread: phục vụ lần lượt từng kết nối
+byte[] buf = new byte[4096];
+for (Socket s : socks) { // A, B, C đã accept() xong «seq»
+  int n = s.getInputStream().read(buf); // ngủ tới khi s có dữ liệu «seq,read»
+  s.getOutputStream().write(handle(buf, n)); «seq,reply»
+} «seq»
 
 // (2) Blocking + mỗi kết nối một thread
-void *worker(void *arg) {
-  int fd = (int)(intptr_t)arg;
-  n = read(fd, buf, sizeof buf);         // chỉ thread này ngủ
-  handle(buf, n);
-  write(fd, resp, len);
-  return NULL;
-}
-for (int i = 0; i < 3; i++)
-  pthread_create(&tid[i], NULL, worker, (void *)(intptr_t)fds[i]);
-`;
+void worker(Socket s) {
+  try (s) {
+    byte[] buf = new byte[4096];
+    int n = s.getInputStream().read(buf); // chỉ thread này ngủ «wread»
+    s.getOutputStream().write(handle(buf, n)); «wreply»
+  } catch (IOException e) { /* bỏ qua */ }
+} // thread kết thúc «wdone»
 
-const NONBLOCK_C = `// (3) Non-blocking + vòng lặp bận (busy loop)
-for (int i = 0; i < 3; i++)
-  fcntl(fds[i], F_SETFL, fcntl(fds[i], F_GETFL) | O_NONBLOCK);
-for (;;) {                               // không bao giờ ngủ
-  for (int i = 0; i < 3; i++) {
-    n = read(fds[i], buf, sizeof buf);
-    if (n < 0 && (errno == EAGAIN || errno == EWOULDBLOCK)) // chưa có gì
-      continue;
-    handle(buf, n);
-    write(fds[i], resp, len);
-  }
-}
-`;
+for (Socket s : socks)
+  new Thread(() -> worker(s)).start(); // platform thread: pthread_create → clone() «spawn»
+// Java 21: Thread.ofVirtual() rẻ như goroutine (bên dưới cũng là epoll)
+`,
+  },
+  csharp: {
+    file: 'Blocking.cs',
+    source: `// (1) Blocking, 1 thread: phục vụ lần lượt từng kết nối
+var buf = new byte[4096];
+foreach (var s in socks) { // A, B, C đã Accept() xong «seq»
+    int n = s.Receive(buf); // ngủ tới khi s có dữ liệu «seq,read»
+    s.Send(Handle(buf, n)); «seq,reply»
+} «seq»
 
-const POLL_C = `// (4) poll: nhờ kernel canh cả 3 fd, ngủ tới khi có fd sẵn sàng
-struct pollfd pfd[3] = {
-  { .fd = 4, .events = POLLIN },
-  { .fd = 5, .events = POLLIN },
-  { .fd = 6, .events = POLLIN },
+// (2) Blocking + mỗi kết nối một thread
+void Worker(Socket s) {
+    var buf = new byte[4096];
+    int n = s.Receive(buf); // chỉ thread này ngủ «wread»
+    s.Send(Handle(buf, n)); «wreply»
+} // thread kết thúc «wdone»
+
+foreach (var s in socks)
+    new Thread(() => Worker(s)).Start(); // pthread_create → clone() «spawn»
+`,
+  },
+  rust: {
+    file: 'blocking.rs',
+    source: `// (1) Blocking, 1 thread: phục vụ lần lượt từng kết nối
+let mut buf = [0u8; 4096];
+for s in streams.iter_mut() { // A, B, C đã accept() xong «seq»
+    let n = s.read(&mut buf)?; // ngủ tới khi s có dữ liệu «seq,read»
+    s.write_all(&handle(&buf[..n]))?; «seq,reply»
+} «seq»
+
+// (2) Blocking + mỗi kết nối một thread
+fn worker(mut s: TcpStream) -> io::Result<()> {
+    let mut buf = [0u8; 4096];
+    let n = s.read(&mut buf)?; // chỉ thread này ngủ «wread»
+    s.write_all(&handle(&buf[..n])) «wreply»
+} // thread kết thúc «wdone»
+
+for s in streams {
+    thread::spawn(move || worker(s)); // pthread_create → clone() «spawn»
+} «spawn»
+`,
+  },
 };
-for (;;) {
-  int ready = poll(pfd, 3, -1);          // kernel quét cả 3 fd: O(n)
-  for (int i = 0; i < 3; i++) {          // app cũng quét cả 3: O(n)
-    if (!(pfd[i].revents & POLLIN)) continue;
-    n = read(pfd[i].fd, buf, sizeof buf); // chắc chắn không chặn
-    handle(buf, n);
-    write(pfd[i].fd, resp, len);
+
+const NONBLOCK: CodeFile['variants'] = {
+  go: {
+    file: 'nonblock.go',
+    source: `// (3) Non-blocking + vòng lặp bận: tự gọi syscall, bỏ qua netpoller của Go
+files := make([]*os.File, len(conns))
+for i, c := range conns {
+	files[i], _ = c.(*net.TCPConn).File() // dup() ra fd riêng
+	syscall.SetNonblock(int(files[i].Fd()), true) // fcntl(F_SETFL, O_NONBLOCK) «setnb»
+}
+buf := make([]byte, 4096)
+for { // không bao giờ ngủ «loop»
+	for _, f := range files { «scan»
+		n, err := syscall.Read(int(f.Fd()), buf) «read»
+		if err == syscall.EAGAIN { // chưa có gì «eagain»
+			continue «eagain»
+		}
+		syscall.Write(int(f.Fd()), handle(buf[:n])) «reply»
+	}
+}
+`,
+  },
+  node: {
+    file: 'nonblock.ts',
+    source: `// (3) Non-blocking + vòng lặp bận
+// libuv đã bật O_NONBLOCK cho mọi socket; ta tự hỏi thay vì chờ sự kiện
+import { setImmediate } from "node:timers/promises";
+for (const s of socks) s.pause(); // tắt 'data', tự gọi read() «setnb»
+for (;;) { // không bao giờ ngủ «loop»
+  for (const s of socks) { «scan»
+    const buf = s.read(); «read»
+    if (buf === null) continue; // chưa có gì ≈ EAGAIN «eagain»
+    s.write(handle(buf)); «reply»
+  }
+  await setImmediate(); // nhường event loop 1 nhịp rồi hỏi lại ngay: vẫn đốt CPU «loop»
+}
+`,
+  },
+  java: {
+    file: 'NonBlock.java',
+    source: `// (3) Non-blocking + vòng lặp bận
+for (SocketChannel ch : chans)
+  ch.configureBlocking(false); // fcntl(F_SETFL, O_NONBLOCK) «setnb»
+ByteBuffer buf = ByteBuffer.allocate(4096);
+for (;;) { // không bao giờ ngủ «loop»
+  for (SocketChannel ch : chans) { «scan»
+    int n = ch.read(buf.clear()); «read»
+    if (n == 0) continue; // kernel trả EAGAIN, Java báo 0 byte «eagain»
+    ch.write(handle(buf.flip())); «reply»
   }
 }
-// select() giống hệt về ý tưởng nhưng dùng bitmask fd_set
-// (chỉ fd có số < FD_SETSIZE = 1024) và phải dựng lại trước mỗi lần gọi.
-`;
+`,
+  },
+  csharp: {
+    file: 'NonBlock.cs',
+    source: `// (3) Non-blocking + vòng lặp bận
+foreach (var s in socks)
+    s.Blocking = false; // fcntl(F_SETFL, O_NONBLOCK) «setnb»
+var buf = new byte[4096];
+while (true) { // không bao giờ ngủ «loop»
+    foreach (var s in socks) { «scan»
+        int n = s.Receive(buf, 0, buf.Length, SocketFlags.None, out SocketError err); «read»
+        if (err == SocketError.WouldBlock) continue; // EAGAIN: chưa có gì «eagain»
+        s.Send(Handle(buf, n)); «reply»
+    }
+}
+`,
+  },
+  rust: {
+    file: 'nonblock.rs',
+    source: `// (3) Non-blocking + vòng lặp bận
+for s in &streams {
+    s.set_nonblocking(true)?; // fcntl(F_SETFL, O_NONBLOCK) «setnb»
+}
+let mut buf = [0u8; 4096];
+loop { // không bao giờ ngủ «loop»
+    for s in streams.iter_mut() { «scan»
+        let n = match s.read(&mut buf) { «read»
+            Err(e) if e.kind() == ErrorKind::WouldBlock => continue, // EAGAIN «eagain»
+            r => r?,
+        };
+        s.write_all(&handle(&buf[..n]))?; «reply»
+    }
+}
+`,
+  },
+};
+
+const POLL: CodeFile['variants'] = {
+  go: {
+    file: 'poll.go',
+    source: `// (4) Go thường không viết thế này: mỗi kết nối 1 goroutine, netpoller (epoll)
+// canh hộ. Muốn thấy poll() thật thì gọi qua golang.org/x/sys/unix:
+pfd := make([]unix.PollFd, len(fds)) «register»
+for i, fd := range fds { «register»
+	pfd[i] = unix.PollFd{Fd: int32(fd), Events: unix.POLLIN} «register»
+} «register»
+buf := make([]byte, 4096)
+for {
+	unix.Poll(pfd, -1) // ngủ tới khi có fd sẵn sàng; kernel quét cả n fd: O(n) «wait»
+	for _, p := range pfd { // app cũng quét cả n: O(n) «scan»
+		if p.Revents&unix.POLLIN == 0 { «scan»
+			continue «scan»
+		}
+		n, _ := unix.Read(int(p.Fd), buf) // chắc chắn không chặn «read»
+		unix.Write(int(p.Fd), handle(buf[:n])) «reply»
+	}
+}
+`,
+  },
+  node: {
+    file: 'poll.ts',
+    source: `// (4) Node không gọi poll() trực tiếp: đăng ký callback, libuv canh hộ.
+// libuv dùng epoll trên Linux (không phải poll), nhưng cùng ý tưởng:
+// 1 thread, kernel báo fd nào sẵn sàng thì mới đọc.
+for (const s of socks) { «register»
+  s.on("data", (buf) => { // libuv thấy fd này đọc được → read() → gọi callback «scan,read»
+    s.write(handle(buf)); «reply»
+  }); «register»
+} «register»
+// Hết code đồng bộ: event loop ngủ trong epoll_wait() tới khi có fd sẵn sàng «wait»
+`,
+  },
+  java: {
+    file: 'PollLoop.java',
+    source: `// (4) Java NIO Selector: trên Linux là epoll (JDK rất cũ: poll)
+Selector sel = Selector.open();
+for (SocketChannel ch : chans) { «register»
+  ch.configureBlocking(false); «register»
+  ch.register(sel, SelectionKey.OP_READ); // ≈ { fd, POLLIN } «register»
+} «register»
+ByteBuffer buf = ByteBuffer.allocate(4096);
+for (;;) {
+  sel.select(); // ngủ tới khi có kênh sẵn sàng «wait»
+  var it = sel.selectedKeys().iterator(); // chỉ chứa kênh sẵn sàng (nhờ epoll) «scan»
+  while (it.hasNext()) { «scan»
+    var ch = (SocketChannel) it.next().channel(); «scan»
+    it.remove(); «scan»
+    ch.read(buf.clear()); // chắc chắn không chặn «read»
+    ch.write(handle(buf.flip())); «reply»
+  }
+}
+`,
+  },
+  csharp: {
+    file: 'PollLoop.cs',
+    source: `// (4) Socket.Select: .NET trên Linux gọi đúng poll() bên dưới
+var ready = new List<Socket>();
+var buf = new byte[4096];
+while (true) {
+    ready.Clear(); «register»
+    ready.AddRange(socks); // dựng lại danh sách mỗi lần, như mảng pollfd «register»
+    Socket.Select(ready, null, null, -1); // ngủ tới khi có socket đọc được «wait»
+    foreach (var s in ready) { // Select đã lọc (bên trong vẫn quét O(n)) «scan»
+        int n = s.Receive(buf); // chắc chắn không chặn «read»
+        s.Send(Handle(buf, n)); «reply»
+    }
+}
+`,
+  },
+  rust: {
+    file: 'poll.rs',
+    source: `// (4) mio::Poll: một thread canh nhiều socket (Linux: epoll, không phải poll)
+let mut poll = Poll::new()?;
+let mut events = Events::with_capacity(16);
+for (i, s) in streams.iter_mut().enumerate() { «register»
+    poll.registry().register(s, Token(i), Interest::READABLE)?; // ≈ { fd, POLLIN } «register»
+} «register»
+let mut buf = [0u8; 4096];
+loop {
+    poll.poll(&mut events, None)?; // ngủ tới khi có socket sẵn sàng «wait»
+    for ev in events.iter() { // chỉ các socket sẵn sàng «scan»
+        let s = &mut streams[ev.token().0]; «scan»
+        let n = s.read(&mut buf)?; // chắc chắn không chặn «read»
+        s.write_all(&handle(&buf[..n]))?; «reply»
+    }
+}
+`,
+  },
+};
 
 /** Số liệu cuối cùng của từng mô hình (khớp với mô phỏng). */
 const COMPARE: { m: Model; th: string; sys: string; spin: string; wait: string }[] = [
@@ -209,7 +450,7 @@ function build(inputs: Record<string, unknown>) {
             là <b>blocking</b>: nếu chưa có dữ liệu, <code>read()</code> không trả về mà cho thread ngủ.
           </p>
         ),
-        code: 'blocking.c:1-7',
+        code: 'blocking:@seq',
         log: log.app('for i in [4,5,6]: read(fds[i])'),
       },
       () => {
@@ -224,7 +465,7 @@ function build(inputs: Record<string, unknown>) {
         Thread gọi <code>read(4, buf, …)</code>. CPU chuyển sang kernel mode. Kernel nhìn recv buffer của fd 4: <b>rỗng</b>, A chưa gửi
         gì.
       </p>,
-      'blocking.c:4',
+      'blocking:@read',
       [log.os('read(4, …) → recv buffer rỗng')],
       (st) => {
         st.sys += 1;
@@ -242,7 +483,7 @@ function build(inputs: Record<string, unknown>) {
         </p>
         <p>Vấn đề: nó chỉ chờ <b>fd 4</b>. Nó không thể đồng thời chờ fd 5 hay fd 6.</p>
       </>,
-      'blocking.c:4',
+      'blocking:@read',
       [log.os('thread BLOCKED trên fd 4')],
       (st) => {
         sock(4).waiter = 'thread ngủ ở đây';
@@ -264,7 +505,7 @@ function build(inputs: Record<string, unknown>) {
           Hiện tượng này gọi là <b>head-of-line blocking</b>: một kết nối chậm chặn mọi kết nối phía sau.
         </p>
       </>,
-      'blocking.c:4',
+      'blocking:@read',
       [log.net('B → fd 5: request tới (không ai đọc)')],
       (st) => {
         arrive(1);
@@ -272,7 +513,7 @@ function build(inputs: Record<string, unknown>) {
         st.active = ['fd5', 'B'];
       },
     );
-    tick(2, 'CPU rảnh, B vẫn chờ', <p>Không có gì xảy ra. CPU nhàn rỗi, B đã chờ thêm một tick.</p>, 'blocking.c:4', [], (st) => {
+    tick(2, 'CPU rảnh, B vẫn chờ', <p>Không có gì xảy ra. CPU nhàn rỗi, B đã chờ thêm một tick.</p>, 'blocking:@read', [], (st) => {
       st.cpu[2] = 'idle';
       st.active = ['fd5'];
     });
@@ -280,7 +521,7 @@ function build(inputs: Record<string, unknown>) {
       3,
       'C gửi, cũng phải xếp hàng',
       <p>Request của C vào recv buffer fd 6. Giờ có hai request đã sẵn sàng mà server không phục vụ, vì nó đang chờ A.</p>,
-      'blocking.c:4',
+      'blocking:@read',
       [log.net('C → fd 6: request tới (không ai đọc)')],
       (st) => {
         arrive(3);
@@ -292,7 +533,7 @@ function build(inputs: Record<string, unknown>) {
       {
         title: 't = 4–5: vẫn chờ A',
         note: <p>Hai tick nữa trôi qua. CPU gần như 0%, nhưng B và C cứ chờ. Server "rảnh" mà chậm.</p>,
-        code: 'blocking.c:4',
+        code: 'blocking:@read',
       },
       () => {
         s.t = 5;
@@ -307,7 +548,7 @@ function build(inputs: Record<string, unknown>) {
       <p>
         Dữ liệu của A tới fd 4. Kernel thấy có thread trong hàng chờ của fd 4, đánh thức nó (BLOCKED → READY → RUNNING).
       </p>,
-      'blocking.c:4',
+      'blocking:@read',
       [log.net('A → fd 4: request tới'), log.os('wake thread (fd 4)')],
       (st) => {
         arrive(6);
@@ -322,7 +563,7 @@ function build(inputs: Record<string, unknown>) {
       <p>
         <code>read(4)</code> trả về request. Thread xử lý và <code>write(4, …)</code> trả lời. A không phải chờ chút nào (nó chính là kết nối đang được chờ).
       </p>,
-      'blocking.c:4-6',
+      'blocking:@read,@reply',
       [log.os('read(4) = 78, write(4) = 120'), log.ok('A xong')],
       (st) => {
         st.sys += 1;
@@ -338,7 +579,7 @@ function build(inputs: Record<string, unknown>) {
       <p>
         Dữ liệu B đã nằm sẵn từ t=1, nên <code>read(5)</code> trả về ngay. B được xử lý ở t=7: trễ <b>6 tick</b> vì phải chờ A.
       </p>,
-      'blocking.c:4-6',
+      'blocking:@read,@reply',
       [log.os('read(5) = 78, write(5) = 120'), log.warn('B xong, trễ 6 tick')],
       (st) => {
         st.sys += 2;
@@ -354,7 +595,7 @@ function build(inputs: Record<string, unknown>) {
       <p>
         Tương tự, C được xử lý ở t=8, trễ <b>5 tick</b>. Tổng cộng chỉ 6 system call, không lãng phí CPU, nhưng độ trễ tệ.
       </p>,
-      'blocking.c:4-6',
+      'blocking:@read,@reply',
       [log.os('read(6) = 78, write(6) = 120'), log.warn('C xong, trễ 5 tick')],
       (st) => {
         st.sys += 2;
@@ -374,7 +615,7 @@ function build(inputs: Record<string, unknown>) {
             chương trình phục vụ một kết nối tại một thời điểm, như script hay tool dòng lệnh.
           </p>
         ),
-        code: 'blocking.c:3-7',
+        code: 'blocking:@seq',
         log: log.warn('1 kết nối chậm chặn tất cả'),
       },
       () => {
@@ -392,8 +633,13 @@ function build(inputs: Record<string, unknown>) {
         note: (
           <>
             <p>
-              Sửa lỗi của mô hình 1 bằng cách cho mỗi kết nối một thread riêng. Thread chính gọi <code>pthread_create</code> ba lần (mỗi lần
-              là system call <code>clone</code>). Mỗi worker chỉ lo một fd và được phép chặn thoải mái.
+              Sửa lỗi của mô hình 1 bằng cách cho mỗi kết nối một thread riêng. Code tạo ba thread (<code>new Thread</code>,{' '}
+              <code>thread::spawn</code>…; bên dưới mỗi lần là system call <code>clone</code>). Mỗi worker chỉ lo một fd và được phép chặn
+              thoải mái.
+            </p>
+            <p className="muted">
+              Go tạo goroutine thay cho thread: rẻ hơn nhiều, runtime ghép chúng lên vài OS thread và dùng epoll bên dưới. Node không chia
+              socket cho thread được nên dùng tiến trình con.
             </p>
             <p className="muted">
               Đây là mô hình kinh điển của Apache MPM worker (prefork thì dùng tiến trình thay cho thread), Tomcat/Java Servlet cổ điển,
@@ -401,7 +647,7 @@ function build(inputs: Record<string, unknown>) {
             </p>
           </>
         ),
-        code: 'blocking.c:17-18',
+        code: 'blocking:@spawn',
         log: log.os('clone() × 3 → T1, T2, T3'),
       },
       () => {
@@ -420,7 +666,7 @@ function build(inputs: Record<string, unknown>) {
         T1, T2, T3 lần lượt gọi <code>read()</code> trên fd của mình. Cả ba recv buffer đều rỗng, nên kernel cho cả ba ngủ, mỗi thread trong
         hàng chờ của <b>socket riêng</b>. CPU rảnh.
       </p>,
-      'blocking.c:12',
+      'blocking:@wread',
       [log.os('T1 read(4), T2 read(5), T3 read(6) → cả ba BLOCKED')],
       (st) => {
         st.sys += 3;
@@ -440,7 +686,7 @@ function build(inputs: Record<string, unknown>) {
         t,
         `${w} gửi: kernel đánh thức đúng ${tid}`,
         <p>{notes[0]}</p>,
-        'blocking.c:12',
+        'blocking:@wread',
         [log.net(`${w} → fd ${FD[w]}: request tới`), log.os(`wake ${tid}`)],
         (st) => {
           arrive(t);
@@ -454,7 +700,7 @@ function build(inputs: Record<string, unknown>) {
         t,
         `${tid} xử lý ${w} ngay`,
         <p>{notes[1]}</p>,
-        'blocking.c:12-14',
+        'blocking:@wread,@wreply',
         [log.os(`${tid}: read(${FD[w]}) = 78, write(${FD[w]}) = 120`), log.ok(`${w} xong, không phải chờ`)],
         (st) => {
           st.sys += 1;
@@ -471,7 +717,7 @@ function build(inputs: Record<string, unknown>) {
       'Request của B vào recv buffer fd 5. Trong hàng chờ của fd 5 có T2, nên kernel đánh thức T2 và chỉ T2. T1, T3 vẫn ngủ yên.',
       'T2 đọc, xử lý, trả lời. B không phải chờ ai. Scheduler của OS lo việc chia CPU giữa các thread (bài Lập lịch CPU).',
     ]);
-    tick(2, 'Yên lặng', <p>Hai thread còn lại ngủ. CPU rảnh, không lãng phí gì.</p>, 'blocking.c:12', [], (st) => {
+    tick(2, 'Yên lặng', <p>Hai thread còn lại ngủ. CPU rảnh, không lãng phí gì.</p>, 'blocking:@wread', [], (st) => {
       st.cpu[2] = 'idle';
       st.active = [];
       st.op = 'T1, T3 đang ngủ';
@@ -484,7 +730,7 @@ function build(inputs: Record<string, unknown>) {
       {
         title: 't = 4–5: chỉ còn T1 chờ A',
         note: <p>T1 vẫn ngủ chờ A. Không sao: nó chỉ chặn chính nó.</p>,
-        code: 'blocking.c:12',
+        code: 'blocking:@wread',
       },
       () => {
         s.t = 5;
@@ -499,7 +745,7 @@ function build(inputs: Record<string, unknown>) {
       {
         title: 't = 7–8: các worker kết thúc',
         note: <p>Độ trễ tuyệt vời, CPU không phí. Tổng 9 system call (gồm 3 lần clone). Vậy giá phải trả nằm ở đâu?</p>,
-        code: 'blocking.c:15',
+        code: 'blocking:@wdone',
       },
       () => {
         s.t = 8;
@@ -524,7 +770,7 @@ function build(inputs: Record<string, unknown>) {
             </p>
           </>
         ),
-        code: 'blocking.c:17-18',
+        code: 'blocking:@spawn',
         log: log.warn('10k kết nối → 10k thread, ~10k stack'),
       },
       () => {
@@ -541,10 +787,11 @@ function build(inputs: Record<string, unknown>) {
         note: (
           <p>
             Bật cờ <code>O_NONBLOCK</code> cho cả ba socket. Từ giờ <code>read()</code> <b>không bao giờ ngủ</b>: có dữ liệu thì trả về, chưa
-            có thì trả <code>-1</code> và đặt <code>errno = EAGAIN</code> ("thử lại sau"). Một thread duy nhất đi vòng quanh hỏi từng fd.
+            có thì kernel trả <code>EAGAIN</code> ("thử lại sau"; Java báo 0 byte, C#/Rust báo <code>WouldBlock</code>, Node trả{' '}
+            <code>null</code>). Một thread duy nhất đi vòng quanh hỏi từng fd.
           </p>
         ),
-        code: 'nonblock.c:2-3',
+        code: 'nonblock:@setnb',
         log: log.os('fcntl(F_GETFL) + fcntl(F_SETFL, O_NONBLOCK) × 3 fd'),
       },
       () => {
@@ -564,7 +811,7 @@ function build(inputs: Record<string, unknown>) {
             <code>read(4)</code> vào kernel, thấy recv buffer rỗng và trả về ngay <code>EAGAIN</code>. Một system call đi vào kernel và đi ra
             tay không. Code <code>continue</code> sang fd tiếp theo.
           </p>,
-          'nonblock.c:6-8',
+          'nonblock:@read,@eagain',
           [log.os('read(4) = -1 EAGAIN')],
           (st) => {
             st.sys += 1;
@@ -580,7 +827,7 @@ function build(inputs: Record<string, unknown>) {
             Cả ba đều chưa có gì: 3 system call vô ích. Vòng <code>for(;;)</code> lặp lại ngay, không nghỉ. Thread luôn ở trạng thái
             RUNNING, chiếm trọn một lõi CPU.
           </p>,
-          'nonblock.c:4-8',
+          'nonblock:@loop,@scan,@read,@eagain',
           [log.os('read(5) = -1 EAGAIN'), log.os('read(6) = -1 EAGAIN')],
           (st) => {
             st.sys += 2;
@@ -607,7 +854,7 @@ function build(inputs: Record<string, unknown>) {
           ) : (
             <p>Lại một vòng hỏi thăm vô ích. CPU 100%, công việc có ích: 0.</p>
           ),
-          'nonblock.c:5-8',
+          'nonblock:@scan,@read,@eagain',
           [log.os('read(4,5,6) = -1 EAGAIN × 3')],
           (st) => {
             st.sys += 3;
@@ -627,7 +874,7 @@ function build(inputs: Record<string, unknown>) {
             Request của {w} vào fd {FD[w]}. Ở vòng hỏi tiếp theo, <code>read({FD[w]})</code> trả về dữ liệu; thread xử lý và{' '}
             <code>write()</code> trả lời. Độ trễ gần 0, nhưng hai fd còn lại vẫn bị hỏi và trả EAGAIN.
           </p>,
-          'nonblock.c:6-10',
+          'nonblock:@read,@eagain,@reply',
           [log.net(`${w} → fd ${FD[w]}`), log.os(`read(${FD[w]}) = 78, write(${FD[w]}) = 120`), log.os('2 lần EAGAIN')],
           (st) => {
             arrive(t);
@@ -658,7 +905,7 @@ function build(inputs: Record<string, unknown>) {
             </p>
           </>
         ),
-        code: 'nonblock.c:4-11',
+        code: 'nonblock:@loop,@scan,@read,@eagain,@reply',
         log: log.warn(`${r.state.eagain} EAGAIN, CPU quay vòng`),
       },
       () => {
@@ -680,11 +927,11 @@ function build(inputs: Record<string, unknown>) {
             </p>
             <p className="muted">
               <code>select()</code> (1983) và <code>poll()</code> (1986) cùng ý tưởng; select chỉ nhận fd có số nhỏ hơn 1024 (FD_SETSIZE),
-              poll bỏ giới hạn đó.
+              poll bỏ giới hạn đó. .NET <code>Socket.Select</code> gọi đúng poll(); Java Selector, mio và libuv cùng ý tưởng nhưng dùng epoll.
             </p>
           </>
         ),
-        code: 'poll.c:2-6',
+        code: 'poll:@register',
         log: log.app('pfd = [{4,POLLIN},{5,POLLIN},{6,POLLIN}]'),
       },
       () => {
@@ -702,7 +949,7 @@ function build(inputs: Record<string, unknown>) {
         </p>
         <p>Thread ngủ thật sự: CPU không bị đốt như mô hình 3.</p>
       </>,
-      'poll.c:8',
+      'poll:@wait',
       [log.os('poll([4,5,6]) → quét 3 fd, 0 sẵn sàng → ngủ')],
       (st) => {
         st.sys += 1;
@@ -734,7 +981,7 @@ function build(inputs: Record<string, unknown>) {
             Request của {w} vào fd {FD[w]}. Thread thức, kernel lại quét đủ 3 fd để biết là fd {FD[w]}.
           </p>
         ),
-        'poll.c:8',
+        'poll:@wait',
         [log.net(`${w} → fd ${FD[w]}`), log.os(`poll() thức → quét 3 fd → ready = 1 (fd ${FD[w]})`)],
         (st) => {
           arrive(t);
@@ -766,7 +1013,7 @@ function build(inputs: Record<string, unknown>) {
             Duyệt mảng, gặp fd {FD[w]}, read/handle/write, rồi <code>poll()</code> lại (thêm 3 lần kiểm tra).
           </p>
         ),
-        'poll.c:9-13',
+        'poll:@scan,@read,@reply',
         [log.os(`read(${FD[w]}) = 78, write(${FD[w]}) = 120`), log.ok(`${w} xong`), log.os('poll() → quét 3 fd → ngủ')],
         (st) => {
           st.sys += 3;
@@ -781,7 +1028,7 @@ function build(inputs: Record<string, unknown>) {
       );
     };
     wake('B', 1, true);
-    tick(2, 'Ngủ yên', <p>Thread ngủ trong poll(). CPU rảnh.</p>, 'poll.c:8', [], (st) => {
+    tick(2, 'Ngủ yên', <p>Thread ngủ trong poll(). CPU rảnh.</p>, 'poll:@wait', [], (st) => {
       clearScan();
       st.cpu[2] = 'idle';
       st.op = 'ngủ trong poll()';
@@ -789,7 +1036,7 @@ function build(inputs: Record<string, unknown>) {
     });
     wake('C', 3, false);
     r.step(
-      { title: 't = 4–5: ngủ chờ', note: <p>Không có việc, không tốn CPU, không tốn system call.</p>, code: 'poll.c:8' },
+      { title: 't = 4–5: ngủ chờ', note: <p>Không có việc, không tốn CPU, không tốn system call.</p>, code: 'poll:@wait' },
       () => {
         clearScan();
         s.t = 5;
@@ -808,7 +1055,7 @@ function build(inputs: Record<string, unknown>) {
             <b>{r.state.checks}</b> lần để tìm ra đúng 3 sự kiện.
           </p>
         ),
-        code: 'poll.c:8',
+        code: 'poll:@wait',
       },
       () => {
         clearScan();
@@ -834,7 +1081,7 @@ function build(inputs: Record<string, unknown>) {
             </p>
           </>
         ),
-        code: 'poll.c:8-9',
+        code: 'poll:@wait,@scan',
         log: log.warn('poll: O(số fd) mỗi lần gọi'),
       },
       () => {
@@ -1202,9 +1449,9 @@ const lesson: Lesson<S> = {
   summary:
     'Phục vụ nhiều kết nối: mỗi kết nối một thread, vòng lặp non-blocking, hay hỏi kernel bằng select/poll. So sánh chi phí từng cách.',
   code: [
-    { name: 'blocking.c', lang: 'c', source: BLOCKING_C, caption: 'Mô hình 1 và 2: socket blocking' },
-    { name: 'nonblock.c', lang: 'c', source: NONBLOCK_C, caption: 'Mô hình 3: O_NONBLOCK + vòng lặp bận' },
-    { name: 'poll.c', lang: 'c', source: POLL_C, caption: 'Mô hình 4: poll (select tương tự)' },
+    { name: 'blocking', lang: 'go', source: '', variants: BLOCKING, caption: 'Mô hình 1 và 2: socket blocking' },
+    { name: 'nonblock', lang: 'go', source: '', variants: NONBLOCK, caption: 'Mô hình 3: O_NONBLOCK + vòng lặp bận' },
+    { name: 'poll', lang: 'go', source: '', variants: POLL, caption: 'Mô hình 4: poll (select tương tự)' },
   ],
   inputs: [
     {

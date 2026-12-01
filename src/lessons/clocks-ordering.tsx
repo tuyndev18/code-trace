@@ -805,7 +805,8 @@ function build(inputs: Record<string, unknown>) {
             <>
               <p>
                 HLC giữ được nhân quả (bút không mất) và vẫn gần giờ thật (lệch tối đa bằng độ lệch đồng hồ lớn nhất), nên dùng làm timestamp
-                cho MVCC và đọc snapshot rất tốt: CockroachDB, YugabyteDB, MongoDB (cluster time) đều dùng. Nó gói gọn trong 64 bit.
+                cho MVCC và đọc snapshot: CockroachDB, YugabyteDB, MongoDB (cluster time) dùng các biến thể. HLC có thể đóng gói trong 64 bit,
+                nhưng kích thước tuỳ implementation; CockroachDB dùng wall time 64 bit và logical counter 32 bit.
               </p>
               <p>
                 Nhưng như mọi thứ tự toàn phần, nó không cho biết hai lần ghi là đồng thời. Muốn không mất <code>mũ</code>, cần vector clock,
@@ -1113,7 +1114,7 @@ function Explain() {
             <td>8 byte</td>
             <td>8 byte</td>
             <td>O(số node)</td>
-            <td>8 byte</td>
+            <td>Tuỳ cách mã hoá (vd 64 + 32 bit)</td>
           </tr>
           <tr>
             <td>Gần giờ thật</td>
@@ -1210,7 +1211,8 @@ node_timex_sync_status             # 0 = không đồng bộ`}</code>
           biết nhau: đồng thời. Hệ thống giữ cả hai (siblings) cho ứng dụng gộp.
         </li>
         <li>
-          <b>HLC là gì, ai dùng?</b> Lamport kết hợp giờ vật lý: tôn trọng nhân quả, gần giờ thật, vừa 64 bit. CockroachDB, YugabyteDB, MongoDB.
+          <b>HLC là gì, ai dùng?</b> Lamport kết hợp giờ vật lý: tôn trọng nhân quả, gần giờ thật; kích thước phụ thuộc cách mã hoá.
+          CockroachDB, YugabyteDB, MongoDB dùng các biến thể, không có bảo đảm mọi implementation đều vừa 64 bit.
         </li>
       </ul>
       <p>

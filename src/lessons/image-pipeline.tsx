@@ -2140,7 +2140,7 @@ rabbitmqctl list_consumers queue_name channel_pid prefetch_count ack_required
 k6 run --vus 200 --duration 10m upload.js
 
 # Giết một worker giữa chừng, xem message unacked quay lại
-kubectl delete pod -l app=image-worker --field-selector=status.phase=Running --wait=false | head -1
+kubectl get pod -l app=image-worker --field-selector=status.phase=Running -o name | head -1 | xargs -r kubectl delete --wait=false
 rabbitmqctl list_queues name messages_ready messages_unacknowledged
 
 # Tạo ảnh bom 30000x30000 (PNG một màu nén rất nhỏ) để thử lớp 1 và lớp 2

@@ -1286,14 +1286,15 @@ function Explain() {
         </li>
         <li>
           Bộ nhớ tăng mãi không giảm (rò rỉ trong ngôn ngữ có GC): cache <code>Map</code> không giới hạn, mảng/biến toàn cục, event listener
-          quên <code>removeListener</code>, <code>setInterval</code> không <code>clear</code>, closure giữ biến lớn, promise treo không bao
-          giờ resolve. GC không giúp được vì các object này vẫn <b>đi tới được</b> từ root. Dùng LRU có giới hạn; dữ liệu gắn kèm object thì dùng tham chiếu
+          quên <code>removeListener</code>, <code>setInterval</code> không <code>clear</code>, closure hoặc promise treo còn được root giữ.
+          Promise chưa resolve tự nó không ngăn GC nếu đã hết đường tham chiếu. Dùng LRU có giới hạn; dữ liệu gắn kèm object thì dùng tham chiếu
           yếu (<code>WeakMap</code> ở JS, <code>WeakHashMap</code> ở Java, <code>ConditionalWeakTable</code> ở .NET, <code>weak.Pointer</code>{' '}
           ở Go 1.24+).
         </li>
         <li>
-          Container bị <code>OOMKilled</code>: heap V8 mặc định không biết giới hạn của container. Đặt <code>--max-old-space-size</code> khoảng
-          70–80% memory limit, chừa chỗ cho stack, Buffer và native. Với JVM: <code>-Xmx</code> hoặc <code>-XX:MaxRAMPercentage=75</code>; Go:{' '}
+          Container bị <code>OOMKilled</code>: Node hiện đại có tính giới hạn cgroup khi chọn heap mặc định, nhưng heap không bao gồm mọi RAM
+          của tiến trình. Đặt <code>--max-old-space-size</code> theo số đo, chừa chỗ cho stack, Buffer và native; 70–80% chỉ là điểm bắt đầu.
+          Với JVM: <code>-Xmx</code> hoặc <code>-XX:MaxRAMPercentage=75</code>; Go:{' '}
           <code>GOMEMLIMIT</code>; .NET: <code>DOTNET_GCHeapHardLimitPercent</code>.
         </li>
         <li>

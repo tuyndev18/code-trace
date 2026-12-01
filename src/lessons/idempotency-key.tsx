@@ -66,12 +66,14 @@ func Pay(order *Order) (*Payment, error) { «pay»
 			continue
 		}
 		if res.StatusCode == 409 { // lần trước đang chạy
+			res.Body.Close() // trả connection về pool trước khi chờ retry
 			sec, _ := strconv.Atoi(res.Header.Get("Retry-After"))
 			time.Sleep(time.Duration(sec) * time.Second)
 			continue
 		}
 		var p Payment // 201: mới hoặc replay
-		return &p, json.NewDecoder(res.Body).Decode(&p)
+		err = json.NewDecoder(res.Body).Decode(&p); res.Body.Close()
+		return &p, err
 	}
 	return nil, errors.New("hết lượt thử")
 }
@@ -193,17 +195,23 @@ const PAYMENTS: CodeFile['variants'] = {
 func createPayment(w http.ResponseWriter, r *http.Request) {
 	key := r.Header.Get("Idempotency-Key")
 	if key == "" { legacyPayment(w, r); return } // ❌ không key: không biết là retry «noKey»
-	raw, _ := io.ReadAll(r.Body)
+	ctx := r.Context()
+	raw, err := io.ReadAll(r.Body)
+	if err != nil { http.Error(w, "invalid body", 400); return }
 	hash := fmt.Sprintf("%x", sha256.Sum256(raw)) «hash»
-	var req PayReq; json.Unmarshal(raw, &req); uid := userID(r)
+	var req PayReq
+	if json.Unmarshal(raw, &req) != nil { http.Error(w, "invalid JSON", 400); return }
+	uid := userID(r) // trước bước này: xác thực, kiểm sở hữu đơn và giá từ server
 
 	// 1) Giành quyền xử lý: UNIQUE (user_id, key) → chỉ MỘT request chèn được
-	tag, _ := db.Exec(ctx, \`INSERT INTO idempotency_keys (user_id, key, request_hash, status) «claim»
+	tag, err := db.Exec(ctx, \`INSERT INTO idempotency_keys (user_id, key, request_hash, status) «claim»
 		VALUES ($1, $2, $3, 'processing') ON CONFLICT (user_id, key) DO NOTHING\`, uid, key, hash) «claim»
+	if err != nil { http.Error(w, "database unavailable", 503); return }
 	if tag.RowsAffected() == 0 { // 2) key đã tồn tại «exists»
 		var k KeyRow
-		db.QueryRow(ctx, "SELECT request_hash, status, response_code, response_body FROM idempotency_keys WHERE user_id = $1 AND key = $2", uid, key). «exists»
+		err = db.QueryRow(ctx, "SELECT request_hash, status, response_code, response_body FROM idempotency_keys WHERE user_id = $1 AND key = $2", uid, key). «exists»
 			Scan(&k.Hash, &k.Status, &k.Code, &k.Body) «exists»
+		if err != nil { http.Error(w, "lookup failed", 503); return }
 		switch {
 		case k.Hash != hash: // cùng key, khác nội dung «mismatch»
 			writeJSON(w, 422, map[string]string{"error": "key_reused"}) «mismatch»
@@ -216,13 +224,19 @@ func createPayment(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	// 3) Lần đầu tiên: làm thật, và chuyển key cho cả PSP
-	charge, _ := psp.Charges.Create(req.Amount, req.Card, key) // idempotency key của PSP «charge»
-	tx, _ := db.Begin(ctx) // kết quả + response lưu trong CÙNG transaction «tx»
+	pspKey := fmt.Sprintf("pay:%d:%s", uid, key) // scope giống (user_id, key), key đầu vào là UUID
+	charge, err := psp.Charges.Create(req.Amount, req.Card, pspKey) // idempotency key của PSP «charge»
+	if err != nil { http.Error(w, "payment pending reconciliation", 503); return } // giữ key khi chưa rõ kết quả
+	tx, err := db.Begin(ctx) // kết quả + response lưu trong CÙNG transaction «tx»
+	if err != nil { http.Error(w, "payment pending reconciliation", 503); return }
+	defer tx.Rollback(ctx)
 	var p Payment
-	tx.QueryRow(ctx, "INSERT INTO payments (user_id, order_id, amount, psp_charge) VALUES ($1, $2, $3, $4) RETURNING id, order_id, amount", «tx»
+	err = tx.QueryRow(ctx, "INSERT INTO payments (user_id, order_id, amount, psp_charge) VALUES ($1, $2, $3, $4) RETURNING id, order_id, amount", «tx»
 		uid, req.OrderID, req.Amount, charge.ID).Scan(&p.ID, &p.OrderID, &p.Amount) «tx»
-	tx.Exec(ctx, "UPDATE idempotency_keys SET status = 'completed', response_code = 201, response_body = $3 WHERE user_id = $1 AND key = $2", uid, key, p) «tx»
-	tx.Commit(ctx) «tx»
+	if err != nil { http.Error(w, "payment pending reconciliation", 503); return }
+	_, err = tx.Exec(ctx, "UPDATE idempotency_keys SET status = 'completed', response_code = 201, response_body = $3 WHERE user_id = $1 AND key = $2", uid, key, p) «tx»
+	if err != nil { http.Error(w, "payment pending reconciliation", 503); return }
+	if tx.Commit(ctx) != nil { http.Error(w, "commit outcome unknown", 503); return } «tx»
 	writeJSON(w, 201, p) «respond»
 }
 
@@ -268,7 +282,7 @@ app.post("/payments", async (req, res) => {
   // 3) Lần đầu tiên: làm thật, và chuyển key cho cả PSP
   const charge = await psp.charges.create( «charge»
     { amount: req.body.amount, source: req.body.card }, «charge»
-    { idempotencyKey: key }); «charge»
+    { idempotencyKey: \`pay:\${req.user.id}:\${key}\` }); «charge»
   const payment = await db.tx(async (t) => {         // kết quả + response lưu «tx»
     const p = await t.one(                            // trong CÙNG transaction «tx»
       "INSERT INTO payments (user_id, order_id, amount, psp_charge) VALUES ($1, $2, $3, $4) RETURNING *", «tx»
@@ -315,7 +329,7 @@ ResponseEntity<?> create(@RequestHeader(value = "Idempotency-Key", required = fa
   }
   // 3) Lần đầu tiên: làm thật, và chuyển key cho cả PSP (Stripe-java: RequestOptions)
   Charge charge = psp.charges().create(req.amount(), req.card(), RequestOptions.builder() «charge»
-      .setIdempotencyKey(key).build()); «charge»
+      .setIdempotencyKey("pay:" + user.id() + ":" + key).build()); «charge»
   Payment payment = txTemplate.execute(st -> {        // kết quả + response lưu trong CÙNG transaction «tx»
     Payment p = jdbc.queryForObject("INSERT INTO payments (user_id, order_id, amount, psp_charge) VALUES (?, ?, ?, ?) RETURNING *", «tx»
         PAYMENT_ROW, user.id(), req.orderId(), req.amount(), charge.getId()); «tx»
@@ -361,7 +375,7 @@ app.MapPost("/payments", async (HttpRequest http, NpgsqlConnection db, ClaimsPri
     }
     // 3) Lần đầu tiên: làm thật, và chuyển key cho cả PSP (Stripe.net: RequestOptions)
     var charge = await psp.CreateAsync(new ChargeCreateOptions { Amount = req.Amount, Source = req.Card }, «charge»
-        new RequestOptions { IdempotencyKey = key }); «charge»
+        new RequestOptions { IdempotencyKey = $"pay:{uid}:{key}" }); «charge»
     await using var tx = await db.BeginTransactionAsync();   // kết quả + response lưu trong CÙNG transaction «tx»
     var p = await db.QuerySingleAsync<Payment>("INSERT INTO payments (user_id, order_id, amount, psp_charge) VALUES (@uid, @OrderId, @Amount, @cid) RETURNING *", «tx»
         new { uid, req.OrderId, req.Amount, cid = charge.Id }, tx); «tx»
@@ -407,7 +421,8 @@ async fn create_payment(State(st): State<App>, user: User, headers: HeaderMap, r
         return (code, [("Idempotent-Replayed", "true")], Json(k.response_body)).into_response(); // trả lại y hệt «replay»
     }
     // 3) Lần đầu tiên: làm thật, và chuyển key cho cả PSP
-    let charge = st.psp.create_charge(req.amount, &req.card, Some(key)).await.unwrap(); «charge»
+    let psp_key = format!("pay:{}:{}", user.id, key); // scope giống kho key của API
+    let charge = st.psp.create_charge(req.amount, &req.card, Some(&psp_key)).await.unwrap(); «charge»
     let mut tx = st.db.begin().await.unwrap(); // kết quả + response lưu trong CÙNG transaction «tx»
     let p: Payment = sqlx::query_as("INSERT INTO payments (user_id, order_id, amount, psp_charge) VALUES ($1, $2, $3, $4) RETURNING *") «tx»
         .bind(user.id).bind(&req.order_id).bind(req.amount).bind(&charge.id).fetch_one(&mut *tx).await.unwrap(); «tx»
@@ -445,11 +460,11 @@ CREATE TABLE payments (
   user_id     bigint NOT NULL,
   order_id    text   NOT NULL,
   amount      bigint NOT NULL,
-  psp_charge  text   NOT NULL
+  psp_charge  text   NOT NULL UNIQUE
 );
 
--- TTL 24 giờ: dọn định kỳ (cron / pg_cron), key cũ coi như chưa từng có
-DELETE FROM idempotency_keys WHERE created_at < now() - interval '24 hours';
+-- TTL ví dụ: chỉ dọn key hoàn tất; processing cần worker đối soát riêng
+DELETE FROM idempotency_keys WHERE status = 'completed' AND created_at < now() - interval '24 hours';
 `;
 
 /* ---------------- Kịch bản ---------------- */
@@ -1037,18 +1052,17 @@ function build(inputs: Record<string, unknown>) {
         note: (
           <>
             <p>
-              Bảng key không thể phình mãi. Một job định kỳ xoá key quá <b>24 giờ</b> (Stripe cũng giữ 24 giờ). Sau đó cùng key được coi
+              Bảng key không thể phình mãi. Trong ví dụ, job dọn key <b>đã hoàn tất</b> sau 24 giờ; key processing được giữ để đối soát. Stripe API v1 cho phép dọn key sau ít nhất 24 giờ. Sau khi bị xoá, cùng key được coi
               như request mới. Vì vậy retry phải xảy ra trong khoảng TTL; quá hạn thì client nên hỏi trạng thái đơn (
               <code>GET /orders/A17</code>) thay vì gửi lại POST mù quáng.
             </p>
             <p>
-              Key ở trạng thái <b>processing</b> quá lâu (worker chết giữa chừng) cần được xử lý riêng: hết thời gian khoá thì cho request
-              sau giành lại, và nhờ key đã chuyển cho PSP nên lời gọi PSP lặp lại vẫn an toàn.
+              Key <b>processing</b> quá lâu cần worker giành lease bằng cập nhật có điều kiện, rồi tra kết quả PSP. Chỉ gọi lại bằng cùng PSP key khi còn trong cửa sổ chống trùng của PSP; quá cửa sổ đó phải đối soát trước. Hết lease không chứng minh PSP chưa trừ tiền.
             </p>
           </>
         ),
         code: 'schema.sql:22',
-        log: log.app("DELETE FROM idempotency_keys WHERE created_at < now() - '24 hours'"),
+        log: log.app("DELETE completed keys older than 24h; keep processing for reconciliation"),
       },
       (s) => {
         s.clock = 86400;
@@ -1253,7 +1267,7 @@ function Explain() {
       <p>
         Mạng không đảm bảo gì cả: request có thể mất, response có thể mất, server có thể chậm hơn timeout của client. Khi gặp timeout,
         client <b>không biết</b> thao tác đã xảy ra hay chưa. Nó chỉ có hai lựa chọn: bỏ cuộc (có thể mất đơn hàng) hoặc gửi lại (có thể làm
-        hai lần). Với GET, PUT, DELETE thì gửi lại vô hại vì chúng idempotent theo định nghĩa. Với POST tạo thanh toán, tạo đơn, gửi tiền
+        hai lần). GET, PUT, DELETE có ngữ nghĩa idempotent theo HTTP: tác dụng dự kiến của request lặp như một lần, nhưng response có thể khác và server phải cài đặt đúng ngữ nghĩa. Với POST tạo thanh toán, tạo đơn, gửi tiền
         thì không. Idempotency key biến POST thành thao tác <b>an toàn để retry</b>.
       </p>
 
@@ -1317,30 +1331,27 @@ function Explain() {
           Truyền key (hoặc key dẫn xuất) xuống dưới.
         </li>
         <li>
-          <b>Cache cả lỗi 5xx</b>: nếu lần đầu lỗi tạm thời (DB timeout) mà bạn lưu response 500, mọi lần retry đều nhận 500 mãi. Thường chỉ
-          lưu kết quả cuối cùng (2xx, 4xx do nghiệp vụ), còn lỗi tạm thời thì xoá key để lần sau làm lại.
+          <b>Xoá key khi nhận 5xx</b>: PSP có thể đã trừ tiền trước khi DB hoặc response lỗi. Giữ trạng thái chưa rõ kết quả và đối soát bằng cùng PSP key. Chính sách replay lỗi phải được công bố; Stripe API v1 lưu cả response 500 sau khi bắt đầu thực thi, nên không thể coi 5xx là quyền tạo giao dịch mới.
         </li>
         <li>
-          Key nên gắn với <b>user</b> (<code>PRIMARY KEY (user_id, key)</code>) để user này không đoán/đụng key của user khác.
+          Key gắn với <b>user và loại thao tác</b>; PSP key cũng phải có cùng phạm vi. Ví dụ này có một endpoint, dùng <code>pay:user_id:key</code> và nhận UUID để không vượt giới hạn độ dài của PSP. Kiểm quyền trên đơn và lấy số tiền từ server trước khi thực hiện thanh toán.
         </li>
       </ul>
 
       <h2>Liên hệ thực tế</h2>
       <ul>
         <li>
-          Stripe, Adyen, PayPal đều hỗ trợ header Idempotency-Key cho API tạo giao dịch; IETF có bản nháp chuẩn hoá header{' '}
-          <code>Idempotency-Key</code>.
+          Stripe và Adyen có header <code>Idempotency-Key</code>; PayPal dùng <code>PayPal-Request-Id</code>. Phạm vi key, TTL, replay response và endpoint hỗ trợ phụ thuộc nhà cung cấp; kiểm hợp đồng API trước khi tích hợp.
         </li>
         <li>
           Cùng ý tưởng ở consumer message queue: lưu <code>message_id</code> đã xử lý để at-least-once thành "hiệu quả exactly-once" (bài{' '}
           <a href="#/lesson/transactional-outbox">Transactional outbox</a>, <a href="#/lesson/kafka">Kafka</a>).
         </li>
         <li>
-          Retry phía client nên có backoff + jitter (bài <a href="#/lesson/retry-backoff">Retry &amp; backoff</a>); 409 và 429 (bài{' '}
-          <a href="#/lesson/rate-limiting">Rate limiting</a>) đều kèm Retry-After.
+          Retry phía client nên có backoff + jitter (bài <a href="#/lesson/retry-backoff">Retry &amp; backoff</a>). API trong bài trả Retry-After cho 409 đang xử lý; với 429 (bài <a href="#/lesson/rate-limiting">Rate limiting</a>), dùng header này nếu server cung cấp.
         </li>
         <li>
-          PUT/DELETE idempotent "miễn phí" vì chúng đặt trạng thái, không cộng dồn. Xem bài{' '}
+          PUT/DELETE yêu cầu server giữ tác dụng dự kiến ổn định khi gọi lặp; tác dụng phụ nghiệp vụ vẫn cần kiểm soát. Xem bài{' '}
           <a href="#/lesson/rest-api-design">Thiết kế REST API</a> để phân biệt PUT và PATCH.
         </li>
       </ul>

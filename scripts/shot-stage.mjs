@@ -38,7 +38,13 @@ if (Object.keys(opts).length) {
     else if (kind === 'checkbox') {
       const want = v === 'true' || v === '1' || v === 'on';
       if ((await page.isChecked(sel)) !== want) await page.click(sel);
-    } else if (kind) await page.fill(sel, v);
+    } else if (kind === 'range') await page.evaluate(({ selector, value }) => {
+      const el = document.querySelector(selector);
+      Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value').set.call(el, value);
+      el.dispatchEvent(new Event('input', { bubbles: true }));
+      el.dispatchEvent(new Event('change', { bubbles: true }));
+    }, { selector: sel, value: v });
+    else if (kind) await page.fill(sel, v);
     else console.error(`Không thấy tham số "${k}"`);
   }
   await page.waitForTimeout(300);

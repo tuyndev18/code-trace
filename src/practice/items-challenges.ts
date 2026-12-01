@@ -1,0 +1,90 @@
+import type { PracticeItem } from './types';
+
+/** Case-based checks for lessons that previously had no dedicated practice. */
+export const ITEMS_CHALLENGES: PracticeItem[] = [
+  { id: 'middle-ops.oom-retained-request', phase: 'middle-ops', lesson: 'oom-incident', kind: 'debug', prompt: 'Container API bị OOM dù GC chạy liên tục. Heap snapshot cho thấy một Map giữ toàn bộ request body đã xử lý; tăng memory limit chỉ kéo dài thời gian tới lần crash tiếp theo. Cần sửa gì trước?', options: [
+    { text: 'Xác định vòng đời dữ liệu, bỏ reference không cần hoặc dùng cache có giới hạn byte/TTL phù hợp', correct: true, why: 'Đây là bộ nhớ bị giữ sống, GC không được phép thu hồi. Cần sửa ownership và giới hạn dữ liệu; đo lại retained size dưới tải.' },
+    { text: 'Gọi GC sau từng request để xóa mọi đối tượng còn được Map tham chiếu', why: 'GC không thu hồi đối tượng vẫn reachable; gọi dày còn làm tăng pause.' },
+    { text: 'Tắt memory limit và giữ nguyên Map', why: 'Có thể chuyển lỗi sang OOM của cả host; không sửa tốc độ tăng bộ nhớ.' },
+  ] },
+  { id: 'middle-ops.oom-debug-evidence', phase: 'middle-ops', lesson: 'oom-incident', kind: 'multi', prompt: 'API restart với exit code 137. Những dữ kiện nào cần đối chiếu để phân biệt memory leak, burst và OOM do giới hạn container?', options: [
+    { text: 'Sự kiện OOMKilled, memory limit và working set/RSS theo thời gian', correct: true, why: 'Exit code riêng lẻ chưa đủ; cần xác nhận nguyên nhân và giới hạn thực tế.' },
+    { text: 'Heap snapshot/retained paths cùng kích thước queue và payload đang giữ', correct: true, why: 'Có thể là reference giữ vô hạn hoặc backlog/payload hợp lệ nhưng vượt ngân sách.' },
+    { text: 'Chỉ nhìn CPU trung bình của một phút cuối', why: 'Không mô tả mức dùng bộ nhớ, native allocation hay thời điểm burst.' },
+    { text: 'Số request đồng thời và cơ chế backpressure của luồng upload/job', correct: true, why: 'Nhiều công việc hợp lệ đồng thời vẫn gây OOM nếu không có giới hạn.' },
+  ] },
+  { id: 'middle-ops.oom-bounded-upload', phase: 'middle-ops', lesson: 'oom-incident', kind: 'tradeoff', prompt: 'API nhận file 500 MB trong container 256 MB. Cách nào phù hợp hơn việc buffer toàn bộ file rồi tăng heap?', options: [
+    { text: 'Streaming có backpressure, giới hạn kích thước/concurrency, hủy khi client ngắt và cleanup file tạm', correct: true, why: 'Giới hạn số byte đang giữ và vòng đời tài nguyên; vẫn cần checksum, xử lý partial upload và ngân sách cho nhiều request.' },
+    { text: 'Đọc nhiều file song song vào RAM để tăng throughput', why: 'Nhân bộ nhớ cần dùng và dễ gây OOM hơn.' },
+    { text: 'Tắt validation để dùng ít CPU hơn', why: 'Không sửa bộ nhớ payload và còn phá điều kiện an toàn của upload.' },
+  ] },
+  { id: 'scale.id-worker-collision', phase: 'scale', lesson: 'id-generation', kind: 'debug', prompt: 'Sau khi clone VM, hai node sinh Snowflake ID trùng nhau dù timestamp vẫn tăng. Log cho thấy cả hai dùng worker_id=7 và sequence bắt đầu từ 0. Can thiệp nào nhắm đúng nguyên nhân?', options: [
+    { text: 'Thêm index không unique để INSERT nhanh hơn', why: 'Không ngăn ID trùng và còn cho phép lưu dữ liệu hỏng.' },
+    { text: 'Cấp worker ID độc nhất với lease/fencing và từ chối khởi động khi chưa có quyền sở hữu', correct: true, why: 'Timestamp và sequence có thể giống nhau giữa node; worker ID phải phân biệt node đang hoạt động. Lease hết hạn cũng cần tránh node cũ tiếp tục dùng ID.' },
+    { text: 'Tăng số thread sinh ID trên mỗi node', why: 'Không giải quyết hai node có cùng định danh; còn cần đồng bộ sequence trong tiến trình.' },
+  ] },
+  { id: 'scale.id-clock-rollback', phase: 'scale', lesson: 'id-generation', kind: 'multi', prompt: 'Clock của node Snowflake lùi 500 ms. Những biện pháp nào có thể bảo vệ tính duy nhất, với giả định worker ID đã được cấp độc nhất?', options: [
+    { text: 'Phát hiện clock lùi, tạm dừng hoặc từ chối sinh cho tới khi an toàn', correct: true, why: 'Đánh đổi availability để tránh tái sử dụng timestamp và sequence.' },
+    { text: 'Dùng logical timestamp không giảm, quản lý sequence và chặn khi vượt số ID của một timestamp', correct: true, why: 'Phải quản lý cả clock và giới hạn sequence; không chỉ gán max(timestamp).' },
+    { text: 'Reset sequence về 0 mỗi khi thấy clock lùi', why: 'Có thể phát lại timestamp-worker-sequence đã dùng.' },
+    { text: 'Xóa unique constraint của database', why: 'Chỉ che lỗi phát hiện trùng, không bảo vệ tính duy nhất.' },
+  ] },
+  { id: 'scale.id-sequence-limit', phase: 'scale', lesson: 'id-generation', kind: 'estimate', prompt: 'Sequence có 12 bit. Trong cùng một millisecond và cùng worker ID, tối đa bao nhiêu ID khác nhau có thể sinh trước khi phải chờ hoặc đổi logical timestamp?', answer: 4096, tolerance: 1.001, unit: 'ID', solution: '12 bit biểu diễn 2^12 = 4096 giá trị, từ 0 tới 4095. ID thứ 4097 không được quấn sequence về 0 trong cùng timestamp và worker ID.' },
+  { id: 'scale.id-design-review', phase: 'scale', lesson: 'id-generation', kind: 'open', prompt: 'Thiết kế sinh ID cho API tạo đơn ở hai vùng: cần duy nhất, chịu được clock lùi, database kiểm tra trùng. Bạn chọn UUID hay Snowflake và phải vận hành những gì?', answer: 'UUID ngẫu nhiên giảm phối hợp giữa node nhưng không bảo đảm thứ tự thời gian. Snowflake gọn, thuận lợi sắp xếp nhưng cần cấp worker ID độc nhất, kiểm soát clock và sequence, cùng chiến lược xử lý lease hết hạn. Cả hai cần unique constraint và quan sát lỗi; tính duy nhất của ID không tự làm request tạo đơn idempotent.', points: ['So sánh phối hợp và thứ tự của UUID với Snowflake', 'Worker ID, clock lùi và sequence cần có chiến lược', 'Unique constraint là lớp bảo vệ cuối', 'Idempotency request là bài toán riêng'] },
+  { id: 'distributed.quorum-stale-version', phase: 'distributed', lesson: 'quorum-replication', kind: 'predict', prompt: 'N=3, ghi W=2 đã hoàn tất: A và B có version 8, C còn version 7. Một read quorum R=2 lấy được B và C; chọn version lớn nhất trong các phản hồi hợp lệ. Kết quả nào đúng trong tình huống này?', options: [
+    { text: 'Version 8, vì đọc có giao với write quorum và so sánh version', correct: true, why: 'B chứa version 8; quy tắc chọn version hợp lệ mới nhất trả 8. Đây là kết luận cho lịch sự kiện cụ thể, không chứng minh mọi thực thi đều linearizable.' },
+    { text: 'Luôn trả version 7 vì có một replica cũ', why: 'Một replica cũ không thắng khi quy tắc chọn version xét được bản mới.' },
+    { text: 'Không thể đọc vì cả ba replica phải giống nhau', why: 'R=2 không yêu cầu cả ba phản hồi hoặc đồng bộ hoàn toàn.' },
+  ] },
+  { id: 'distributed.quorum-guarantee', phase: 'distributed', lesson: 'quorum-replication', kind: 'multi', prompt: 'Khi thiết kế quorum cho hồ sơ người dùng, nhận định nào cần đưa vào review?', options: [
+    { text: 'R+W>N giúp các quorum giao nhau trong cùng một tập replica', correct: true, why: 'Điều kiện giao nhau phải xét tập replica thực sự, không chỉ các con số cấu hình.' },
+    { text: 'Vẫn cần xử lý concurrent writes, version và read/write chưa hoàn tất', correct: true, why: 'Quorum overlap không tự giải quyết thứ tự mọi operation hay xung đột.' },
+    { text: 'Chỉ cần R+W>N là luôn linearizable, kể cả sloppy quorum', why: 'Replica thay thế, concurrent operations và quy tắc phiên bản có thể phá giả định đó.' },
+    { text: 'Tăng W có thể tăng độ trễ ghi và giảm khả năng ghi khi replica lỗi', correct: true, why: 'Phải chờ thêm phản hồi; đây là trade-off thực tế của quorum.' },
+  ] },
+  { id: 'distributed.quorum-read-repair', phase: 'distributed', lesson: 'quorum-replication', kind: 'order', prompt: 'Read quorum nhận được hai phiên bản có thứ tự rõ ràng. Sắp thứ tự luồng đọc có read repair.', steps: ['Gửi đọc tới các replica theo chính sách', 'Thu đủ phản hồi hợp lệ cho read quorum', 'So sánh version và chọn bản theo quy tắc xung đột', 'Trả dữ liệu hợp lệ cho client', 'Sửa replica cũ theo chính sách read repair'], explain: 'Phải có dữ liệu và quy tắc version trước khi quyết định. Read repair có thể chạy nền sau khi trả client; thời điểm và mức bảo đảm tùy thiết kế, không biến mọi read thành consensus.' },
+  { id: 'distributed.quorum-tradeoff', phase: 'distributed', lesson: 'quorum-replication', kind: 'open', prompt: 'Một replica ở xa làm p99 ghi tăng sau khi đổi W=1 thành W=3. Giải thích lợi ích, chi phí và điều kiện cần kiểm tra trước khi giảm W.', answer: 'W lớn chờ nhiều xác nhận nên tăng độ trễ và nhạy với replica chậm. Giảm W có thể cải thiện availability và latency nhưng thay đổi độ bền và khả năng giao với read quorum. Cần xét failure domains, durable acknowledgement, R, replica set thực tế và yêu cầu dữ liệu của sản phẩm, thay vì chỉ so p99.', points: ['Chờ nhiều replica tăng latency và nhạy với replica chậm', 'Giảm W đổi bảo đảm durability và giao quorum', 'Xét failure domains và durable ACK', 'Gắn lựa chọn với yêu cầu sản phẩm'] },
+  { id: 'async.stream-late-events', phase: 'async', lesson: 'stream-processing', kind: 'debug', prompt: 'Báo cáo doanh thu theo phút sai sau khi mobile mất mạng rồi gửi bù sự kiện cũ. Pipeline đang gom theo processing time. Cách sửa nào phù hợp khi cần báo cáo theo lúc giao dịch xảy ra?', options: [
+    { text: 'Dùng event time, watermark và chính sách late event/correction rõ ràng', correct: true, why: 'Phân biệt thời điểm giao dịch với thời điểm xử lý; cần công bố cửa sổ nào còn được cập nhật.' },
+    { text: 'Tăng số consumer rồi giữ nguyên processing time', why: 'Không sửa ý nghĩa thời gian khi sự kiện đến trễ.' },
+    { text: 'Loại mọi sự kiện đến sau một giây mà không ghi nhận', why: 'Có thể làm mất giao dịch hợp lệ; chính sách loại bỏ phải dựa trên yêu cầu nghiệp vụ và có kênh đối soát.' },
+  ] },
+  { id: 'async.stream-replay-idempotency', phase: 'async', lesson: 'stream-processing', kind: 'multi', prompt: 'Consumer crash sau khi ghi tổng doanh thu nhưng trước khi commit offset. Những cách nào có thể tránh cộng hai lần khi đọc lại?', options: [
+    { text: 'Ghi event ID đã xử lý và cập nhật tổng trong cùng transaction', correct: true, why: 'Retry nhận ra event đã áp dụng; hai phần phải atomic.' },
+    { text: 'Sink hỗ trợ transaction/checkpoint phối hợp đúng với trạng thái stream', correct: true, why: 'Exactly-once cần bảo đảm cả nguồn, state và sink trong phạm vi đã định.' },
+    { text: 'Chỉ commit offset sớm trước khi ghi sink', why: 'Có thể mất cập nhật nếu crash giữa commit và ghi.' },
+    { text: 'Chỉ tăng partition', why: 'Không làm operation ở sink idempotent.' },
+  ] },
+  { id: 'async.stream-watermark-limit', phase: 'async', lesson: 'stream-processing', kind: 'tradeoff', prompt: 'Tăng allowed lateness từ 1 phút lên 24 giờ cho cửa sổ tổng hợp doanh thu sẽ có đánh đổi nào?', options: [
+    { text: 'Giữ state lâu hơn và phải phát hành correction muộn, đổi lại nhận được nhiều sự kiện trễ hợp lệ hơn', correct: true, why: 'Giảm mất dữ liệu trễ nhưng tăng tài nguyên state và độ phức tạp cập nhật kết quả.' },
+    { text: 'Giảm ngay toàn bộ bộ nhớ vì ít đóng cửa sổ', why: 'State thường phải giữ lâu hơn, không ít hơn.' },
+    { text: 'Bảo đảm mọi sự kiện đều đến trước watermark', why: 'Watermark là tiến độ/giả định của hệ thống, không ngăn mạng trễ vô hạn.' },
+  ] },
+  { id: 'async.stream-design-check', phase: 'async', lesson: 'stream-processing', kind: 'open', prompt: 'Thiết kế dashboard giao dịch có sự kiện trễ, duplicate và replay. Cần định nghĩa những gì để số liệu có thể đối soát?', answer: 'Cần event ID ổn định, event time và khóa aggregate; định nghĩa watermark, allowed lateness và cách correction khi dữ liệu đến muộn. Sink phải chống áp dụng trùng hoặc phối hợp checkpoint/transaction. Giữ raw events và phiên bản logic để replay, so sánh kết quả và quan sát lag, late/dropped events.', points: ['Event ID, event time và aggregate key rõ ràng', 'Chính sách watermark, lateness và correction', 'Chống duplicate ở sink', 'Raw events, replay và chỉ số đối soát'] },
+  { id: 'middle-ops.import-checkpoint-gap', phase: 'middle-ops', lesson: 'bulk-import', kind: 'debug', prompt: 'Import ghi checkpoint tới dòng 10.000 rồi mới COMMIT batch. Process crash trước COMMIT; lần chạy sau bắt đầu dòng 10.001. Lỗi nằm ở đâu?', options: [
+    { text: 'Checkpoint đi trước dữ liệu đã commit, gây bỏ sót batch khi resume', correct: true, why: 'Chỉ được tiến checkpoint khi dữ liệu đã bền; cần atomic checkpoint cùng transaction hoặc replay idempotent.' },
+    { text: 'Batch quá nhỏ nên thiếu throughput', why: 'Kích thước batch không sửa khoảng trống về tính đúng.' },
+    { text: 'Chỉ cần bỏ kiểm tra duplicate', why: 'Làm mất thêm lớp bảo vệ; không khôi phục dữ liệu chưa commit.' },
+  ] },
+  { id: 'middle-ops.import-safe-batch', phase: 'middle-ops', lesson: 'bulk-import', kind: 'multi', prompt: 'Import CSV 5 GB vào bảng đang phục vụ người dùng. Những yêu cầu nào cần có?', options: [
+    { text: 'Batch có giới hạn, backpressure và không giữ toàn bộ file trong RAM', correct: true, why: 'Giữ bộ nhớ và tải DB có giới hạn.' },
+    { text: 'Khóa idempotency theo nguồn/dòng hoặc business key để resume an toàn', correct: true, why: 'Đọc lại batch không được tạo bản ghi trùng.' },
+    { text: 'Ghi nhận dòng lỗi cùng nguyên nhân và có đối soát tổng đầu vào/đầu ra', correct: true, why: 'Import nhanh mà mất dòng âm thầm không đạt yêu cầu.' },
+    { text: 'Một transaction duy nhất cho cả 5 GB luôn là tối ưu', why: 'Có thể giữ khóa, WAL và rollback rất lớn; phải chọn theo yêu cầu atomicity thực tế.' },
+  ] },
+  { id: 'middle-ops.import-commit-order', phase: 'middle-ops', lesson: 'bulk-import', kind: 'order', prompt: 'Sắp luồng xử lý một batch khi checkpoint được ghi cùng transaction dữ liệu.', steps: ['Đọc một batch có giới hạn từ stream', 'Validate và phân loại dòng hợp lệ/lỗi', 'Mở transaction cho dữ liệu và checkpoint', 'Upsert dữ liệu với khóa chống trùng rồi cập nhật checkpoint', 'Commit transaction rồi mới nhận batch tiếp theo'], explain: 'Checkpoint phải phản ánh dữ liệu đã commit. Upsert cần đúng business key và quy tắc cập nhật; nó không tự xử lý mọi xung đột dữ liệu.' },
+  { id: 'middle-ops.import-batch-tradeoff', phase: 'middle-ops', lesson: 'bulk-import', kind: 'open', prompt: 'Batch 10.000 dòng nhanh hơn batch 500 dòng trong test nhưng làm p99 API tăng. Bạn điều chỉnh thế nào và đo gì?', answer: 'Giảm batch hoặc giới hạn concurrency/tốc độ để nhường tài nguyên cho API; đo lock wait, DB CPU, WAL, transaction duration và p99 theo tải thực. Batch lớn giảm overhead nhưng tăng phạm vi khóa, rollback và thời gian giữ connection. Giữ checkpoint và idempotency đúng khi giảm batch, có thể dùng staging và nạp ngoài giờ cao điểm.', points: ['Đo ảnh hưởng API cùng lock wait, WAL, transaction duration', 'Giảm batch hoặc concurrency/rate theo ngân sách tài nguyên', 'Nêu trade-off overhead với khóa và rollback', 'Giữ checkpoint và idempotency khi resume'] },
+  { id: 'senior-ops.collab-index-divergence', phase: 'senior-ops', lesson: 'collab-editing', kind: 'debug', prompt: 'Hai người cùng sửa chuỗi AB khi offline. A chèn X ở index 0; B xóa ký tự ở index 1. Server chỉ phát lại index theo thứ tự nhận, khiến hai client xóa khác ký tự. Thiếu cơ chế nào?', options: [
+    { text: 'Biến đổi operation theo ngữ cảnh/version (OT) hoặc dùng định danh phần tử ổn định và quy tắc CRDT', correct: true, why: 'Index thuần không giữ nguyên ý nghĩa khi thao tác đồng thời thay đổi vị trí.' },
+    { text: 'Tăng refresh rate giao diện', why: 'Chỉ cập nhật hình nhanh hơn, không sửa ngữ nghĩa operation.' },
+    { text: 'Cho client có clock lớn hơn ghi đè toàn bộ tài liệu', why: 'Có thể mất thay đổi hợp lệ của người khác; clock cũng có thể lệch.' },
+  ] },
+  { id: 'senior-ops.collab-delivery', phase: 'senior-ops', lesson: 'collab-editing', kind: 'multi', prompt: 'Một editor hỗ trợ offline và reconnect. Những thuộc tính nào cần kiểm chứng?', options: [
+    { text: 'Operation có ID để phát lại không áp dụng trùng', correct: true, why: 'Kênh reconnect có thể gửi lại operation chưa nhận ACK.' },
+    { text: 'Các replica hội tụ khi đã nhận cùng tập operation theo quy tắc của thuật toán', correct: true, why: 'Hội tụ cần được kiểm tra với các thứ tự delivery và concurrency hợp lệ.' },
+    { text: 'Snapshot/compaction không bỏ metadata mà client offline còn cần', correct: true, why: 'GC tombstone hay history quá sớm có thể khiến operation cũ không hợp nhất đúng.' },
+    { text: 'WebSocket bảo đảm không bao giờ mất operation qua mọi lần reconnect', why: 'Ứng dụng vẫn cần ACK, lưu bền và resync; connection mới không giữ lịch sử kênh cũ.' },
+  ] },
+  { id: 'senior-ops.collab-snapshot-resync', phase: 'senior-ops', lesson: 'collab-editing', kind: 'order', prompt: 'Client reconnect với version rất cũ, server đã compact history. Chọn luồng resync an toàn theo giao thức có hỗ trợ rebase operation chưa ACK.', steps: ['Trao đổi version và danh sách operation chưa ACK', 'Server xác định history cũ không còn đủ để phát bù', 'Client nhận snapshot mới và metadata cần để rebase', 'Rebase hoặc xử lý xung đột operation cục bộ chưa ACK theo giao thức', 'Gửi lại với operation ID cũ và xác nhận trạng thái hội tụ'], explain: 'Không được xóa operation chưa ACK hay áp thẳng index cũ vào snapshot mới. Khả năng rebase phụ thuộc thuật toán và metadata còn giữ; khi không thể rebase cần luồng giải quyết xung đột rõ ràng.' },
+  { id: 'senior-ops.collab-algorithm-tradeoff', phase: 'senior-ops', lesson: 'collab-editing', kind: 'open', prompt: 'So sánh OT và CRDT cho editor nhiều người, offline dài ngày. Vì sao không chỉ chọn dựa trên độ trễ gõ?', answer: 'Cần xét mô hình phối hợp, ngữ nghĩa operation đồng thời, hội tụ và bảo toàn ý định trong phạm vi thuật toán. CRDT thường cần ID và metadata/tombstone; OT cần cơ chế transform và lịch sử/ngữ cảnh phù hợp. Cả hai phải thiết kế lưu bền, ACK/dedupe, snapshot/compaction, quyền truy cập và resync client offline, rồi kiểm chứng bằng lịch sự kiện bất lợi.', points: ['So sánh coordination và ngữ nghĩa operation đồng thời', 'Trade-off metadata/tombstone với transform/history', 'ACK, dedupe, lưu bền và resync', 'Kiểm thử hội tụ, offline và compaction'] },
+];

@@ -136,10 +136,10 @@ func worker(ctx context.Context) {
 		for _, j := range jobs { // (thực tế: 10 lời gọi song song bằng errgroup)
 			err := notifier.Send(ctx, j.UserID, j.Payload.Text, fmt.Sprintf("job-%d", j.ID)) // dedup key theo job «idemSend»
 			if err == nil {
-				db.Exec(ctx, "UPDATE jobs SET status = 'done', locked_until = NULL WHERE id = $1 AND locked_by = $2", j.ID, instanceID) «done»
+				db.Exec(ctx, "UPDATE jobs SET status = 'done', locked_until = NULL WHERE id = $1 AND locked_by = $2 AND attempts = $3 AND status = 'running' AND locked_until > now()", j.ID, instanceID, j.Attempts) «done»
 				continue
 			}
-			db.Exec(ctx, retrySQL, j.ID, instanceID, err.Error()) // pending + backoff, hoặc dead sau 5 lần «retry»
+			db.Exec(ctx, retrySQL, j.ID, instanceID, err.Error(), j.Attempts) // pending + backoff, hoặc dead sau 5 lần «retry»
 		}
 	}
 }
@@ -199,10 +199,10 @@ async function worker() {
     await Promise.all(jobs.map(async (j) => { // 10 lời gọi song song
       try {
         await notifier.send(j.user_id, j.payload.text, \`job-\${j.id}\`); // dedup key theo job «idemSend»
-        await pool.query("UPDATE jobs SET status = 'done', locked_until = NULL WHERE id = $1 AND locked_by = $2", «done»
-          [j.id, INSTANCE_ID]); «done»
+        await pool.query("UPDATE jobs SET status = 'done', locked_until = NULL WHERE id = $1 AND locked_by = $2 AND attempts = $3 AND status = 'running' AND locked_until > now()", «done»
+          [j.id, INSTANCE_ID, j.attempts]); «done»
       } catch (e) {
-        await pool.query(RETRY_SQL, [j.id, INSTANCE_ID, String(e)]); // pending + backoff, hoặc dead sau 5 lần «retry»
+        await pool.query(RETRY_SQL, [j.id, INSTANCE_ID, String(e), j.attempts]); // pending + backoff, hoặc dead sau 5 lần «retry»
       }
     }));
   }
@@ -271,9 +271,9 @@ class ReminderJobs {
       for (var j : jobs) { // (thực tế: 10 lời gọi song song)
         try {
           notifier.send(j.userId(), j.text(), "job-" + j.id()); // dedup key theo job «idemSend»
-          jdbc.update("UPDATE jobs SET status = 'done', locked_until = NULL WHERE id = ? AND locked_by = ?", j.id(), INSTANCE_ID); «done»
+          jdbc.update("UPDATE jobs SET status = 'done', locked_until = NULL WHERE id = ? AND locked_by = ? AND attempts = ? AND status = 'running' AND locked_until > now()", j.id(), INSTANCE_ID, j.attempts()); «done»
         } catch (Exception e) {
-          jdbc.update(RETRY_SQL, j.id(), INSTANCE_ID, e.getMessage()); // pending + backoff, hoặc dead sau 5 lần «retry»
+          jdbc.update(RETRY_SQL, j.id(), INSTANCE_ID, e.getMessage(), j.attempts()); // pending + backoff, hoặc dead sau 5 lần «retry»
         }
       }
     }
@@ -338,11 +338,11 @@ public async Task Worker(CancellationToken ct) {
             try {
                 await notifier.Send(j.UserId, j.Text, $"job-{j.Id}"); // dedup key theo job «idemSend»
                 await using var c = await ds.OpenConnectionAsync();
-                await c.ExecuteAsync("UPDATE jobs SET status = 'done', locked_until = NULL WHERE id = @Id AND locked_by = @me", «done»
-                    new { j.Id, me = InstanceId }); «done»
+                await c.ExecuteAsync("UPDATE jobs SET status = 'done', locked_until = NULL WHERE id = @Id AND locked_by = @me AND attempts = @Attempts AND status = 'running' AND locked_until > now()", «done»
+                    new { j.Id, me = InstanceId, j.Attempts }); «done»
             } catch (Exception e) {
                 await using var c = await ds.OpenConnectionAsync();
-                await c.ExecuteAsync(RetrySql, new { j.Id, me = InstanceId, err = e.Message }); // backoff hoặc dead «retry»
+                await c.ExecuteAsync(RetrySql, new { j.Id, me = InstanceId, err = e.Message, j.Attempts }); // backoff hoặc dead «retry»
             }
         });
     }
@@ -407,9 +407,9 @@ async fn worker(db: PgPool) -> Result<()> {
         if jobs.is_empty() { sleep(Duration::from_secs(1)).await; continue; } // hết việc: nghỉ 1 s «poll»
         for j in jobs { // (thực tế: 10 lời gọi song song)
             match notifier::send(j.user_id, &j.text(), Some(&format!("job-{}", j.id))).await { // dedup key theo job «idemSend»
-                Ok(_) => { sqlx::query("UPDATE jobs SET status = 'done', locked_until = NULL WHERE id = $1 AND locked_by = $2") «done»
-                    .bind(j.id).bind(INSTANCE_ID).execute(&db).await?; } «done»
-                Err(e) => { sqlx::query(RETRY_SQL).bind(j.id).bind(INSTANCE_ID).bind(e.to_string()).execute(&db).await?; } // backoff / dead «retry»
+                Ok(_) => { sqlx::query("UPDATE jobs SET status = 'done', locked_until = NULL WHERE id = $1 AND locked_by = $2 AND attempts = $3 AND status = 'running' AND locked_until > now()") «done»
+                    .bind(j.id).bind(INSTANCE_ID).bind(j.attempts).execute(&db).await?; } «done»
+                Err(e) => { sqlx::query(RETRY_SQL).bind(j.id).bind(INSTANCE_ID).bind(e.to_string()).bind(j.attempts).execute(&db).await?; } // backoff / dead «retry»
             }
         }
     }
@@ -454,13 +454,15 @@ UPDATE jobs SET status = 'running', locked_by = 'api-1', attempts = attempts + 1
 RETURNING id, payload, attempts;
 
 -- Gửi xong (chỉ khi mình vẫn là người giữ)
-UPDATE jobs SET status = 'done', locked_until = NULL WHERE id = $1 AND locked_by = $2;
+UPDATE jobs SET status = 'done', locked_until = NULL WHERE id = $1 AND locked_by = $2 AND attempts = $3
+  AND status = 'running' AND locked_until > now();
 
 -- RETRY_SQL: lỗi tạm thời → thử lại sau 30 s, 60 s, 120 s, 240 s; quá 5 lần → dead
 UPDATE jobs SET status = CASE WHEN attempts >= 5 THEN 'dead' ELSE 'pending' END,
        run_at = now() + interval '30 seconds' * power(2, attempts - 1),
        locked_until = NULL, last_error = $3
- WHERE id = $1 AND locked_by = $2;
+ WHERE id = $1 AND locked_by = $2 AND attempts = $4
+   AND status = 'running' AND locked_until > now();
 
 -- Giám sát: bao nhiêu job mỗi trạng thái, job trễ nhất, job kẹt
 SELECT status, count(*), max(now() - run_at) AS tre_nhat FROM jobs GROUP BY status;
@@ -931,7 +933,7 @@ function build(inputs: Record<string, unknown>) {
             </p>
             <p>
               {idem
-                ? 'Mỗi lời gọi kèm một khoá cố định theo job ("job-21"). Nhà cung cấp (nếu hỗ trợ idempotency key) hoặc một service gửi tin nội bộ có bảng UNIQUE(dedup_key) sẽ bỏ qua lần gọi thứ hai.'
+                ? 'Mỗi lời gọi kèm một khoá cố định theo job ("job-21"). Nhà cung cấp trong mô phỏng hỗ trợ idempotency bền theo key trong toàn cửa sổ retry và sẽ bỏ lần gọi thứ hai. Một bảng UNIQUE trong service trung gian chỉ chống trùng ở DB đó; nó không bao trùm lần gọi SMS bên ngoài.'
                 : 'Bật "Gửi kèm dedup key" để xem cách làm cho lần gửi lại trở nên vô hại.'}
             </p>
           </>
@@ -1050,8 +1052,8 @@ function build(inputs: Record<string, unknown>) {
         note: (
           <>
             <p>
-              Gửi thành công thì <code>UPDATE … SET status = 'done' WHERE id = $1 AND locked_by = $2</code>. Điều kiện <code>locked_by</code>{' '}
-              đảm bảo một worker "tỉnh dậy muộn" (lease của nó đã hết và job đã thuộc người khác) không ghi đè trạng thái của người đang giữ.
+              Gửi thành công thì <code>UPDATE … SET status = 'done' WHERE id = $1 AND locked_by = $2 AND attempts = $3 AND locked_until &gt; now()</code>. Điều kiện <code>locked_by</code>{' '}
+              đảm bảo một worker "tỉnh dậy muộn" (lease của nó đã hết và job đã thuộc người khác) không ghi đè trạng thái của người đang giữ. Cần so cả <code>attempts</code> trả về khi claim: cùng một instance có thể nhận lại job sau khi lease hết hạn, nên chỉ so tên instance vẫn để lọt lượt cũ. UPDATE done/retry trả 0 dòng thì dừng lượt đó.
             </p>
             <p>Xong lô 10 job, worker claim lô tiếp theo. Hết job tới hạn thì nghỉ 1 giây rồi hỏi lại (polling).</p>
           </>
@@ -1239,7 +1241,7 @@ function build(inputs: Record<string, unknown>) {
             </p>
             <p>
               {idem
-                ? 'Vì vậy mỗi lời gọi kèm dedup key cố định theo job ("job-21"). Nhà cung cấp hỗ trợ idempotency key, hoặc một service gửi tin nội bộ có bảng UNIQUE(dedup_key), sẽ bỏ qua lần thứ hai. at-least-once + dedup = khách nhận đúng một tin.'
+                ? 'Vì vậy mỗi lời gọi kèm dedup key cố định theo job ("job-21"). Nhà cung cấp trong mô phỏng ghi nhận idempotency key bền trong toàn cửa sổ retry, nên bỏ lần thứ hai. Nếu provider không hỗ trợ, UNIQUE ở service trung gian không xoá được khe hở gửi xong rồi crash; phải chấp nhận khả năng tin trùng và theo dõi nó.'
                 : `Không có dedup key: ${crash ? '4 khách (#21–#24) nhận 2 tin' : 'mỗi lần retry sau timeout (provider đã gửi nhưng trả lỗi muộn) cũng thành tin trùng'}. Bật "Gửi kèm dedup key" để sửa.`}
             </p>
           </>

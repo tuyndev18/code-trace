@@ -96,3 +96,29 @@ Cần dev server đang chạy (`npm run dev -- --port 5181`).
 
 Bài thuộc lộ trình Backend Senior được liệt kê trong `src/lessons/track.ts` (chặng, mục tiêu, câu hỏi tự kiểm tra).
 Khi viết bài, đọc chặng chứa bài đó để nội dung khớp mục tiêu và trả lời được các câu hỏi tự kiểm tra của chặng.
+
+## Câu luyện tập
+
+Mỗi bài cần 5–8 câu trong `src/practice/items-*.ts` (xem kiểu ở `src/practice/types.ts`), `phase` là key chặng chứa bài,
+`lesson` là id bài, `id` = `<phase>.<slug>` và **không bao giờ đổi** sau khi phát hành (kết quả người học lưu theo id).
+
+| Dạng | Dùng khi | Chấm |
+|---|---|---|
+| `predict` / `debug` / `tradeoff` | một đáp án đúng, 3–4 lựa chọn, sai là ngộ nhận phổ biến | đúng/sai |
+| `multi` | chọn **tất cả** đáp án đúng (4–6 lựa chọn, ≥2 đúng) | (đúng − nhầm) / tổng đúng |
+| `order` | xếp các bước/sự kiện có quan hệ nhân quả rõ ràng (4–7 bước, viết theo thứ tự đúng) | dãy con tăng dài nhất / n |
+| `estimate` | ước lượng một con số từ giả định (back-of-the-envelope) | lệch ≤ ×tolerance: đúng; ≤ ×tolerance²: một phần |
+| `review` | đọc code/cấu hình/log, đánh dấu dòng lỗi (6–20 dòng, 1–4 lỗi) | như `multi` trên các dòng |
+| `open` | câu phỏng vấn mở, có đáp án mẫu và 3–5 ý chính | tự đối chiếu |
+
+Fresher/Junior: ≥2 câu dạng phân hoá (`multi`, `order`, `estimate`, `review`) mỗi bài. Middle/Senior: ≥4, có ít nhất một `review`.
+Với `order`, tránh các bước có thể hoán đổi cho nhau; với `review`, mỗi lỗi nằm gọn trên một dòng và không bị lộ bằng comment.
+Kiểm tra bằng `npm run check:practice`.
+
+## Ca thực chiến Middle và Senior
+
+Các ca trong `src/lessons/applied/` dùng schema `AppliedCase` ở `types.ts`. Mỗi ca có bối cảnh, bất biến, giả định số liệu, ba bằng chứng, ba phương án có đánh đổi, runbook với tham chiếu code, tình huống lỗi, tiêu chí kiểm chứng và quay lui. Hàm `assess` phải thuần, tất định và tính đủ bốn chỉ số từ tải, phương án và tình huống lỗi; ghi rõ các tham số giả định, không trình bày chúng như benchmark thực tế.
+
+`factory.tsx` dựng tuyến 24 bước và phần giải thích; `src/practice/items-applied.ts` tạo sáu câu từ nội dung riêng của ca. Các bài được đăng ký qua `applied/index.ts`, tự vào khoá học, chặng Middle/Senior và thử thách. Không cần tạo file giữ chỗ cho mỗi id. Ngôn ngữ của đoạn code phải phản ánh đúng nội dung: SQL, shell, YAML hoặc hợp đồng giao thức dạng text; nếu là code ứng dụng thì vẫn cần đủ năm biến thể như quy định bên trên.
+
+Chạy `npm run check:applied`, `npm run check:code`, `npm run check:track`, `npm run check:practice` và `npm run check:simulations`. Script kiểm code/audit lấy danh sách từ registry, bao gồm cả ca khai báo trong thư mục con. `FAST=1` trong audit trình duyệt tắt animation để kiểm tra hình học nhanh; chế độ này không kiểm chứng chuyển động. Khi tăng số ca ngoài bộ 100 hiện tại, cập nhật kỳ vọng số lượng trong `scripts/check-applied.mjs` cùng tài liệu.

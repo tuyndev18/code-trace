@@ -257,6 +257,57 @@ MIGRATIONS.push(`
   CREATE INDEX practice_due ON practice(user_id, due_day);
 `);
 
+// v6: Experiments are immutable observations; reflection completes a successful challenge.
+MIGRATIONS.push(`
+  CREATE TABLE challenge_attempts (
+    user_id INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+    attempt_id TEXT NOT NULL,
+    challenge_id TEXT NOT NULL,
+    variant TEXT NOT NULL CHECK (variant IN ('base', 'transfer')),
+    config TEXT NOT NULL,
+    hypothesis TEXT NOT NULL,
+    prediction TEXT NOT NULL,
+    hints INTEGER NOT NULL DEFAULT 0,
+    result TEXT NOT NULL,
+    passed INTEGER NOT NULL,
+    reflection TEXT,
+    created_at TEXT NOT NULL DEFAULT (datetime('now')),
+    completed_at TEXT,
+    PRIMARY KEY (user_id, attempt_id)
+  );
+  CREATE INDEX challenge_history ON challenge_attempts(user_id, challenge_id, created_at);
+`);
+
+MIGRATIONS.push(`
+  CREATE TABLE lesson_challenges (
+    user_id INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+    lesson_id TEXT NOT NULL,
+    run_id TEXT NOT NULL,
+    before_config TEXT NOT NULL,
+    after_config TEXT NOT NULL,
+    hypothesis TEXT NOT NULL,
+    reflection TEXT NOT NULL,
+    verified_ids TEXT NOT NULL,
+    completed_at TEXT NOT NULL DEFAULT (datetime('now')),
+    PRIMARY KEY (user_id, lesson_id)
+  );
+`);
+
+MIGRATIONS.push(`
+  CREATE TABLE incident_runs (
+    user_id INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+    run_id TEXT NOT NULL,
+    incident_id TEXT NOT NULL,
+    state TEXT NOT NULL,
+    revision INTEGER NOT NULL DEFAULT 0,
+    created_at TEXT NOT NULL DEFAULT (datetime('now')),
+    updated_at TEXT NOT NULL DEFAULT (datetime('now')),
+    completed_at TEXT,
+    PRIMARY KEY (user_id, run_id)
+  );
+  CREATE INDEX incident_history ON incident_runs(user_id, incident_id, updated_at);
+`);
+
 function migrate() {
   const current = Number(db.prepare('PRAGMA user_version').get().user_version);
   for (let v = current; v < MIGRATIONS.length; v++) {

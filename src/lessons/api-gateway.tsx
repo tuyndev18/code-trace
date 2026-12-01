@@ -1814,13 +1814,14 @@ function Explain() {
       </p>
       <pre>
         <code>{`// Mẫu gộp có timeout + degrade (TypeScript)
-const withTimeout = <T,>(p: Promise<T>, ms: number) =>
-  Promise.race([p, new Promise<never>((_, rej) => setTimeout(() => rej(new Error("timeout")), ms))]);
+// Client adapter phải truyền signal xuống HTTP/DB và tầng dưới phải quan sát huỷ.
+const withTimeout = <T,>(start: (signal: AbortSignal) => Promise<T>, ms: number) =>
+  start(AbortSignal.timeout(ms)); // Promise.race một mình không huỷ việc đang chạy
 
 const [user, orders, reco] = await Promise.allSettled([
-  withTimeout(usersClient.get(id), 300),        // bắt buộc
-  withTimeout(ordersClient.recent(id, 3), 500), // nên có
-  withTimeout(recoClient.forUser(id), 400),     // có thì tốt
+  withTimeout(signal => usersClient.get(id, { signal }), 300),
+  withTimeout(signal => ordersClient.recent(id, 3, { signal }), 500),
+  withTimeout(signal => recoClient.forUser(id, { signal }), 400),
 ]);`}</code>
       </pre>
 

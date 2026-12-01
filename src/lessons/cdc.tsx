@@ -1143,8 +1143,9 @@ function Explain() {
         sai thứ tự, mà không biến code app thành một mớ lệnh ghi song song?
       </p>
       <p>
-        Database vốn đã có câu trả lời bên trong: <b>write-ahead log</b>. Mọi thay đổi đã commit đều được ghi vào WAL trước, theo đúng thứ tự
-        commit (xem <a href="#/lesson/wal-recovery">WAL & recovery</a>). Replica dùng chính WAL để sao chép (
+        Database vốn đã có câu trả lời bên trong: <b>write-ahead log</b>. WAL ghi thay đổi trước khi commit; record của các transaction có thể
+        xen kẽ nhau. Logical decoding gom và phát các transaction đã commit theo thứ tự commit
+        (xem <a href="#/lesson/wal-recovery">WAL & recovery</a>). Replica dùng chính WAL để sao chép (
         <a href="#/lesson/replication">Replication</a>). CDC dùng nó cho mục đích khác: <b>biến WAL thành luồng sự kiện</b> mà hệ thống nào
         cũng đọc được.
       </p>
@@ -1218,7 +1219,7 @@ value: {
           <tr>
             <td>Mất thay đổi khi sập giữa chừng</td>
             <td>Có</td>
-            <td>Không (quét lại)</td>
+            <td>Có thể (commit muộn vượt watermark)</td>
             <td>Không</td>
             <td>Không</td>
           </tr>
@@ -1302,8 +1303,9 @@ value: {
           giới transaction thì bật <code>provide.transaction.metadata</code>, hoặc dùng outbox với một sự kiện gói cả aggregate.
         </li>
         <li>
-          <b>Cache qua CDC</b>: SET giá trị từ <code>after</code> chỉ an toàn vì thứ tự theo key được giữ. Cách an toàn hơn là DEL key để lần
-          đọc sau nạp lại từ DB (kết hợp <a href="#/lesson/cache-aside">cache-aside</a>), tránh mọi rủi ro ghi đè bằng giá trị cũ.
+          <b>Cache qua CDC</b>: SET từ <code>after</code> cần xử lý tuần tự theo key và kiểm tra version khi replay hoặc retry; consumer chạy
+          song song vẫn có thể hoàn tất ngược thứ tự. DEL key để lần đọc sau nạp lại từ DB giúp giảm việc quản lý bản sao, nhưng vẫn còn
+          race reader nạp dữ liệu cũ sau DEL (xem <a href="#/lesson/cache-aside">cache-aside</a>).
         </li>
         <li>
           <b>Chi phí trên primary</b>: walsender giải mã tốn CPU, slot giữ WAL tốn đĩa. Với nhiều connector, mỗi cái một slot. Postgres 16+

@@ -4,17 +4,15 @@
 //  - tham chiếu số dòng (file một ngôn ngữ) không vượt quá số dòng của file
 // Dùng: node scripts/check-code.mjs [id ...]      (không có id → kiểm tra mọi bài)
 import { createServer } from 'vite';
-import { readdirSync } from 'fs';
 
 const LANGS = ['go', 'node', 'java', 'csharp', 'rust'];
 const APP_LANGS = new Set(['js', 'ts', 'py', 'go', 'java', 'csharp', 'rust']);
 const ANCHOR_RE = /\s*«([\w\-,]+)»\s*$/;
 
-const ids = process.argv.slice(2).length
-  ? process.argv.slice(2)
-  : readdirSync('src/lessons').filter((f) => f.endsWith('.tsx')).map((f) => f.replace(/\.tsx$/, ''));
-
 const vite = await createServer({ server: { middlewareMode: true, hmr: false }, appType: 'custom', logLevel: 'error' });
+const { LESSONS } = await vite.ssrLoadModule('/src/lessons/index.ts');
+const byId = new Map(LESSONS.map(l => [l.id, l]));
+const ids = process.argv.slice(2).length ? process.argv.slice(2) : [...byId.keys()];
 
 function anchorsOf(src) {
   const set = new Set();
@@ -40,7 +38,8 @@ for (const id of ids) {
   const issues = [];
   let lesson;
   try {
-    lesson = (await vite.ssrLoadModule(`/src/lessons/${id}.tsx`)).default;
+    lesson = byId.get(id);
+    if (!lesson) throw new Error('lesson id is not registered');
   } catch (e) {
     console.log(`✗ ${id}: không load được: ${e.message.split('\n')[0]}`);
     bad++;

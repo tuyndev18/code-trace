@@ -1277,7 +1277,7 @@ function Explain() {
         con số này một chút để hấp thụ dao động, nhưng không cần lớn hơn nhiều.
       </p>
       <p>
-        <b>Trả lời câu hỏi tự kiểm tra:</b> pool 10, 100 request đồng thời, mỗi request giữ kết nối 50 ms. 10 request đầu chạy ngay, 90 request
+        <b>Trả lời câu hỏi luyện tập:</b> pool 10, 100 request đồng thời, mỗi request giữ kết nối 50 ms. 10 request đầu chạy ngay, 90 request
         còn lại xếp hàng; chúng được phục vụ theo 9 lượt nữa, request cuối chờ ~450 ms rồi mới bắt đầu query. Với acquire timeout 100 ms, chỉ
         khoảng 20–30 request thành công, phần còn lại nhận lỗi. Tăng pool lên 100 không giải quyết được nếu DB chỉ có 8 core: 100 query sẽ
         tranh nhau CPU và mỗi query chậm hơn. Cách đúng: giảm thời gian giữ kết nối, giới hạn đồng thời ở tầng trên (rate limit, queue), hoặc

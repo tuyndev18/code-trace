@@ -49,148 +49,215 @@ const INFO: Record<CId, { ip: string; port: string; msg: string; tone: Tone }> =
   C: { ip: '10.0.0.23', port: '59870', msg: 'ok', tone: 'hw' },
 };
 
-const SERVER_C = `// server.c: echo server, mỗi kết nối một thread (bỏ qua kiểm tra lỗi)
-void *handle(void *arg) {
-  int cfd = (int)(intptr_t)arg;               // fd của kết nối này
-  char buf[1024];
-  ssize_t n = read(cfd, buf, sizeof buf);     // ngủ tới khi có dữ liệu
-  write(cfd, buf, n);                         // gửi trả y nguyên
-  close(cfd);                                 // trả số fd về bảng
-  return NULL;
-}
-
-int main(void) {
-  int lfd = socket(AF_INET, SOCK_STREAM, 0);  // = 3
-  struct sockaddr_in addr = { .sin_family = AF_INET,
-      .sin_port = htons(8080), .sin_addr.s_addr = htonl(INADDR_ANY) };
-  bind(lfd, (struct sockaddr *)&addr, sizeof addr);  // gắn vào :8080
-  listen(lfd, 128);                           // backlog = 128
-  for (;;) {
-    int cfd = accept(lfd, NULL, NULL);        // ngủ tới khi có kết nối
-    pthread_t t;
-    pthread_create(&t, NULL, handle, (void *)(intptr_t)cfd);
-    pthread_detach(t);
-  }
-}
-`;
-
-const CLIENT_C = `// client.c: chạy trên máy client, mỗi client là một tiến trình
-int main(void) {
-  int fd = socket(AF_INET, SOCK_STREAM, 0);          // = 3
-  struct sockaddr_in srv = { .sin_family = AF_INET,
-      .sin_port = htons(8080) };
-  inet_pton(AF_INET, "10.0.0.5", &srv.sin_addr);
-  connect(fd, (struct sockaddr *)&srv, sizeof srv);  // bắt tay 3 bước
-  write(fd, "hi", 2);
-  char buf[64];
-  ssize_t n = read(fd, buf, sizeof buf);             // nhận lại "hi"
-  close(fd);
-}
-`;
-
-const ECHO: CodeFile['variants'] = {
+const SERVER: CodeFile['variants'] = {
   go: {
-    file: 'echo.go',
-    source: `// echo.go: cùng echo server đó, viết bằng Go
+    file: 'server.go',
+    source: `// server.go: echo server, mỗi kết nối một goroutine (bỏ qua kiểm tra lỗi)
 package main
 
 import "net"
 
-func main() {
-	ln, _ := net.Listen("tcp", ":8080") // socket() + bind() + listen(fd, somaxconn) «listen»
+func handle(conn net.Conn) {
+	defer conn.Close() // close(): trả số fd về bảng «close»
+	buf := make([]byte, 1024)
+	n, _ := conn.Read(buf) // read(): chờ tới khi có dữ liệu «read»
+	conn.Write(buf[:n])    // write(): gửi trả y nguyên «write»
+}
+
+func main() { «main»
+	// net.Listen gói cả 3 system call: socket() = 3, bind(:8080), listen(fd, somaxconn)
+	ln, _ := net.Listen("tcp", ":8080") «socket,bind,listen»
 	for {
-		conn, _ := ln.Accept() // mỗi accept() → 1 net.Conn «accept»
-		go func() {            // mỗi kết nối một goroutine
-			defer conn.Close() // close() «write»
-			buf := make([]byte, 1024)
-			n, _ := conn.Read(buf) // read() đã có dữ liệu «read»
-			conn.Write(buf[:n])    // write() «write»
-		}()
+		conn, _ := ln.Accept() // accept(): chờ tới khi có kết nối «accept»
+		go handle(conn)        // goroutine rẻ, runtime ghép lên vài OS thread «spawn»
 	}
 }
 `,
   },
   node: {
-    file: 'echo.ts',
-    source: `// echo.ts: cùng echo server đó, viết bằng Node.js
+    file: 'server.ts',
+    source: `// server.ts: echo server. Node chỉ có 1 thread + event loop (libuv, epoll),
+// nên "mỗi kết nối" là một callback chứ không phải một thread.
 import net from "node:net";
 
-const server = net.createServer((sock) => { // mỗi accept() → 1 đối tượng sock «accept»
-  sock.once("data", (buf) => {              // read() đã có dữ liệu «read»
-    sock.end(buf);                          // write() rồi close() «write»
+function handle(sock: net.Socket) { // libuv gọi hàm này cho mỗi kết nối «spawn»
+  sock.once("data", (buf) => { // read(): libuv đọc khi epoll báo có dữ liệu «read»
+    sock.write(buf);           // write(): gửi trả y nguyên «write»
+    sock.end();                // gửi FIN rồi close(): trả fd về bảng «close»
   });
-});
-server.listen(8080); // socket() + bind() + listen(fd, 511) «listen»
+}
+
+const server = net.createServer(handle); // mỗi accept() → handle(sock) «main,accept»
+// listen() gói cả 3 system call: socket() = 3, bind(0.0.0.0:8080), listen(fd, 128)
+server.listen(8080, "0.0.0.0", 128); «socket,bind,listen»
 `,
   },
   java: {
     file: 'EchoServer.java',
-    source: `// EchoServer.java: cùng echo server đó, mỗi kết nối một virtual thread
-import java.net.*;
-import java.util.concurrent.Executors;
+    source: `// EchoServer.java: echo server, mỗi kết nối một thread (bỏ qua xử lý lỗi)
+import java.io.IOException;
+import java.net.InetSocketAddress;
+import java.nio.ByteBuffer;
+import java.nio.channels.*;
 
 public class EchoServer {
-    public static void main(String[] args) throws Exception {
-        try (var server = new ServerSocket(8080, 50); // socket() + bind() + listen(fd, 50) «listen»
-             var pool = Executors.newVirtualThreadPerTaskExecutor()) {
-            while (true) {
-                Socket sock = server.accept(); // mỗi accept() → 1 Socket «accept»
-                pool.submit(() -> {
-                    try (sock) { // ra khỏi khối → close() «write»
-                        byte[] buf = new byte[1024];
-                        int n = sock.getInputStream().read(buf); // read() đã có dữ liệu «read»
-                        sock.getOutputStream().write(buf, 0, n); // write() «write»
-                    }
-                    return null;
-                });
-            }
-        }
+  static void handle(SocketChannel ch) {
+    try (ch) { // ra khỏi khối → close(): trả số fd về bảng «close»
+      var buf = ByteBuffer.allocate(1024);
+      ch.read(buf);          // read(): ngủ tới khi có dữ liệu «read»
+      ch.write(buf.flip());  // write(): gửi trả y nguyên «write»
+    } catch (IOException e) {}
+  }
+
+  public static void main(String[] args) throws IOException { «main»
+    var lfd = ServerSocketChannel.open();          // socket() = 3 «socket»
+    lfd.bind(new InetSocketAddress(8080), 128);    // bind(:8080) rồi listen(fd, 128) «bind,listen»
+    while (true) {
+      SocketChannel ch = lfd.accept();             // accept(): ngủ tới khi có kết nối «accept»
+      new Thread(() -> handle(ch)).start();        // pthread_create → clone() «spawn»
     }
+  }
 }
 `,
   },
   csharp: {
     file: 'Program.cs',
-    source: `// Program.cs: cùng echo server đó, viết bằng .NET
+    source: `// Program.cs: echo server, mỗi kết nối một thread (bỏ qua xử lý lỗi)
 using System.Net;
 using System.Net.Sockets;
 
-var listener = new TcpListener(IPAddress.Any, 8080);
-listener.Start(); // socket() + bind() + listen(fd, backlog) «listen»
+var lfd = new Socket(AddressFamily.InterNetwork, SocketType.Stream, ProtocolType.Tcp); // socket() = 3 «main,socket»
+lfd.Bind(new IPEndPoint(IPAddress.Any, 8080)); // bind(:8080) «bind»
+lfd.Listen(128);                               // listen(fd, 128) «listen»
 while (true)
 {
-    var client = await listener.AcceptTcpClientAsync(); // mỗi accept() → 1 TcpClient «accept»
-    _ = Task.Run(async () =>
+    Socket c = lfd.Accept();             // accept(): ngủ tới khi có kết nối «accept»
+    new Thread(() => Handle(c)).Start(); // pthread_create → clone() «spawn»
+}
+
+static void Handle(Socket c)
+{
+    using (c) // ra khỏi khối → close(): trả số fd về bảng «close»
     {
-        using (client) // ra khỏi khối → close() «write»
-        {
-            var stream = client.GetStream();
-            var buf = new byte[1024];
-            int n = await stream.ReadAsync(buf); // read() đã có dữ liệu «read»
-            await stream.WriteAsync(buf.AsMemory(0, n)); // write() «write»
-        }
-    });
+        var buf = new byte[1024];
+        int n = c.Receive(buf);           // read(): ngủ tới khi có dữ liệu «read»
+        c.Send(buf, n, SocketFlags.None); // write(): gửi trả y nguyên «write»
+    }
 }
 `,
   },
   rust: {
     file: 'main.rs',
-    source: `// main.rs: cùng echo server đó, viết bằng Rust + tokio
-use tokio::io::{AsyncReadExt, AsyncWriteExt};
-use tokio::net::TcpListener;
+    source: `// main.rs: echo server, mỗi kết nối một thread (socket2 để thấy từng system call)
+use socket2::{Domain, Socket, Type};
+use std::io::{Read, Write};
+use std::net::{SocketAddr, TcpListener, TcpStream};
+use std::thread;
 
-#[tokio::main]
-async fn main() -> std::io::Result<()> {
-    let listener = TcpListener::bind("0.0.0.0:8080").await?; // socket() + bind() + listen(fd, 1024) «listen»
-    loop {
-        let (mut sock, _) = listener.accept().await?; // mỗi accept() → 1 TcpStream «accept»
-        tokio::spawn(async move {
-            let mut buf = [0u8; 1024];
-            let n = sock.read(&mut buf).await.unwrap_or(0); // read() đã có dữ liệu «read»
-            let _ = sock.write_all(&buf[..n]).await; // write() «write»
-        }); // sock bị drop → close() «write»
+fn handle(mut c: TcpStream) {
+    let mut buf = [0u8; 1024];
+    let n = c.read(&mut buf).unwrap_or(0); // read(): ngủ tới khi có dữ liệu «read»
+    let _ = c.write_all(&buf[..n]);        // write(): gửi trả y nguyên «write»
+} // c bị drop → close(): trả số fd về bảng «close»
+
+fn main() -> std::io::Result<()> { «main»
+    let lfd = Socket::new(Domain::IPV4, Type::STREAM, None)?; // socket() = 3 «socket»
+    let addr: SocketAddr = "0.0.0.0:8080".parse().unwrap();
+    lfd.bind(&addr.into())?; // bind(:8080) «bind»
+    lfd.listen(128)?;        // listen(fd, 128) «listen»
+    let listener: TcpListener = lfd.into();
+    for c in listener.incoming() { // accept(): ngủ tới khi có kết nối «accept»
+        let c = c?;
+        thread::spawn(move || handle(c)); // pthread_create → clone() «spawn»
     }
+    Ok(())
 }
+`,
+  },
+};
+
+const CLIENT: CodeFile['variants'] = {
+  go: {
+    file: 'client.go',
+    source: `// client.go: chạy trên máy client, mỗi client là một tiến trình
+package main
+
+import "net"
+
+func main() {
+	// Dial = socket() = 3 rồi connect(): bắt tay 3 bước
+	conn, _ := net.Dial("tcp", "10.0.0.5:8080") «socket,connect»
+	conn.Write([]byte("hi")) // write() «write»
+	buf := make([]byte, 64)
+	n, _ := conn.Read(buf) // read(): nhận lại "hi" «read»
+	println(string(buf[:n]))
+	conn.Close() // close() «close»
+}
+`,
+  },
+  node: {
+    file: 'client.ts',
+    source: `// client.ts: chạy trên máy client, mỗi client là một tiến trình
+import net from "node:net";
+
+// connect = socket() = 3 rồi connect(): bắt tay 3 bước
+const sock = net.connect(8080, "10.0.0.5"); «socket,connect»
+sock.write("hi");            // write() ngay khi kết nối xong «write»
+sock.once("data", (buf) => { // read(): nhận lại "hi" «read»
+  console.log(buf.toString());
+  sock.end();                // close() «close»
+});
+`,
+  },
+  java: {
+    file: 'Client.java',
+    source: `// Client.java: chạy trên máy client, mỗi client là một tiến trình
+import java.net.InetSocketAddress;
+import java.nio.ByteBuffer;
+import java.nio.channels.SocketChannel;
+
+public class Client {
+  public static void main(String[] args) throws Exception {
+    try (var ch = SocketChannel.open()) {                 // socket() = 3 «socket»
+      ch.connect(new InetSocketAddress("10.0.0.5", 8080)); // bắt tay 3 bước «connect»
+      ch.write(ByteBuffer.wrap("hi".getBytes()));         // write() «write»
+      var buf = ByteBuffer.allocate(64);
+      ch.read(buf);                                       // read(): nhận lại "hi" «read»
+    } // ra khỏi khối → close() «close»
+  }
+}
+`,
+  },
+  csharp: {
+    file: 'Program.cs',
+    source: `// Program.cs: chạy trên máy client, mỗi client là một tiến trình
+using System.Net.Sockets;
+using System.Text;
+
+using var s = new Socket(AddressFamily.InterNetwork, SocketType.Stream, ProtocolType.Tcp); // socket() = 3 «socket»
+s.Connect("10.0.0.5", 8080);           // bắt tay 3 bước «connect»
+s.Send(Encoding.ASCII.GetBytes("hi")); // write() «write»
+var buf = new byte[64];
+int n = s.Receive(buf);                // read(): nhận lại "hi" «read»
+Console.WriteLine(Encoding.ASCII.GetString(buf, 0, n));
+// hết chương trình: using → close() «close»
+`,
+  },
+  rust: {
+    file: 'main.rs',
+    source: `// main.rs: chạy trên máy client, mỗi client là một tiến trình
+use std::io::{Read, Write};
+use std::net::TcpStream;
+
+fn main() -> std::io::Result<()> {
+    // connect = socket() = 3 rồi connect(): bắt tay 3 bước
+    let mut s = TcpStream::connect("10.0.0.5:8080")?; «socket,connect»
+    s.write_all(b"hi")?;       // write() «write»
+    let mut buf = [0u8; 64];
+    let n = s.read(&mut buf)?; // read(): nhận lại "hi" «read»
+    println!("{}", String::from_utf8_lossy(&buf[..n]));
+    Ok(())
+} // s bị drop → close() «close»
 `,
   },
 };
@@ -249,7 +316,7 @@ function build(inputs: Record<string, unknown>) {
         </p>
       </>
     ),
-    code: 'server.c:11',
+    code: 'server:@main',
     log: log.os('execve("./server") → pid 812, fd 0,1,2 có sẵn'),
   });
 
@@ -268,7 +335,7 @@ function build(inputs: Record<string, unknown>) {
           </p>
         </>
       ),
-      code: 'server.c:12',
+      code: 'server:@socket',
       log: log.os('socket(AF_INET, SOCK_STREAM, 0) = 3'),
     },
     () => {
@@ -294,7 +361,7 @@ function build(inputs: Record<string, unknown>) {
           </p>
         </>
       ),
-      code: 'server.c:13-15',
+      code: 'server:@bind',
       log: log.os('bind(3, 0.0.0.0:8080) = 0'),
     },
     () => {
@@ -327,7 +394,7 @@ function build(inputs: Record<string, unknown>) {
           </p>
         </>
       ),
-      code: 'server.c:16',
+      code: 'server:@listen',
       log: log.os('listen(3, 128) = 0 → LISTEN *:8080'),
     },
     () => {
@@ -346,10 +413,14 @@ function build(inputs: Record<string, unknown>) {
             <code>accept(3)</code> lấy một kết nối từ <b>accept queue</b>. Hàng đợi đang rỗng nên kernel đặt thread main vào danh sách chờ
             của socket fd 3 và chuyển nó sang trạng thái <b>BLOCKED</b>. Nó không tốn chút CPU nào trong lúc chờ.
           </p>
-          <p className="muted">Đây là "blocking I/O": lời gọi chỉ trả về khi có kết quả.</p>
+          <p className="muted">
+            Đây là "blocking I/O": lời gọi chỉ trả về khi có kết quả. Java, C#, Rust ở đây chặn thật. Go và Node để socket ở chế độ
+            non-blocking: chỉ goroutine/callback chờ, còn runtime ngủ trong <code>epoll_wait</code> (bài{' '}
+            <a href="#/lesson/io-models">Blocking vs select/poll</a>).
+          </p>
         </>
       ),
-      code: 'server.c:18',
+      code: 'server:@accept',
       log: log.os('accept(3, …) → accept queue rỗng, thread main ngủ'),
     },
     () => {
@@ -372,7 +443,7 @@ function build(inputs: Record<string, unknown>) {
           </p>
         </>
       ),
-      code: 'client.c:3',
+      code: 'client:@socket',
       log: log.os('client A: socket() = 3'),
     },
     () => {
@@ -409,7 +480,7 @@ function build(inputs: Record<string, unknown>) {
             </p>
           </>
         ),
-        code: 'client.c:7',
+        code: 'client:@connect',
         log: who.map((id) => log.net(`client ${id}: SYN ${INFO[id].ip}:${INFO[id].port} → ${SRV_IP}:8080`)),
       },
       () => {
@@ -447,7 +518,7 @@ function build(inputs: Record<string, unknown>) {
             </p>
           </>
         ),
-        code: 'server.c:18',
+        code: 'server:@accept',
         log: who.map((id) => log.os(`server kernel: SYN từ ${short(id)} → SYN queue, gửi SYN-ACK`)),
       },
       () => {
@@ -472,7 +543,7 @@ function build(inputs: Record<string, unknown>) {
             </p>
           </>
         ),
-        code: 'client.c:7',
+        code: 'client:@connect',
         log: who.map((id) => log.net(`client ${id}: SYN-ACK → gửi ACK, ESTABLISHED`)),
       },
       () => {
@@ -507,7 +578,7 @@ function build(inputs: Record<string, unknown>) {
             )}
           </>
         ),
-        code: 'server.c:18',
+        code: 'server:@accept',
         log: log.os(`server kernel: ${list(who)} → accept queue (${who.length}/128), đánh thức main`),
       },
       () => {
@@ -543,7 +614,8 @@ function build(inputs: Record<string, unknown>) {
               </li>
             </ul>
             <p>
-              Ngay sau đó main gọi <code>pthread_create</code> giao fd {fd} cho thread <b>{tid}</b>. {tid} gọi <code>read({fd})</code>,
+              Ngay sau đó main tạo một thread mới (system call <code>clone</code>; Go là goroutine, Node là callback) giao fd {fd} cho{' '}
+              <b>{tid}</b>. {tid} gọi <code>read({fd})</code>,
               chưa có dữ liệu nên {tid} ngủ.{' '}
               {last ? (
                 <>
@@ -555,8 +627,8 @@ function build(inputs: Record<string, unknown>) {
             </p>
           </>
         ),
-        code: 'server.c:18-20',
-        log: [log.os(`accept(3) = ${fd}  ← ${INFO[id].ip}:${INFO[id].port}`), log.app(`pthread_create → ${tid} lo fd ${fd}`)],
+        code: 'server:@accept,@spawn',
+        log: [log.os(`accept(3) = ${fd}  ← ${INFO[id].ip}:${INFO[id].port}`), log.app(`thread mới → ${tid} lo fd ${fd}`)],
       },
       () => {
         s.accQ = s.accQ.filter((x) => x !== id);
@@ -600,7 +672,7 @@ function build(inputs: Record<string, unknown>) {
             mất (bài <a href="#/lesson/socket-buffer">Buffer & framing</a>).
           </p>
         ),
-        code: 'client.c:8',
+        code: 'client:@write',
         log: who.map((id) => log.os(`client ${id}: write(3, "${INFO[id].msg}", 2) = 2`)),
       },
       () => {
@@ -647,7 +719,7 @@ function build(inputs: Record<string, unknown>) {
             </p>
           </>
         ),
-        code: 'server.c:5',
+        code: 'server:@read',
         log: who.map((id) => log.os(`read(${fdOf[id]}) = 2  "${INFO[id].msg}"`)),
       },
       () => {
@@ -673,7 +745,7 @@ function build(inputs: Record<string, unknown>) {
             ngược về client, nơi <code>read()</code> trả về đúng chuỗi đã gửi.
           </p>
         ),
-        code: 'server.c:6',
+        code: 'server:@write',
         log: who.map((id) => log.os(`write(${fdOf[id]}, "${INFO[id].msg}", 2) = 2 → client ${id}: read(3) = 2`)),
       },
       () => {
@@ -713,7 +785,7 @@ function build(inputs: Record<string, unknown>) {
             </p>
           </>
         ),
-        code: 'server.c:7',
+        code: 'server:@close',
         log: [...who.map((id) => log.os(`close(${fdOf[id]}) → FIN tới client ${id}`)), ...who.map((id) => log.os(`client ${id}: close(3)`))],
       },
       () => {
@@ -746,15 +818,16 @@ function build(inputs: Record<string, unknown>) {
           </p>
           <p>
             Thứ tự cần nhớ. Server: <code>socket → bind → listen → accept (lặp) → read/write → close</code>. Client:{' '}
-            <code>socket → connect → write/read → close</code>. Go, Node.js, Java, C#, Rust… đều gọi đúng chuỗi system call này bên dưới (xem
-            tab code ứng dụng cuối cùng, chọn ngôn ngữ ở thanh trên panel).
+            <code>socket → connect → write/read → close</code>. Go, Node.js, Java, C#, Rust… đều gọi đúng chuỗi system call này bên dưới, kể
+            cả khi một hàm như <code>net.Listen</code> hay <code>listen()</code> gói nhiều lời gọi làm một (đổi ngôn ngữ ở thanh trên panel
+            code để so sánh).
           </p>
           <p>
             Thử đổi <b>Số client</b> trong Inputs để thấy accept queue chứa nhiều kết nối và bảng fd mọc thêm fd 5, 6.
           </p>
         </>
       ),
-      code: 'echo:@accept,@read,@write,@listen',
+      code: 'server:@listen,@accept,@read,@write',
       log: log.ok(`Xong: ${n} kết nối, fd 3 vẫn LISTEN`),
     },
     () => {
@@ -1096,9 +1169,8 @@ const lesson: Lesson<S> = {
   short: 'Socket API & fd',
   summary: 'socket, bind, listen, accept, read, write. Mỗi kết nối là một file descriptor trong bảng fd của tiến trình.',
   code: [
-    { name: 'server.c', lang: 'c', source: SERVER_C, caption: 'Echo server: main accept, mỗi kết nối một thread' },
-    { name: 'client.c', lang: 'c', source: CLIENT_C, caption: 'Client: socket → connect → write → read → close' },
-    { name: 'echo', lang: 'go', source: '', variants: ECHO, caption: 'Cùng server bằng ngôn ngữ backend: các system call ẩn bên dưới' },
+    { name: 'server', lang: 'go', source: '', variants: SERVER, caption: 'Echo server: main accept, mỗi kết nối một thread' },
+    { name: 'client', lang: 'go', source: '', variants: CLIENT, caption: 'Client: socket → connect → write → read → close' },
   ],
   inputs: [{ key: 'clients', label: 'Số client kết nối', type: 'range', min: 1, max: 3, hint: 'Nhiều client: accept queue có hàng, bảng fd có thêm fd 5, 6' }],
   defaults: { clients: 2 },

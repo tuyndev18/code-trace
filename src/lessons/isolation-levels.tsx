@@ -1790,7 +1790,8 @@ function Explain() {
       <ul>
         <li>
           <b>Dựa trên khoá (2PL)</b>: đọc lấy khoá S, ghi lấy khoá X, giữ tới cuối transaction. Người đến sau phải chờ. Chặn phantom bằng khoá cả
-          "khe" (gap/predicate lock). Đây là cách InnoDB làm ở SERIALIZABLE và cách SQL Server làm mặc định.
+          "khe" (gap/predicate lock). Đây là cách khoá ở SERIALIZABLE của InnoDB/SQL Server. SQL Server READ COMMITTED dùng khoá đọc ngắn hơn
+          khi không bật READ_COMMITTED_SNAPSHOT; cấu hình snapshot thay đổi hành vi đọc, nên không gán cùng quy tắc giữ khoá cho mọi mức.
         </li>
         <li>
           <b>Dựa trên snapshot (MVCC)</b>: mỗi transaction đọc một bức ảnh dữ liệu đã commit. Đọc không chặn ghi. Xung đột chỉ được phát hiện lúc

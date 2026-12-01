@@ -3,6 +3,8 @@ import { href } from '../router';
 import type { Level, Section } from '../engine/types';
 import { LEVELS } from '../engine/types';
 import { useProgress } from '../engine/progress';
+import { useMastered } from '../engine/mastery';
+import { useMeReady } from '../engine/me';
 import { CourseIcon, IconArrow } from '../engine/Icons';
 import { courseLessons, courseLevelRange, courseOf, modulesOf } from '../lessons/courses';
 import { ProgressBar, nextInCourse } from './Home';
@@ -14,6 +16,8 @@ const PALETTE = ['var(--c-kernel)', 'var(--c-dns)', 'var(--c-net)', 'var(--c-app
 /** Trang một chủ đề: các chương xếp thành đường đi, mỗi chương liệt kê bài học. */
 export function CoursePage({ sec }: { sec: Section }) {
   const done = useProgress();
+  const mastered = useMastered();
+  const signedIn = useMeReady();
   const c = courseOf(sec);
   const mods = modulesOf(sec);
   const ls = courseLessons(sec);
@@ -34,13 +38,14 @@ export function CoursePage({ sec }: { sec: Section }) {
     desc: m.goal,
     color: PALETTE[i % PALETTE.length],
     done: m.lessons.filter((l) => done.has(l.id)).length,
+    mastered: signedIn ? m.lessons.filter((l) => mastered.has(l.id)).length : undefined,
     total: m.lessons.length,
     groups: [
       {
         title: "Bài học",
         lessons: m.lessons.map((l) => ({
           l,
-          state: (done.has(l.id) ? 'done' : l.draft ? 'draft' : l.id === next?.id ? 'next' : 'todo') as JState,
+          state: (mastered.has(l.id) ? 'mastered' : done.has(l.id) ? 'done' : l.draft ? 'draft' : l.id === next?.id ? 'next' : 'todo') as JState,
         })),
       },
     ],
@@ -69,7 +74,7 @@ export function CoursePage({ sec }: { sec: Section }) {
           <div>
             <ProgressBar value={d} total={ls.length} />
             <small>
-              Đã học {d}/{ls.length} bài
+              Đã xem {d}/{ls.length} bài{signedIn && <> · đã nắm {ls.filter((l) => mastered.has(l.id)).length}</>}
             </small>
           </div>
           {next && (

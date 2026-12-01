@@ -36,12 +36,15 @@ const ids = fs
   .map((f) => f.slice(0, -4))
   .sort();
 const varName = (id) => id.replace(/-([a-z0-9])/g, (_, c) => c.toUpperCase());
+const hasApplied = fs.existsSync(path.join(DIR, 'applied', 'index.ts'));
 const out = [
   "import type { Lesson } from '../engine/types';",
+  ...(hasApplied ? ["import { APPLIED_LESSONS } from './applied';"] : []),
   ...ids.map((id) => `import ${varName(id)} from './${id}';`),
   '',
   '/** Danh sách mọi bài học. Thêm bài mới: tạo file src/lessons/<id>.tsx rồi chạy node scripts/new-lesson-stubs.mjs. */',
   'export const LESSONS: Lesson[] = [',
+  ...(hasApplied ? ['  ...APPLIED_LESSONS,'] : []),
   ...ids.map((id) => `  ${varName(id)},`),
   '].sort((a, b) => a.order - b.order);',
   '',
@@ -49,4 +52,4 @@ const out = [
   '',
 ];
 fs.writeFileSync(path.join(DIR, 'index.ts'), out.join('\n'));
-console.log(`index.ts: ${ids.length} bài`);
+console.log(`index.ts: ${ids.length} bài trực tiếp${hasApplied ? ' + nhóm thực chiến nâng cao' : ''}`);

@@ -122,7 +122,7 @@ var algo = cmp.Or(os.Getenv("PW_ALGO"), "argon2id") «algo»
 var argonParams = &argon2id.Params{Memory: 64 * 1024, Iterations: 3, Parallelism: 4, SaltLength: 16, KeyLength: 32} // 64 MiB «argon»
 const bcryptCost = 12 // 2^12 vòng ≈ 250 ms «bcost»
 var pepper, _ = base64.StdEncoding.DecodeString(os.Getenv("PASSWORD_PEPPER")) // ở KMS/env, KHÔNG ở DB «pepper»
-const dummy = "$2a$12$Cn1aWx…" // hash sẵn của một chuỗi ngẫu nhiên «dummy»
+var dummy = func() string { h, err := hashRaw(rand.Text()); if err != nil { panic(err) }; return h }() // hash hợp lệ, cùng thuật toán/chi phí «dummy»
 
 func pre(pw string) string { // pepper: HMAC trước khi băm «pre»
 	m := hmac.New(sha256.New, pepper); m.Write([]byte(norm.NFKC.String(pw))) «pre»
@@ -136,7 +136,7 @@ func hashRaw(pw string) (string, error) { // salt 16 byte ngẫu nhiên tự sin
 
 func signup(w http.ResponseWriter, r *http.Request) { «signup»
 	email, pw := r.FormValue("email"), r.FormValue("password") «signup»
-	if len(pw) < 8 || isPwned(pw) { // chặn mật khẩu yếu / đã lộ (HIBP) «weak»
+	if utf8.RuneCountInString(pw) < 15 || isPwned(pw) { // hệ thống không bắt buộc MFA: tối thiểu 15 ký tự «weak»
 		http.Error(w, "weak_password", 422); return «weak»
 	}
 	hash, _ := hashRaw(pw)
@@ -180,7 +180,6 @@ const ALGO = process.env.PW_ALGO ?? "argon2id"; «algo»
 const ARGON = { type: argon2.argon2id, memoryCost: 65536, timeCost: 3, parallelism: 4 }; // 64 MiB «argon»
 const BCRYPT_COST = 12;                                // 2^12 vòng ≈ 250 ms «bcost»
 const PEPPER = Buffer.from(process.env.PASSWORD_PEPPER!, "base64"); // ở KMS/env, KHÔNG ở DB «pepper»
-const DUMMY = "$2b$12$Cn1aWx…";                        // hash sẵn của một chuỗi ngẫu nhiên «dummy»
 
 const pre = (pw: string) =>                            // pepper: HMAC trước khi băm «pre»
   crypto.createHmac("sha256", PEPPER).update(pw.normalize("NFKC")).digest("base64"); «pre»
@@ -188,10 +187,11 @@ const pre = (pw: string) =>                            // pepper: HMAC trước 
 function hashRaw(pw: string): Promise<string> {        // salt 16 byte ngẫu nhiên tự sinh «hash»
   return ALGO === "argon2id" ? argon2.hash(pre(pw), ARGON) : bcrypt.hash(pre(pw), BCRYPT_COST); «hash»
 }
+const DUMMY = await hashRaw(crypto.randomBytes(32).toString("base64")); // hash hợp lệ, cùng thuật toán/chi phí; tạo một lần lúc startup «dummy»
 
 app.post("/signup", async (req, res) => { «signup»
   const pw: string = req.body.password; «signup»
-  if (pw.length < 8 || (await isPwned(pw)))            // chặn mật khẩu yếu / đã lộ (HIBP) «weak»
+  if (Array.from(pw).length < 15 || (await isPwned(pw))) // không bắt buộc MFA: tối thiểu 15 ký tự Unicode «weak»
     return res.status(422).json({ error: "weak_password" }); «weak»
   const hash = await hashRaw(pw);
   await db.query("INSERT INTO users (email, password_hash) VALUES ($1, $2)", [req.body.email, hash]);
@@ -214,7 +214,7 @@ app.post("/login", loginLimiter, async (req, res) => {   // rate limit theo IP +
 });
 
 function needsRehash(h: string) {
-  if (ALGO === "argon2id") return argon2.needsRehash(h, ARGON); // khác m/t/p hay khác thuật toán
+  if (ALGO === "argon2id") return !h.startsWith("$argon2id$") || argon2.needsRehash(h, ARGON); // không parse hash bcrypt bằng parser Argon2
   return !h.startsWith("$2b$") || bcrypt.getRounds(h) < BCRYPT_COST;
 }
 `,
@@ -228,7 +228,7 @@ class AuthController {
   final Argon2PasswordEncoder argon = new Argon2PasswordEncoder(16, 32, 4, 65536, 3); // salt, hash, p, m = 64 MiB, t «argon»
   final BCryptPasswordEncoder bcrypt = new BCryptPasswordEncoder(12);  // 2^12 vòng ≈ 250 ms «bcost»
   final byte[] pepper = Base64.getDecoder().decode(System.getenv("PASSWORD_PEPPER")); // ở KMS/env, KHÔNG ở DB «pepper»
-  static final String DUMMY = "$2a$12$Cn1aWx…";                       // hash sẵn của một chuỗi ngẫu nhiên «dummy»
+  final String DUMMY = hashRaw(UUID.randomUUID().toString());         // hash hợp lệ, cùng thuật toán/chi phí; tạo một lần lúc startup «dummy»
 
   String pre(String pw) {                                             // pepper: HMAC trước khi băm «pre»
     byte[] mac = new HmacUtils(HmacAlgorithms.HMAC_SHA_256, pepper).hmac(Normalizer.normalize(pw, Normalizer.Form.NFKC)); «pre»
@@ -240,7 +240,7 @@ class AuthController {
 
   @PostMapping("/signup")
   ResponseEntity<?> signup(@RequestBody Creds c) { «signup»
-    if (c.password().length() < 8 || hibp.isPwned(c.password()))     // chặn mật khẩu yếu / đã lộ (HIBP) «weak»
+    if (c.password().codePointCount(0, c.password().length()) < 15 || hibp.isPwned(c.password())) // không bắt buộc MFA «weak»
       return ResponseEntity.unprocessableEntity().body(Map.of("error", "weak_password")); «weak»
     jdbc.update("INSERT INTO users (email, password_hash) VALUES (?, ?)", c.email(), hashRaw(c.password()));
     return ResponseEntity.status(201).build();
@@ -277,7 +277,7 @@ var algo = Environment.GetEnvironmentVariable("PW_ALGO") ?? "argon2id"; «algo»
 const int ArgonM = 65536, ArgonT = 3, ArgonP = 4;          // 64 MiB «argon»
 const int BcryptCost = 12;                                 // 2^12 vòng ≈ 250 ms «bcost»
 var pepper = Convert.FromBase64String(Environment.GetEnvironmentVariable("PASSWORD_PEPPER")!); // ở KMS/env, KHÔNG ở DB «pepper»
-const string Dummy = "$2b$12$Cn1aWx…";                     // hash sẵn của một chuỗi ngẫu nhiên «dummy»
+var Dummy = HashRaw(Convert.ToBase64String(RandomNumberGenerator.GetBytes(32))); // hash hợp lệ, cùng thuật toán/chi phí; tạo lúc startup «dummy»
 
 string Pre(string pw) =>                                   // pepper: HMAC trước khi băm «pre»
     Convert.ToBase64String(HMACSHA256.HashData(pepper, Encoding.UTF8.GetBytes(pw.Normalize(NormalizationForm.FormKC)))); «pre»
@@ -285,7 +285,7 @@ string HashRaw(string pw) => algo == "argon2id"            // salt 16 byte ngẫ
     ? Argon2.Hash(Pre(pw), ArgonT, ArgonM, ArgonP, Argon2Type.HybridAddressing) : BCrypt.HashPassword(Pre(pw), BcryptCost); «hash»
 
 app.MapPost("/signup", async (Creds c, NpgsqlConnection db) => { «signup»
-    if (c.Password.Length < 8 || await hibp.IsPwned(c.Password)) // chặn mật khẩu yếu / đã lộ (HIBP) «weak»
+    if (c.Password.EnumerateRunes().Count() < 15 || await hibp.IsPwned(c.Password)) // không bắt buộc MFA «weak»
         return Results.Json(new { error = "weak_password" }, statusCode: 422); «weak»
     await db.ExecuteAsync("INSERT INTO users (email, password_hash) VALUES (@Email, @Hash)", new { c.Email, Hash = HashRaw(c.Password) });
     return Results.StatusCode(201);
@@ -320,7 +320,7 @@ static ARGON: LazyLock<Argon2> = LazyLock::new(|| Argon2::new(Algorithm::Argon2i
     Params::new(65536, 3, 4, None).unwrap()));             // m = 64 MiB, t = 3, p = 4 «argon»
 const BCRYPT_COST: u32 = 12;                               // 2^12 vòng ≈ 250 ms «bcost»
 static PEPPER: LazyLock<Vec<u8>> = LazyLock::new(|| B64.decode(env::var("PASSWORD_PEPPER").unwrap()).unwrap()); // ở KMS/env «pepper»
-const DUMMY: &str = "$2b$12$Cn1aWx…";                      // hash sẵn của một chuỗi ngẫu nhiên «dummy»
+static DUMMY: LazyLock<String> = LazyLock::new(|| hash_raw(&SaltString::generate(&mut OsRng).to_string())); // hash hợp lệ, cùng thuật toán/chi phí «dummy»
 
 fn pre(pw: &str) -> String {                               // pepper: HMAC trước khi băm «pre»
     let mut m = Hmac::<Sha256>::new_from_slice(&PEPPER).unwrap(); «pre»
@@ -333,7 +333,7 @@ fn hash_raw(pw: &str) -> String {                          // salt 16 byte ngẫ
 }
 
 async fn signup(State(db): State<PgPool>, Json(c): Json<Creds>) -> StatusCode { «signup»
-    if c.password.len() < 8 || is_pwned(&c.password).await { // chặn mật khẩu yếu / đã lộ (HIBP) «weak»
+    if c.password.chars().count() < 15 || is_pwned(&c.password).await { // không bắt buộc MFA «weak»
         return StatusCode::UNPROCESSABLE_ENTITY; // weak_password «weak»
     }
     sqlx::query("INSERT INTO users (email, password_hash) VALUES ($1, $2)")
@@ -343,7 +343,7 @@ async fn signup(State(db): State<PgPool>, Json(c): Json<Creds>) -> StatusCode { 
 
 async fn login(State(db): State<PgPool>, session: Session, Json(c): Json<Creds>) -> StatusCode { // + layer loginLimiter «login»
     let user: Option<User> = sqlx::query_as("SELECT * FROM users WHERE email = $1").bind(&c.email).fetch_optional(&db).await.unwrap(); «stored»
-    let stored = user.as_ref().map_or(DUMMY, |u| u.password_hash.as_str()); // email lạ vẫn tốn ~cùng thời gian «stored»
+    let stored = user.as_ref().map_or(DUMMY.as_str(), |u| u.password_hash.as_str()); // email lạ vẫn tốn ~cùng thời gian «stored»
     let ok = if stored.starts_with("$argon2") { «verify»
         ARGON.verify_password(pre(&c.password).as_bytes(), &PasswordHash::new(stored).unwrap()).is_ok() // đọc m,t,p + salt «verify»
     } else { bcrypt::verify(pre(&c.password), stored).unwrap_or(false) }; // đọc cost + salt từ chuỗi «verify»
@@ -1749,7 +1749,7 @@ function Explain() {
           khoảng 100–500 ms.
         </li>
         <li>
-          <b>bcrypt</b>: cost ≥ 10, phổ biến là 12. Giới hạn: chỉ dùng <b>72 byte đầu</b> của mật khẩu (và cắt ở byte 0). Pre-hash bằng HMAC
+          <b>bcrypt</b>: cost ≥ 10, phổ biến là 12. Nhiều thư viện chỉ dùng <b>72 byte đầu</b>, có thư viện từ chối đầu vào dài hơn; cách xử lý byte NUL cũng phụ thuộc triển khai. Không âm thầm cắt mật khẩu. Với hệ thống legacy có thể pre-hash bằng HMAC
           + base64 để né.
         </li>
         <li>
@@ -1774,7 +1774,7 @@ err := bcrypt.CompareHashAndPassword(h, []byte(pw))   // nil = đúng`}</code>
 
       <h2>Luồng đầy đủ</h2>
       <ol>
-        <li>Đăng ký: kiểm độ dài (≥ 8, cho phép dài tới 64+), chặn mật khẩu đã lộ (HIBP k-anonymity), băm, lưu chuỗi tự mô tả.</li>
+        <li>Đăng ký: nếu không bắt buộc MFA, dùng tối thiểu 15 ký tự; khi có MFA, tối thiểu 8. Cho phép ít nhất 64 ký tự và đếm ký tự Unicode thay vì byte. Chặn mật khẩu phổ biến/đã lộ, băm, lưu chuỗi tự mô tả.</li>
         <li>Đăng nhập: rate limit; tìm user, nếu không có thì vẫn verify với hash giả; verify thời gian hằng; lỗi chung chung.</li>
         <li>Sau verify thành công: nếu tham số/thuật toán cũ thì băm lại và UPDATE.</li>
         <li>Đổi mật khẩu: yêu cầu mật khẩu cũ (hoặc reauth), băm mới, huỷ các session khác (bài <a href="#/lesson/auth-session-jwt">Session vs JWT</a>).</li>
@@ -1815,7 +1815,7 @@ err := bcrypt.CompareHashAndPassword(h, []byte(pw))   // nil = đúng`}</code>
         </li>
         <li>
           <b>Phát hiện lộ</b>: theo dõi tỉ lệ đăng nhập sai bất thường theo IP/ASN (credential stuffing), đặt "honeytoken" user giả trong bảng:
-          ai đăng nhập bằng nó là bảng đã lộ.
+          hoạt động bất thường trên tài khoản này là tín hiệu cần điều tra, không tự nó chứng minh DB đã bị lộ.
         </li>
       </ul>
 
@@ -1851,7 +1851,7 @@ printf '123456' | md5sum            # e10adc3949ba59abbe56e057f20f883e
 # Đo thời gian băm bcrypt trên máy bạn (Python)
 python3 -c "import bcrypt,time; t=time.time(); bcrypt.hashpw(b'x', bcrypt.gensalt(12)); print(time.time()-t)"
 
-# Node 24+ có argon2 sẵn trong crypto
+# Node 24.7+ có API argon2 trong crypto; kiểm phiên bản trước khi chạy
 node -e "const c=require('crypto');console.time('a');c.argon2Sync('argon2id',{message:'x',nonce:c.randomBytes(16),parallelism:4,tagLength:32,memory:65536,passes:3});console.timeEnd('a')"
 
 # Tốc độ GPU của bạn với từng loại hash

@@ -1123,6 +1123,7 @@ function Explain() {
   return (
     <>
       <h2>Vì sao cần Ingress?</h2>
+      <p>Mô phỏng giữ ingress-nginx để giải thích hệ thống đã triển khai. Dự án ingress-nginx của cộng đồng Kubernetes đã ngừng bảo trì từ tháng 3/2026; cấu hình trong bài là ví dụ legacy. Với triển khai mới, chọn controller còn được duy trì hoặc Gateway API và kiểm tra tương thích annotation khi di chuyển. Việc ngừng bảo trì controller này không đồng nghĩa API Ingress hay mọi sản phẩm NGINX đều ngừng hoạt động.</p>
       <p>
         Mỗi Service kiểu <code>LoadBalancer</code> tốn một load balancer và một IP public của cloud. Có 20 service là 20 LB, 20 chứng chỉ. Ingress
         gom tất cả vào <b>một</b> cửa L7: một IP, TLS terminate ở một chỗ, định tuyến theo host và path. Ingress controller là phần mềm thật

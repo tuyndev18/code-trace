@@ -1,5 +1,5 @@
 import type { ReactNode } from 'react';
-import type { Lesson, Tone, ViewProps } from '../engine/types';
+import type { CodeFile, Lesson, Tone, ViewProps } from '../engine/types';
 import { recorder, log } from '../engine/recorder';
 import { Box, Html, Label, MiniTable, Packet, Pill, Stage } from '../viz/primitives';
 
@@ -49,51 +49,246 @@ interface S {
   fixed: boolean;
 }
 
-const SHELL_C = `// mini-shell: chạy một lệnh giống bash
-#include <unistd.h>
-#include <sys/wait.h>
+const SHELL: CodeFile['variants'] = {
+  go: {
+    file: 'shell.go',
+    source: `// shell.go: chạy một lệnh giống bash: fork → exec → wait
+func run(argv []string) int { «run»
+	cmd := exec.Command(argv[0], argv[1:]...) // tra $PATH ngay ở cha «run»
+	cmd.Stdin, cmd.Stdout, cmd.Stderr = os.Stdin, os.Stdout, os.Stderr // con dùng fd 0,1,2 «setup»
+	// Start(): clone() ra con (≈ fork, PID mới); trong con: dup2 fd 0,1,2 «spawn,setup»
+	// rồi execve(argv[0]): thay image, PID giữ nguyên «exec»
+	if err := cmd.Start(); err != nil { «spawn,exec»
+		return 127 // không thấy lệnh trong $PATH (ENOENT): Go báo lỗi, không fork «notfound»
+	}
+	_ = cmd.Wait() // wait4(pid): ngủ tới khi con kết thúc, reap zombie «wait»
+	ws := cmd.ProcessState.Sys().(syscall.WaitStatus) «status»
+	if ws.Signaled() { «signaled»
+		return 128 + int(ws.Signal()) // bị signal N giết: 128+N «signaled»
+	}
+	return ws.ExitStatus() // $? = mã thoát 0..255 «status»
+}
+`,
+  },
+  node: {
+    file: 'shell.ts',
+    source: `// shell.ts: chạy một lệnh giống bash: fork → exec → wait
+import { spawn } from "node:child_process";
+import { constants } from "node:os";
 
-int run(char *argv[]) {
-    pid_t pid = fork();              // nhân đôi tiến trình
-    if (pid == 0) {                  // nhánh CON (fork trả 0)
-        execvp(argv[0], argv);       // thay image bằng chương trình mới
-        _exit(127);                  // chỉ tới đây nếu exec lỗi
+export function run(argv: string[]): Promise<number> { «run»
+  return new Promise((resolve) => {
+    // libuv uv_spawn: fork() ra con; trong con: dup2 fd 0,1,2 «spawn,setup»
+    // rồi execvp(argv[0]): thay image, PID giữ nguyên «exec»
+    const child = spawn(argv[0], argv.slice(1), { «spawn,exec»
+      stdio: "inherit", // con dùng chung fd 0,1,2 của cha «setup»
+    });
+    // execvp lỗi trong con: báo errno về cha qua pipe → 'error' «notfound»
+    child.on("error", () => resolve(127)); // ENOENT: không tìm thấy lệnh «notfound»
+    // SIGCHLD → libuv gọi waitpid(pid) (reap) → phát 'exit' «wait»
+    child.on("exit", (code, signal) => { «wait»
+      if (signal) resolve(128 + constants.signals[signal]); // bị signal N giết: 128+N «signaled»
+      else resolve(code!); // $? = mã thoát 0..255 «status»
+    });
+  });
+}
+`,
+  },
+  java: {
+    file: 'Shell.java',
+    source: `// Shell.java: chạy một lệnh giống bash: fork → exec → wait
+int run(List<String> argv) throws InterruptedException { «run»
+    var pb = new ProcessBuilder(argv).inheritIO(); // con dùng chung fd 0,1,2 «run,setup»
+    Process p;
+    try {
+        // JDK: posix_spawn (jspawnhelper) ≈ fork ra con; trong con: dup2 fd «spawn,setup»
+        // rồi execve(argv[0]): thay image, PID giữ nguyên «exec»
+        p = pb.start(); «spawn,exec»
+    } catch (IOException e) { // "error=2, No such file or directory" «notfound»
+        return 127; // exec lỗi trong con, báo về cha → IOException «notfound»
     }
-    int status;                      // nhánh CHA (fork trả PID con)
-    waitpid(pid, &status, 0);        // ngủ tới khi con kết thúc
-    if (WIFEXITED(status))
-        return WEXITSTATUS(status);  // $? = mã thoát 0..255
-    return 128 + WTERMSIG(status);   // bị signal N giết: 128+N
+    // thread "process reaper" của JDK gọi waitpid(pid): reap zombie «wait»
+    int code = p.waitFor(); // ngủ tới khi con kết thúc «wait»
+    // bị signal N giết: JDK trả sẵn 128+N, giống shell «signaled»
+    return code; // $? = mã thoát 0..255 «status»
 }
-`;
-
-const SERVER_C = `// server.c: cha nhận job, giao mỗi job cho một tiến trình con
-#include <signal.h>
-#include <sys/wait.h>
-
-static volatile sig_atomic_t stop = 0;
-
-void on_sigchld(int sig) {           // (bản sửa) dọn mọi con đã chết
-    while (waitpid(-1, NULL, WNOHANG) > 0) {}
-}
-void on_sigterm(int sig) { stop = 1; }  // chỉ bật cờ, không làm gì nặng
-
-int main(void) {
-    if (FIXED) signal(SIGCHLD, on_sigchld);
-    signal(SIGTERM, on_sigterm);
-    int lfd = listen_on(8080);       // fd 3
-    while (!stop) {
-        job_t j = next_job(lfd);
-        if (fork() == 0) {           // con: làm một job
-            do_job(j);
-            _exit(0);                // xong → zombie tới khi cha wait
-        }
-        // cha: không gọi waitpid() → con thành zombie
+`,
+  },
+  csharp: {
+    file: 'Shell.cs',
+    source: `// Shell.cs: chạy một lệnh giống bash: fork → exec → wait
+int Run(string file, string[] args) «run»
+{
+    Process p;
+    try
+    {
+        // .NET (System.Native): vfork() ra con; stdio không redirect thì «spawn,setup»
+        // con dùng chung fd 0,1,2; rồi execve(file): thay image, PID giữ nguyên «setup,exec»
+        p = Process.Start(file, args); «spawn,exec»
     }
-    drain_and_close(lfd);            // graceful: xong việc dở rồi đóng
-    return 0;
+    catch (Win32Exception) // không thấy file trong PATH: .NET báo lỗi, không fork «notfound»
+    {
+        return 127; «notfound»
+    }
+    // SIGCHLD → runtime gọi waitpid(pid): reap zombie, lấy status «wait»
+    p.WaitForExit(); // ngủ tới khi con kết thúc «wait»
+    // bị signal N giết: .NET trả sẵn ExitCode = 128+N «signaled»
+    return p.ExitCode; // $? = mã thoát 0..255 «status»
 }
-`;
+`,
+  },
+  rust: {
+    file: 'shell.rs',
+    source: `// shell.rs: chạy một lệnh giống bash: fork → exec → wait
+use std::os::unix::process::ExitStatusExt;
+use std::process::Command;
+
+fn run(argv: &[&str]) -> i32 { «run»
+    let mut cmd = Command::new(argv[0]); «run»
+    cmd.args(&argv[1..]); // stdio mặc định: con dùng chung fd 0,1,2 «setup»
+    // std: posix_spawnp (≈ fork + execvp) hoặc fork(); trong con: dup2 fd «spawn,setup»
+    // rồi execvp(argv[0]): thay image, PID giữ nguyên «exec»
+    let mut child = match cmd.spawn() { «spawn,exec»
+        Ok(c) => c,
+        Err(_) => return 127, // NotFound: không tìm thấy lệnh trong PATH «notfound»
+    };
+    let status = child.wait().unwrap(); // waitpid(pid): ngủ tới khi con xong, reap «wait»
+    if let Some(sig) = status.signal() { «signaled»
+        return 128 + sig; // bị signal N giết: 128+N «signaled»
+    }
+    status.code().unwrap() // $? = mã thoát 0..255 «status»
+}
+`,
+  },
+};
+
+const SERVER: CodeFile['variants'] = {
+  go: {
+    file: 'server.go',
+    source: `// server.go: cha nhận job, giao mỗi job cho một tiến trình con
+func main() {
+	if len(os.Args) > 2 && os.Args[1] == "job" { // con: chạy lại chính binary này
+		doJob(os.Args[2]) «exit»
+		os.Exit(0) // xong → zombie tới khi cha wait «exit»
+	}
+	// runtime đã cài handler C (rt_sigaction); Notify chỉ chuyển signal vào channel «sigterm»
+	ctx, stop := signal.NotifyContext(context.Background(), syscall.SIGTERM) «sigterm,onterm»
+	defer stop()
+	ln, _ := net.Listen("tcp", ":8080") «listen»
+	lnFile, _ := ln.(*net.TCPListener).File() // bản dup của socket :8080 «listen»
+	for ctx.Err() == nil { // tới khi nhận SIGTERM «loop»
+		j := nextJob(ctx, ln) «loop»
+		cmd := exec.Command(os.Args[0], "job", j.ID) «spawn»
+		cmd.ExtraFiles = []*os.File{lnFile} // con giữ socket :8080 ở fd 3 «spawn»
+		cmd.Start() // clone + execve, như shell.go «spawn»
+		// bản lỗi: dừng ở đây, không ai Wait → con thoát xong thành zombie «nowait»
+		go cmd.Wait() // bản sửa: wait4(pid) reap con khi nó thoát «reap»
+	}
+	drainAndClose(ln) // graceful: xong việc dở rồi đóng «drain»
+} // main return → exit(0) «ret»
+`,
+  },
+  node: {
+    file: 'server.ts',
+    source: `// server.ts: cha nhận job, giao mỗi job cho một tiến trình con
+import { fork } from "node:child_process";
+import net from "node:net";
+
+if (process.argv[2] === "job") { // con: chạy lại chính file này
+  await doJob(process.argv[3]); «exit»
+  process.exit(0); // xong → zombie tới khi cha wait «exit»
+}
+let stop = false;
+// libuv cài handler C (rt_sigaction) ghi vào pipe; event loop gọi callback «sigterm»
+process.on("SIGTERM", () => { stop = true; }); // có listener → không chết mặc định «sigterm,onterm»
+const server = net.createServer(onConn).listen(8080); «listen»
+
+while (!stop) { «loop»
+  const j = await nextJob(); «loop»
+  const child = fork(process.argv[1], ["job", j.id]); // fork() + execve(node) «spawn»
+  child.send("listener", server); // gửi socket :8080 qua IPC: con giữ một bản «spawn»
+  // không có bản lỗi: libuv có handler SIGCHLD, tự waitpid() mọi con «nowait,reap»
+  child.on("exit", (code) => console.log("job exit", code)); «reap»
+}
+await drainAndClose(server); // server.close(): ngừng nhận mới, chờ request dở «drain»
+// event loop rỗng → node tự thoát, mã 0 «ret»
+`,
+  },
+  java: {
+    file: 'Server.java',
+    source: `// Server.java: cha nhận job, giao mỗi job cho một tiến trình con
+static volatile boolean stop = false;
+
+public static void main(String[] args) throws Exception {
+    var server = new ServerSocket(8080); «listen»
+    // JVM đã cài handler C cho SIGTERM; hook chạy trên một thread riêng «sigterm»
+    Runtime.getRuntime().addShutdownHook(new Thread(() -> { «sigterm,onterm»
+        stop = true; // báo vòng lặp dừng «onterm»
+        drainAndClose(server); // graceful (Spring: server.shutdown=graceful) «drain»
+    })); // hook xong → JVM thoát với mã 143 (128+15) «ret»
+    while (!stop) { «loop»
+        Job j = nextJob(server); «loop»
+        // posix_spawn + execve(java); JDK đóng mọi fd > 2 trong con «spawn»
+        Process p = new ProcessBuilder("java", "Job", j.id()).inheritIO().start(); «spawn»
+        // không có bản lỗi: thread "process reaper" của JDK luôn waitpid() con «nowait,reap»
+        p.onExit().thenAccept(c -> log("job exit " + c.exitValue())); «reap»
+    }
+}
+// Job.java (con): doJob(args[0]); System.exit(0); → zombie tới khi cha wait «exit»
+`,
+  },
+  csharp: {
+    file: 'Program.cs',
+    source: `// Program.cs: cha nhận job, giao mỗi job cho một tiến trình con
+if (args is ["job", var id]) { DoJob(id); return 0; } // con: xong → zombie tới khi cha wait «exit»
+
+var cts = new CancellationTokenSource();
+// .NET cài handler C (rt_sigaction), chuyển signal sang một thread riêng «sigterm»
+using var reg = PosixSignalRegistration.Create(PosixSignal.SIGTERM, ctx => «sigterm,onterm»
+{
+    ctx.Cancel = true; // đừng để runtime thoát ngay «onterm»
+    cts.Cancel();      // báo vòng lặp dừng «onterm»
+});
+var listener = new TcpListener(IPAddress.Any, 8080); «listen»
+listener.Start(); «listen»
+while (!cts.IsCancellationRequested) «loop»
+{
+    var j = await NextJob(listener, cts.Token); «loop»
+    // vfork + execve; socket có SOCK_CLOEXEC nên con không giữ :8080 «spawn»
+    var p = Process.Start(Environment.ProcessPath!, ["job", j.Id]); «spawn»
+    // không có bản lỗi: handler SIGCHLD của .NET tự waitpid() con «nowait,reap»
+    p.EnableRaisingEvents = true; p.Exited += (_, _) => Log(p.ExitCode); «reap»
+}
+await DrainAndClose(listener); // graceful (ASP.NET: IHostApplicationLifetime) «drain»
+return 0; «ret»
+`,
+  },
+  rust: {
+    file: 'main.rs',
+    source: `// main.rs: cha nhận job, giao mỗi job cho một tiến trình con
+fn main() -> io::Result<()> {
+    let args: Vec<String> = env::args().collect();
+    if args.len() > 2 && args[1] == "job" { // con: chạy lại chính binary này
+        do_job(&args[2]); «exit»
+        process::exit(0); // xong → zombie tới khi cha wait «exit»
+    }
+    let stop = Arc::new(AtomicBool::new(false));
+    // signal-hook cài handler C (rt_sigaction), handler chỉ bật cờ «sigterm»
+    signal_hook::flag::register(SIGTERM, Arc::clone(&stop))?; // async: tokio::signal «sigterm,onterm»
+    let ln = TcpListener::bind("0.0.0.0:8080")?; «listen»
+    while !stop.load(Ordering::Relaxed) { «loop»
+        let j = next_job(&ln)?; «loop»
+        // fork/posix_spawn + execve; socket có CLOEXEC nên con không giữ :8080 «spawn»
+        let mut child = Command::new(env::current_exe()?).args(["job", &j.id]).spawn()?; «spawn»
+        // bản lỗi: bỏ child ở đây (drop không wait) → con thoát xong thành zombie «nowait»
+        thread::spawn(move || child.wait()); // bản sửa: waitpid(pid) reap con «reap»
+    }
+    drain_and_close(ln); // graceful: xong việc dở rồi đóng «drain»
+    Ok(()) // exit(0) «ret»
+}
+`,
+  },
+};
 
 const DOCKERFILE = `# ❌ Bản lỗi: shell script làm PID 1
 FROM node:20-slim
@@ -199,12 +394,17 @@ function scnNormal(c: Ctx) {
           Unix không có syscall kiểu "tạo tiến trình chạy chương trình X" trong một bước. Nó tách làm hai: <code>fork()</code> nhân đôi tiến
           trình hiện tại, <code>exec()</code> thay ruột của bản sao bằng chương trình mới. Cha thì <code>waitpid()</code> chờ con xong.
         </p>
+        <p>
+          Code bên cạnh làm đúng việc của bash bằng API chạy lệnh con của từng ngôn ngữ (<code>os/exec</code>, <code>child_process</code>,{' '}
+          <code>ProcessBuilder</code>, <code>Process.Start</code>, <code>std::process::Command</code>). Bạn chỉ gọi một hàm, runtime gọi
+          fork/exec/wait bên dưới.
+        </p>
         <p className="muted">
           Bảng bên phải chỉ vẽ 4 đoạn bộ nhớ của bash (code, data, heap, stack), mỗi đoạn coi như 1 trang 4 KB. bash thật có hàng trăm trang.
         </p>
       </>
     ),
-    code: 'shell.c:5',
+    code: 'shell:@run',
     log: log.app('bash: đọc lệnh "ls -l"'),
   });
 
@@ -221,9 +421,13 @@ function scnNormal(c: Ctx) {
           <p>
             Con vẫn đang chạy <b>code của bash</b>, tại đúng dòng sau <code>fork()</code>. Lúc này có hai bash giống hệt nhau.
           </p>
+          <p className="muted">
+            Runtime trong code bên cạnh thường dùng biến thể nhẹ hơn (<code>vfork</code>, <code>clone(CLONE_VM|CLONE_VFORK)</code>,{' '}
+            <code>posix_spawn</code>): con mượn tạm bộ nhớ của cha tới lúc exec, khỏi chép bảng trang. Kết quả vẫn là một PID mới, cùng bảng fd.
+          </p>
         </>
       ),
-      code: 'shell.c:6',
+      code: 'shell:@spawn',
       log: log.os('clone() → task mới PID 101 (PPID 100)'),
     },
     () => {
@@ -253,7 +457,7 @@ function scnNormal(c: Ctx) {
           </p>
         </>
       ),
-      code: 'shell.c:6',
+      code: 'shell:@spawn',
       log: log.os('COW: chép page table, đánh dấu read-only'),
     },
     () => {
@@ -270,10 +474,14 @@ function scnNormal(c: Ctx) {
             Một lời gọi, hai lần trả về: ở <b>cha</b>, <code>fork()</code> trả PID của con (101); ở <b>con</b>, nó trả <b>0</b>. Đó là cách
             duy nhất để code biết mình đang là bên nào, nên ngay sau fork luôn có một câu <code>if (pid == 0)</code>.
           </p>
+          <p>
+            Câu <code>if</code> đó nằm sẵn trong runtime: nhánh con chuẩn bị fd rồi exec, nhánh cha trả về cho code của bạn một đối tượng
+            tiến trình con (mang PID 101) để sau này <code>Wait</code>.
+          </p>
           <p className="muted">Nếu kernel không tạo được (hết PID, chạm giới hạn số tiến trình), fork trả −1 với errno = EAGAIN.</p>
         </>
       ),
-      code: 'shell.c:6-7,11',
+      code: 'shell:@spawn,@wait',
       log: [log.app('cha (100): fork() = 101'), log.app('con (101): fork() = 0')],
     },
     () => {
@@ -287,14 +495,14 @@ function scnNormal(c: Ctx) {
       note: (
         <>
           <p>
-            Con chuẩn bị gọi <code>execvp</code>: việc gọi hàm đẩy địa chỉ quay về lên <b>stack</b>, tức là một lệnh <b>ghi</b>. Trang stack
+            Con (bash) chuẩn bị gọi <code>execvp</code>: việc gọi hàm đẩy địa chỉ quay về lên <b>stack</b>, tức là một lệnh <b>ghi</b>. Trang stack
             đang chỉ đọc nên CPU báo <b>page fault</b>. Kernel thấy đây là trang COW: cấp khung mới F5, chép 4 KB sang, cho con trỏ vào F5 với
             quyền ghi, rồi chạy tiếp lệnh vừa lỗi.
           </p>
           <p>Cả quá trình chỉ tốn đúng một trang. Ba trang còn lại vẫn dùng chung.</p>
         </>
       ),
-      code: 'shell.c:8',
+      code: 'shell:@exec',
       log: log.os('page fault (COW) → chép trang stack sang F5'),
     },
     () => {
@@ -333,7 +541,7 @@ function scnNormal(c: Ctx) {
           </p>
         </>
       ),
-      code: 'shell.c:8',
+      code: 'shell:@exec',
       log: log.os('execve("/bin/ls") → image mới, PID vẫn 101'),
     },
     () => {
@@ -371,7 +579,7 @@ function scnNormal(c: Ctx) {
           </p>
         </>
       ),
-      code: 'shell.c:8',
+      code: 'shell:@exec',
       log: log.os('giữ: PID, PPID, fd 0/1/2, cwd · reset: signal handler'),
     },
     () => {},
@@ -392,7 +600,7 @@ function scnNormal(c: Ctx) {
           </p>
         </>
       ),
-      code: 'shell.c:11-12',
+      code: 'shell:@wait',
       log: log.os('bash: waitpid(101) → ngủ (S)'),
     },
     () => {
@@ -463,7 +671,7 @@ function scnNormal(c: Ctx) {
           </p>
         </>
       ),
-      code: 'shell.c:12',
+      code: 'shell:@wait',
       log: log.ok('waitpid() = 101, status: exited(0)'),
     },
     () => {
@@ -482,12 +690,13 @@ function scnNormal(c: Ctx) {
           <p>
             <code>WEXITSTATUS(status)</code> lấy ra con số con đã truyền cho <code>exit()</code> (chỉ 8 bit thấp, 0–255). Quy ước:{' '}
             <b>0 là thành công</b>, khác 0 là lỗi. bash cất nó vào biến <code>$?</code>; CI, <code>set -e</code>, <code>&amp;&amp;</code>,
-            healthcheck của Docker đều dựa vào con số này.
+            healthcheck của Docker đều dựa vào con số này. Trong code bên cạnh, runtime đọc giúp bạn: <code>ExitStatus()</code>,{' '}
+            <code>code</code>, <code>waitFor()</code>, <code>ExitCode</code>, <code>status.code()</code>.
           </p>
           <p>Nếu con bị signal giết (không tự exit), shell báo 128 + số hiệu signal: 137 = 128 + 9 (SIGKILL), 143 = 128 + 15 (SIGTERM).</p>
         </>
       ),
-      code: 'shell.c:13-15',
+      code: 'shell:@status,@signaled',
       log: log.app('$? = 0'),
     },
     () => {
@@ -505,13 +714,18 @@ function scnNormal(c: Ctx) {
             <code>$PATH</code> nên <b>trả về</b> (exec chỉ trả về khi lỗi). Con chạy tiếp dòng <code>_exit(127)</code>. 127 là quy ước "không
             tìm thấy lệnh"; 126 là "có file nhưng không chạy được".
           </p>
+          <p>
+            Runtime làm tương tự: con ghi mã lỗi vào một pipe báo về cha rồi <code>_exit</code>, và lời gọi spawn của bạn nhận lỗi{' '}
+            <code>ENOENT</code> (Node: sự kiện <code>error</code>, Java: <code>IOException</code>, Rust: <code>NotFound</code>). Go và .NET
+            còn tra <code>$PATH</code> ngay ở cha nên báo lỗi trước khi fork.
+          </p>
           <p className="muted">
             Con dùng <code>_exit</code> chứ không phải <code>exit</code>: nó đang mang bản sao buffer stdio của cha, gọi <code>exit</code> có
             thể in trùng dữ liệu cha chưa kịp flush.
           </p>
         </>
       ),
-      code: 'shell.c:8-9',
+      code: 'shell:@notfound',
       log: log.warn('execvp("lss") = -1 ENOENT → _exit(127)'),
     },
     () => {
@@ -529,13 +743,17 @@ function scnNormal(c: Ctx) {
             <code>ls &gt; out.txt</code>: con mở <code>out.txt</code> rồi <code>dup2</code> vào fd 1 trước khi exec. <code>a | b</code>: tạo pipe,
             fork hai lần, mỗi con nối một đầu pipe vào fd 0 hoặc 1. Đổi user, đổi thư mục, đặt giới hạn tài nguyên cũng làm ở đây.
           </p>
+          <p>
+            Các tuỳ chọn của API chạy lệnh con (<code>Stdout</code>, <code>Dir</code>, <code>Env</code>, <code>stdio</code>,{' '}
+            <code>redirectOutput</code>…) chính là danh sách việc runtime sẽ làm trong khoảng trống đó.
+          </p>
           <p className="muted">
             Các runtime hiện đại thường dùng <code>posix_spawn</code> hoặc <code>clone(CLONE_VM|CLONE_VFORK)</code> để gộp hai bước khi không
             cần chuẩn bị gì, tránh cả chi phí chép bảng trang của một tiến trình lớn.
           </p>
         </>
       ),
-      code: 'shell.c:7-8',
+      code: 'shell:@setup,@exec',
     },
     () => {
       s.hl = [];
@@ -580,15 +798,18 @@ function scnZombie(c: Ctx) {
     note: (
       <>
         <p>
-          <code>server</code> (PID 200) nhận job, rồi với mỗi job nó <code>fork()</code> một con để xử lý (mô hình prefork/fork-per-task kiểu
-          cũ, còn gặp ở nhiều script và tool nội bộ). Con xong việc thì <code>_exit(0)</code>.
+          <code>server</code> (PID 200) nhận job, rồi với mỗi job nó tạo một tiến trình con (chạy lại chính binary với tham số{' '}
+          <code>job</code>) để xử lý: mô hình process-per-task, còn gặp ở nhiều worker, script và tool nội bộ. Con xong việc thì{' '}
+          <code>exit(0)</code>.
         </p>
         <p>
-          Có một lỗi nhỏ: cha <b>không bao giờ gọi</b> <code>waitpid()</code>. Bản lỗi này chưa đăng ký handler cho SIGCHLD.
+          Có một lỗi nhỏ: cha <b>không bao giờ wait</b> con. Go (<code>Start</code> mà không <code>Wait</code>) và Rust (bỏ{' '}
+          <code>Child</code> mà không <code>wait</code>) dính đúng lỗi này. Node, JDK và .NET thì runtime tự reap mọi con nó tạo, nên bản
+          lỗi chỉ xảy ra khi bạn tự gọi fork/spawn ở tầng thấp. Mô phỏng chạy bản lỗi.
         </p>
       </>
     ),
-    code: 'server.c:16-22',
+    code: 'server:@loop,@spawn,@nowait',
     log: log.app('server: vòng lặp nhận job'),
   });
 
@@ -597,11 +818,11 @@ function scnZombie(c: Ctx) {
       title: 'Job 1: fork() ra PID 201',
       note: (
         <p>
-          Như mọi lần fork: con 201 là bản sao COW của server, chạy nhánh <code>if (fork() == 0)</code> và gọi <code>do_job</code>. Cha nhận
-          201 và quay lại vòng lặp chờ job tiếp.
+          Runtime fork rồi exec chính binary của server với tham số <code>job</code>: con 201 chạy nhánh làm job. Cha nhận về tiến trình
+          con 201 và quay lại vòng lặp chờ job tiếp.
         </p>
       ),
-      code: 'server.c:18-19',
+      code: 'server:@spawn',
       log: log.os('fork() → 201'),
     },
     () => {
@@ -612,7 +833,7 @@ function scnZombie(c: Ctx) {
 
   r.step(
     {
-      title: '201 xong việc, gọi _exit(0)',
+      title: '201 xong việc, gọi exit(0)',
       note: (
         <>
           <p>
@@ -620,12 +841,12 @@ function scnZombie(c: Ctx) {
             <b>SIGCHLD</b> cho cha.
           </p>
           <p>
-            Hành động mặc định của SIGCHLD là <b>bỏ qua</b>. server không có handler, nên signal này rơi vào im lặng. Không ai đọc mã thoát của
-            201.
+            Hành động mặc định của SIGCHLD là <b>bỏ qua</b>. Bản lỗi không có ai xử lý nó (không handler, không thread nào wait), nên signal
+            này rơi vào im lặng. Không ai đọc mã thoát của 201.
           </p>
         </>
       ),
-      code: 'server.c:20',
+      code: 'server:@exit',
       log: [log.os('201: exit(0) → Z'), log.os('SIGCHLD → 200: mặc định, bỏ qua')],
     },
     () => {
@@ -685,7 +906,7 @@ function scnZombie(c: Ctx) {
           <code>&lt;defunct&gt;</code>.
         </p>
       ),
-      code: 'server.c:18-22',
+      code: 'server:@spawn,@nowait',
       log: log.warn('zombie: 201, 202, 203'),
     },
     () => {
@@ -733,7 +954,7 @@ function scnZombie(c: Ctx) {
           <p>Ba zombie giờ có PPID = 1. Nhìn cây bên trái: dây nối đổi từ 200 sang systemd.</p>
         </>
       ),
-      code: 'server.c:24-25',
+      code: 'server:@drain,@ret',
       log: [log.os('200 thoát, systemd reap'), log.os('reparent 201, 202, 203 → PID 1')],
     },
     () => {
@@ -770,26 +991,27 @@ function scnZombie(c: Ctx) {
 
   r.step(
     {
-      title: 'Bản sửa: handler SIGCHLD gọi waitpid',
+      title: 'Bản sửa: luôn có người wait con',
       note: (
         <>
           <p>
-            Server mới (PID 300) đăng ký <code>on_sigchld</code> ngay khi khởi động. Kernel ghi nhận: SIGCHLD của 300 giờ có handler thay vì bị
-            bỏ qua.
+            Server mới (PID 300) đảm bảo mỗi con đều được wait. Go: <code>go cmd.Wait()</code>; Rust: một thread gọi{' '}
+            <code>child.wait()</code>. Node, .NET có sẵn handler SIGCHLD gọi <code>waitpid</code>; JDK có thread "process reaper". Bạn chỉ
+            cần nghe sự kiện thoát nếu muốn biết mã thoát.
           </p>
           <p className="muted">
-            Code dùng <code>signal()</code> cho gọn; code production nên dùng <code>sigaction()</code> với cờ <code>SA_RESTART</code> và{' '}
-            <code>SA_NOCLDSTOP</code>.
+            Viết tay bằng C thì cài handler SIGCHLD qua <code>sigaction()</code> (cờ <code>SA_RESTART</code>, <code>SA_NOCLDSTOP</code>), trong
+            đó gọi <code>waitpid</code>.
           </p>
         </>
       ),
-      code: 'server.c:7-9,13',
-      log: log.app('server 300: signal(SIGCHLD, on_sigchld)'),
+      code: 'server:@reap',
+      log: log.app('server 300: mỗi con đều có người wait'),
     },
     () => {
       s.fixed = true;
       h.add({ pid: 300, ppid: 1, name: 'server', cmd: './server (fixed)', stat: 'R', tone: 'app' });
-      s.kern[0] = ['SIGCHLD của 300', 'on_sigchld()'];
+      s.kern[0] = ['SIGCHLD của 300', 'có người reap'];
       s.kernHl = [0];
       s.hl = [300];
     },
@@ -800,10 +1022,10 @@ function scnZombie(c: Ctx) {
       title: 'Job mới: fork() ra 301, 301 làm xong và exit',
       note: (
         <p>
-          Giống hệt trước: 301 làm job rồi <code>_exit(0)</code>, thành zombie. Kernel gửi SIGCHLD cho 300. Lần này signal có người nghe.
+          Giống hệt trước: 301 làm job rồi <code>exit(0)</code>, thành zombie. Kernel gửi SIGCHLD cho 300. Lần này signal có người nghe.
         </p>
       ),
-      code: 'server.c:18-20',
+      code: 'server:@spawn,@exit',
       log: [log.os('fork() → 301'), log.os('301 exit(0) → Z, SIGCHLD → 300')],
     },
     () => {
@@ -817,17 +1039,22 @@ function scnZombie(c: Ctx) {
 
   r.step(
     {
-      title: 'Handler chạy: waitpid(-1, WNOHANG) reap 301',
+      title: 'Có người wait: 301 được reap ngay',
       note: (
         <>
           <p>
-            Khi 300 quay lại user mode, kernel chuyển nó vào <code>on_sigchld</code>. Hàm này gọi <code>waitpid(-1, NULL, WNOHANG)</code>: "-1"
-            là con bất kỳ, <code>WNOHANG</code> là "đừng ngủ nếu chưa có ai chết". 301 được reap, zombie biến mất sau vài micro giây.
+            Go và Rust: goroutine/thread đang ngủ trong <code>wait4(301)</code> được kernel đánh thức ngay khi 301 thoát. Node và .NET: handler
+            SIGCHLD của runtime chạy và gọi <code>waitpid(301, WNOHANG)</code>; JDK: thread reaper làm việc đó. 301 được reap, zombie biến mất
+            sau vài micro giây.
+          </p>
+          <p className="muted">
+            Handler C viết tay thường gọi <code>waitpid(-1, NULL, WNOHANG)</code>: "-1" là con bất kỳ, <code>WNOHANG</code> là "đừng ngủ nếu
+            chưa có ai chết".
           </p>
         </>
       ),
-      code: 'server.c:7-8',
-      log: log.ok('on_sigchld: waitpid → 301 reaped'),
+      code: 'server:@reap',
+      log: log.ok('waitpid → 301 reaped'),
     },
     () => {
       h.sigAt('chld2', 300, 'SIGCHLD', 'kernel');
@@ -839,17 +1066,21 @@ function scnZombie(c: Ctx) {
 
   r.step(
     {
-      title: 'Vì sao phải lặp while, không gọi waitpid một lần?',
+      title: 'Handler SIGCHLD: vì sao phải lặp waitpid?',
       note: (
         <>
           <p>
             Signal thường <b>không xếp hàng</b>: kernel chỉ giữ một bit "SIGCHLD đang chờ". Nếu 5 con chết gần như cùng lúc trước khi handler
-            kịp chạy, cha chỉ nhận <b>một</b> SIGCHLD. Gọi waitpid một lần thì chỉ reap được 1, bốn con còn lại thành zombie. Vòng{' '}
-            <code>while (… &gt; 0)</code> dọn đến khi không còn ai.
+            kịp chạy, cha chỉ nhận <b>một</b> SIGCHLD. Gọi waitpid một lần thì chỉ reap được 1, bốn con còn lại thành zombie. Vì vậy handler
+            (C viết tay, libuv, .NET) phải lặp <code>waitpid(…, WNOHANG)</code>: với <code>-1</code> tới khi hết, hoặc lần lượt với từng
+            con đã biết.
+          </p>
+          <p className="muted">
+            Cách "mỗi con một goroutine/thread chặn trong wait" (Go, Rust, JDK) không phụ thuộc signal nên không gặp vấn đề này.
           </p>
         </>
       ),
-      code: 'server.c:8',
+      code: 'server:@reap',
       log: log.os('5 lần exit có thể chỉ sinh 1 SIGCHLD'),
     },
     () => {
@@ -864,8 +1095,8 @@ function scnZombie(c: Ctx) {
         <p>
           Zombie = con đã chết nhưng cha chưa đọc mã thoát. Không giết được bằng kill; chỉ biến mất khi cha <code>wait</code> hoặc cha chết (PID 1
           nhận nuôi rồi reap). Cách sửa: handler SIGCHLD với vòng <code>waitpid(-1, WNOHANG)</code>, hoặc đặt SIGCHLD = <code>SIG_IGN</code>{' '}
-          để kernel tự reap, hoặc dùng thư viện tiến trình của runtime (Node <code>child_process</code>, Python <code>subprocess</code> với{' '}
-          <code>wait()</code>).
+          để kernel tự reap, hoặc dùng thư viện tiến trình của runtime và luôn wait (Go <code>cmd.Wait()</code>, Rust{' '}
+          <code>child.wait()</code>; Node <code>child_process</code>, JDK, .NET tự reap).
         </p>
         <p>
           Thử kịch bản <b>Mồ côi</b> để thấy trường hợp ngược lại: cha chết trước con.
@@ -905,7 +1136,7 @@ function scnOrphan(c: Ctx) {
         </p>
       </>
     ),
-    code: 'server.c:15',
+    code: 'server:@listen',
     log: log.app('app 200: listen :8080 (fd 3)'),
   });
 
@@ -913,12 +1144,20 @@ function scnOrphan(c: Ctx) {
     {
       title: 'app fork() ra 201 để chạy job backup dài',
       note: (
-        <p>
-          app tạo con 201 để chạy một job backup mất vài phút. Con là bản sao của cha, nên nó <b>kế thừa cả bảng fd</b>: fd 3 của 201 trỏ tới{' '}
-          <b>cùng</b> socket đang lắng nghe 8080. Socket đó giờ có 2 tham chiếu.
-        </p>
+        <>
+          <p>
+            app tạo con 201 để chạy một job backup mất vài phút. Con <b>kế thừa bảng fd</b> của cha: fd 3 của 201 trỏ tới <b>cùng</b> socket
+            đang lắng nghe 8080. Socket đó giờ có 2 tham chiếu.
+          </p>
+          <p className="muted">
+            Fork không exec (C, Python <code>multiprocessing</code>, prefork) thì con giữ mọi fd. Có exec thì fd mang cờ{' '}
+            <code>CLOEXEC</code> tự đóng, trừ khi bạn truyền cho con: Go <code>ExtraFiles</code>, Node <code>child.send(…, server)</code> như
+            code bên cạnh. JDK, .NET và Rust std để socket CLOEXEC nên con của chúng không giữ cổng, nhưng vẫn có thể giữ file lock, file tạm,
+            kết nối DB.
+          </p>
+        </>
       ),
-      code: 'server.c:18-19',
+      code: 'server:@spawn',
       log: log.os('fork() → 201 (kế thừa fd 3)'),
     },
     () => {
@@ -988,7 +1227,7 @@ function scnOrphan(c: Ctx) {
           mã thoát quy ước là 128 + 9 = <b>137</b>.
         </p>
       ),
-      code: 'shell.c:12-15',
+      code: 'shell:@wait,@status,@signaled',
       log: log.ok('bash: waitpid → 200 killed by signal 9'),
     },
     () => {
@@ -1086,11 +1325,11 @@ function scnOrphan(c: Ctx) {
       title: '201 làm xong, exit: SIGCHLD gửi tới PID 1',
       note: (
         <p>
-          Backup xong, 201 gọi <code>_exit(0)</code>. Kernel đóng fd 3: tham chiếu socket về 0, socket đóng, cổng 8080 được giải phóng. 201
+          Backup xong, 201 gọi <code>exit(0)</code>. Kernel đóng fd 3: tham chiếu socket về 0, socket đóng, cổng 8080 được giải phóng. 201
           thành zombie, và lần này SIGCHLD gửi tới cha mới của nó: <b>PID 1</b>.
         </p>
       ),
-      code: 'server.c:20',
+      code: 'server:@exit',
       log: [log.os('201 exit(0): socket refcount → 0, đóng :8080'), log.os('SIGCHLD → PID 1')],
     },
     () => {
@@ -1126,7 +1365,7 @@ function scnOrphan(c: Ctx) {
     {
       title: 'Giờ app mới khởi động được',
       note: <p>Cổng đã trống, app mới (PID 300) bind thành công. Sự cố kéo dài đúng bằng thời gian job backup mồ côi còn chạy.</p>,
-      code: 'server.c:15',
+      code: 'server:@listen',
       log: log.ok('app 300: listen :8080'),
     },
     () => {
@@ -1226,20 +1465,22 @@ function scnSignals(c: Ctx) {
       note: (
         <>
           <p>
-            Lúc khởi động, cả hai tiến trình gọi <code>signal(SIGTERM, on_sigterm)</code>. Kernel ghi vào bảng xử lý signal của tiến trình: gặp
-            SIGTERM thì nhảy vào hàm này thay vì kết thúc.
+            Lúc khởi động, cả hai tiến trình đăng ký nhận SIGTERM (<code>signal.NotifyContext</code>, <code>process.on('SIGTERM')</code>,{' '}
+            <code>addShutdownHook</code>, <code>PosixSignalRegistration</code>, <code>signal_hook</code>). Bên dưới, runtime gọi syscall{' '}
+            <code>rt_sigaction</code>: kernel ghi vào bảng xử lý signal của tiến trình, gặp SIGTERM thì nhảy vào handler đó thay vì kết thúc.
           </p>
           <p>
-            Handler chỉ bật cờ <code>stop = 1</code>. Handler chạy chen ngang code chính ở một thời điểm bất kỳ, nên trong đó chỉ được gọi các
-            hàm <b>async-signal-safe</b>: không <code>malloc</code>, không <code>printf</code>, không lấy mutex.
+            Handler thật (viết bằng C trong runtime) chỉ bật cờ hoặc ghi một byte vào pipe, rồi code của bạn chạy trên goroutine, event loop
+            hay thread riêng. Lý do: handler chen ngang code chính ở một thời điểm bất kỳ, nên trong đó chỉ được gọi các hàm{' '}
+            <b>async-signal-safe</b>: không <code>malloc</code>, không <code>printf</code>, không lấy mutex.
           </p>
         </>
       ),
-      code: 'server.c:5,10,14',
-      log: log.app('signal(SIGTERM, on_sigterm)'),
+      code: 'server:@sigterm,@onterm',
+      log: log.app('rt_sigaction(SIGTERM, handler)'),
     },
     () => {
-      s.kern[0] = ['SIGTERM (15)', 'handler on_sigterm()'];
+      s.kern[0] = ['SIGTERM (15)', 'handler của runtime'];
       s.kernHl = [0];
     },
   );
@@ -1273,16 +1514,18 @@ function scnSignals(c: Ctx) {
       note: (
         <>
           <p>
-            200 đang ngủ (S) trong <code>accept()</code> chờ kết nối. Signal đánh thức nó. Ngay trước khi quay về user mode, kernel kiểm tra
-            pending: thấy SIGTERM có handler, nó dựng một "khung signal" trên stack của 200 rồi cho CPU nhảy vào <code>on_sigterm</code>.
+            200 đang ngủ (S) chờ kết nối (trong <code>accept()</code>, hoặc <code>epoll_wait</code> nếu runtime có event loop). Signal đánh
+            thức nó. Ngay trước khi quay về user mode, kernel kiểm tra pending: thấy SIGTERM có handler, nó dựng một "khung signal" trên stack
+            của 200 rồi cho CPU nhảy vào handler. Handler chuyển tin cho code của bạn: channel <code>ctx.Done()</code>, callback, shutdown hook,
+            cờ <code>AtomicBool</code>.
           </p>
           <p className="muted">
             Syscall bị cắt ngang sẽ trả <code>EINTR</code>, hoặc được kernel tự gọi lại nếu handler đăng ký với <code>SA_RESTART</code>.
           </p>
         </>
       ),
-      code: 'server.c:10',
-      log: log.os('deliver SIGTERM → on_sigterm()'),
+      code: 'server:@onterm',
+      log: log.os('deliver SIGTERM → handler'),
     },
     () => {
       h.sigAt('term200', 200, 'SIGTERM (15)', 'kernel');
@@ -1297,14 +1540,19 @@ function scnSignals(c: Ctx) {
       note: (
         <>
           <p>
-            Handler trả về (qua syscall <code>rt_sigreturn</code>), code chính chạy tiếp, thấy <code>stop == 1</code> nên ra khỏi vòng lặp và gọi{' '}
-            <code>drain_and_close</code>: ngừng nhận kết nối mới, chờ các request đang xử lý xong, flush log, đóng kết nối DB.
+            Handler trả về (qua syscall <code>rt_sigreturn</code>), code chính chạy tiếp, thấy cờ dừng nên ra khỏi vòng lặp và gọi{' '}
+            <code>drainAndClose</code>: ngừng nhận kết nối mới, chờ các request đang xử lý xong, flush log, đóng kết nối DB.
+          </p>
+          <p className="muted">
+            Framework làm sẵn phần này: Go <code>http.Server.Shutdown</code>, Node <code>server.close()</code>, Spring{' '}
+            <code>server.shutdown=graceful</code>, ASP.NET Core <code>IHostApplicationLifetime</code>, axum{' '}
+            <code>with_graceful_shutdown</code>.
           </p>
           <p>Đây là lý do SIGTERM tồn tại: cho app cơ hội dừng sạch.</p>
         </>
       ),
-      code: 'server.c:16,24',
-      log: log.app('200: drain_and_close()'),
+      code: 'server:@loop,@drain',
+      log: log.app('200: drainAndClose()'),
     },
     () => {
       s.sig = null;
@@ -1318,9 +1566,14 @@ function scnSignals(c: Ctx) {
         <p>
           200 trả về từ <code>main</code> với 0. Nó thành zombie thoáng qua, bash nhận SIGCHLD, reap, và in <code>Done</code>. Mã thoát 0: dừng
           thành công.
+          <span className="muted">
+            {' '}
+            Riêng JVM: chạy xong shutdown hook thì thoát với mã 143 (128 + 15), bash in <code>Exit 143</code>; Docker, Kubernetes vẫn coi đó là
+            dừng bình thường sau SIGTERM.
+          </span>
         </p>
       ),
-      code: 'server.c:25',
+      code: 'server:@ret',
       log: log.ok('200 exited(0)'),
     },
     () => {
@@ -1336,19 +1589,19 @@ function scnSignals(c: Ctx) {
       note: (
         <>
           <p>
-            Worker 300 cũng nhận SIGTERM và handler cũng bật cờ. Nhưng nó đang kẹt trong <code>drain_and_close</code>: một request chờ một câu
+            Worker 300 cũng nhận SIGTERM và handler cũng bật cờ. Nhưng nó đang kẹt trong <code>drainAndClose</code>: một request chờ một câu
             query DB bị treo, không bao giờ xong. Graceful shutdown không có timeout, nên 300 cứ chờ.
           </p>
         </>
       ),
-      code: 'server.c:24',
+      code: 'server:@drain',
       log: log.warn('300: SIGTERM nhận, nhưng kẹt trong drain'),
     },
     () => {
       h.term('$ kill 300');
       h.sigAt('term300', 300, 'SIGTERM (15)', 'kernel');
       h.set(300, { stat: 'S' });
-      s.kern[2] = ['300', 'kẹt ở drain_and_close'];
+      s.kern[2] = ['300', 'kẹt ở drainAndClose'];
       s.kernHl = [2];
     },
   );
@@ -1406,7 +1659,7 @@ function scnSignals(c: Ctx) {
           </p>
         </>
       ),
-      code: 'shell.c:15',
+      code: 'shell:@signaled',
       log: log.warn('300 killed by signal 9 → $? = 137'),
     },
     () => {
@@ -1420,7 +1673,7 @@ function scnSignals(c: Ctx) {
     {
       title: 'bash reap 300',
       note: <p>Như mọi tiến trình khác, kể cả bị SIGKILL, 300 vẫn qua giai đoạn zombie cho tới khi cha (bash) wait.</p>,
-      code: 'shell.c:12,15',
+      code: 'shell:@wait,@signaled',
       log: log.ok('bash: reap 300, status = signal 9'),
     },
     () => {
@@ -2120,8 +2373,8 @@ function Explain() {
         <li>fork chỉ chép bảng trang, không chép dữ liệu. Nhưng với tiến trình dùng 20 GB RAM, chỉ bảng trang cũng là hàng chục MB, fork tốn vài chục ms.</li>
         <li>
           Sau fork, mỗi lần cha hoặc con ghi vào một trang dùng chung là một page fault + chép 4 KB. <b>Redis</b> dùng fork để chụp snapshot
-          (BGSAVE): nếu trong lúc đó app ghi nhiều, gần như mọi trang bị chép và RAM có thể tăng gấp đôi. Transparent Huge Pages làm tệ hơn (mỗi
-          lần chép 2 MB).
+          (BGSAVE): nếu trong lúc đó app ghi nhiều, gần như mọi trang bị chép và RAM có thể tăng gấp đôi. Transparent Huge Pages có thể tăng chi phí
+          copy-on-write; kernel có thể chép huge page hoặc tách thành trang nhỏ tuỳ trường hợp.
         </li>
         <li>
           Linux mặc định cho phép <i>overcommit</i>: fork thành công dù RAM không đủ cho một bản sao đầy đủ. Nếu sau đó cả hai cùng ghi, OOM
@@ -2186,7 +2439,7 @@ function Explain() {
           </tr>
           <tr>
             <td>Tốn gì</td>
-            <td>1 PID + task_struct, không RAM, không CPU</td>
+            <td>Giữ PID và ít bộ nhớ kernel; đã nhả không gian địa chỉ, không chạy CPU</td>
             <td>Mọi tài nguyên con đang giữ (fd, socket, lock, RAM)</td>
           </tr>
           <tr>
@@ -2441,8 +2694,8 @@ const lesson: Lesson<S> = {
   summary:
     'Shell chạy một lệnh thế nào: fork, exec, wait. Signal SIGTERM/SIGKILL, tiến trình zombie và PID 1 trong container.',
   code: [
-    { name: 'shell.c', lang: 'c', source: SHELL_C, caption: 'Shell chạy một lệnh: fork → exec → waitpid' },
-    { name: 'server.c', lang: 'c', source: SERVER_C, caption: 'Server fork con cho mỗi job, bắt SIGTERM' },
+    { name: 'shell', lang: 'go', source: '', variants: SHELL, caption: 'Chạy một lệnh con: fork → exec → wait' },
+    { name: 'server', lang: 'go', source: '', variants: SERVER, caption: 'Server tạo con cho mỗi job, bắt SIGTERM' },
     { name: 'Dockerfile', lang: 'shell', source: DOCKERFILE, caption: 'PID 1 trong container: bản lỗi và bản sửa' },
   ],
   inputs: [

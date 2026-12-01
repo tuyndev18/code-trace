@@ -1,0 +1,736 @@
+{
+  "date": "2026-11-30",
+  "scope": "48 bài db/dist/bigdata/dsa và 2 bài capstone được giao bổ sung",
+  "method": [
+    "Đọc phần giải thích và tuyến mô phỏng mặc định; kiểm tra code theo các rủi ro được phát hiện.",
+    "Duyệt Cartesian product inputs (range: min/mid/max), build mọi frame, clone state và render SSR View/note.",
+    "check-code cho bài sửa: kiểm tra 5 ngôn ngữ, neo code và tham chiếu dòng."
+  ],
+  "limitations": [
+    "SSR xác minh thực thi/render, không thay thế audit bố cục bằng trình duyệt.",
+    "Không compile/chạy toàn bộ code Go/Java/C#/Rust hay triển khai cluster DB thật; các đoạn code vẫn là excerpt với adapter của hệ thống."
+  ],
+  "sources": [
+    {
+      "title": "PostgreSQL monitoring",
+      "url": "https://www.postgresql.org/docs/18/monitoring-stats.html"
+    },
+    {
+      "title": "PostgreSQL explicit locking",
+      "url": "https://www.postgresql.org/docs/17/explicit-locking.html"
+    },
+    {
+      "title": "PostgreSQL recovery",
+      "url": "https://www.postgresql.org/docs/18/continuous-archiving.html"
+    },
+    {
+      "title": "Cassandra Dynamo architecture",
+      "url": "https://cassandra.apache.org/doc/latest/cassandra/architecture/dynamo.html"
+    },
+    {
+      "title": "Cassandra SAI FAQ",
+      "url": "https://cassandra.apache.org/doc/latest/cassandra/developing/cql/indexing/sai/sai-faq.html"
+    },
+    {
+      "title": "Redis distributed locks",
+      "url": "https://redis.io/docs/latest/develop/clients/patterns/distributed-locks/"
+    },
+    {
+      "title": "CockroachDB HLC timestamp representation",
+      "url": "https://github.com/cockroachdb/cockroach/blob/master/pkg/util/hlc/timestamp.proto"
+    },
+    {
+      "title": "MongoDB lookup",
+      "url": "https://www.mongodb.com/docs/manual/reference/operator/aggregation/lookup/"
+    },
+    {
+      "title": "DynamoDB read consistency",
+      "url": "https://docs.aws.amazon.com/amazondynamodb/latest/developerguide/HowItWorks.ReadConsistency.html"
+    },
+    {
+      "title": "Spark retry indeterminate shuffle",
+      "url": "https://issues.apache.org/jira/browse/SPARK-54830"
+    },
+    {
+      "title": "Patroni watchdog",
+      "url": "https://access.crunchydata.com/documentation/patroni/latest/watchdog/"
+    },
+    {
+      "title": "Debezium MySQL snapshots",
+      "url": "https://debezium.io/documentation/reference/stable/connectors/mysql.html#mysql-initial-snapshots"
+    }
+  ],
+  "lessons": [
+    {
+      "id": "sql-joins",
+      "status": "reviewed",
+      "assessment": "JOIN/NULL, EXISTS và nhân bản hàng được giải thích đúng trong mô hình dữ liệu nhỏ.",
+      "changes": [],
+      "validation": {
+        "id": "sql-joins",
+        "combinations": 4,
+        "frames": 62,
+        "errors": []
+      }
+    },
+    {
+      "id": "group-by",
+      "status": "reviewed",
+      "assessment": "Thứ tự logic, NULL và integer division đã có; thời gian/kế hoạch là minh hoạ.",
+      "changes": [],
+      "validation": {
+        "id": "group-by",
+        "combinations": 6,
+        "frames": 96,
+        "errors": []
+      }
+    },
+    {
+      "id": "join-algorithms",
+      "status": "reviewed",
+      "assessment": "Có phân biệt nested loop, hash, merge và chi phí I/O; kết quả phụ thuộc index/cardinality.",
+      "changes": [],
+      "validation": {
+        "id": "join-algorithms",
+        "combinations": 3,
+        "frames": 44,
+        "errors": []
+      }
+    },
+    {
+      "id": "window-functions",
+      "status": "reviewed",
+      "assessment": "Phân biệt ROWS/RANGE, peer ties và frame default; cần ORDER BY ổn định.",
+      "changes": [],
+      "validation": {
+        "id": "window-functions",
+        "combinations": 5,
+        "frames": 70,
+        "errors": []
+      }
+    },
+    {
+      "id": "indexing",
+      "status": "reviewed",
+      "assessment": "Bao quát selectivity, composite key, covering index và visibility; không hứa index luôn nhanh.",
+      "changes": [],
+      "validation": {
+        "id": "indexing",
+        "combinations": 6,
+        "frames": 80,
+        "errors": []
+      }
+    },
+    {
+      "id": "btree",
+      "status": "reviewed",
+      "assessment": "Mô hình cây nhỏ hỗ trợ tìm/insert/split; fanout thực tế được tách khỏi hình.",
+      "changes": [],
+      "validation": {
+        "id": "btree",
+        "combinations": 6,
+        "frames": 134,
+        "errors": []
+      }
+    },
+    {
+      "id": "lsm-tree",
+      "status": "reviewed",
+      "assessment": "Giữ mô hình WAL/memtable/SSTable/compaction; có cảnh báo tombstone, write stall và repair.",
+      "changes": [],
+      "validation": {
+        "id": "lsm-tree",
+        "combinations": 6,
+        "frames": 176,
+        "errors": []
+      }
+    },
+    {
+      "id": "mvcc",
+      "status": "reviewed",
+      "assessment": "Phân biệt PostgreSQL tuple versions với InnoDB undo, RC/RR và retry40001.",
+      "changes": [],
+      "validation": {
+        "id": "mvcc",
+        "combinations": 2,
+        "frames": 30,
+        "errors": []
+      }
+    },
+    {
+      "id": "write-skew",
+      "status": "reviewed",
+      "assessment": "Bất biến nhiều hàng và PostgreSQL SSI được phân biệt với lost update; có retry và parent-row lock.",
+      "changes": [],
+      "validation": {
+        "id": "write-skew",
+        "combinations": 4,
+        "frames": 61,
+        "errors": []
+      }
+    },
+    {
+      "id": "wal-recovery",
+      "status": "reviewed",
+      "assessment": "Phân biệt ARIES minh hoạ với PostgreSQL không undo; có fsync/group commit.",
+      "changes": [],
+      "validation": {
+        "id": "wal-recovery",
+        "combinations": 3,
+        "frames": 65,
+        "errors": []
+      }
+    },
+    {
+      "id": "connection-pool",
+      "status": "reviewed",
+      "assessment": "Có acquire timeout, leak, nhân pool theo pod và Little law; số RTT/thông lượng là ước lượng.",
+      "changes": [],
+      "validation": {
+        "id": "connection-pool",
+        "combinations": 18,
+        "frames": 388,
+        "errors": []
+      }
+    },
+    {
+      "id": "n-plus-one",
+      "status": "reviewed",
+      "assessment": "Có JOIN/batch/DataLoader và cảnh báo fanout/identity-map; số query/RTT minh hoạ.",
+      "changes": [],
+      "validation": {
+        "id": "n-plus-one",
+        "combinations": 9,
+        "frames": 156,
+        "errors": []
+      }
+    },
+    {
+      "id": "replication",
+      "status": "changed",
+      "assessment": "Không coi tuổi giao dịch replay cuối là replication lag.",
+      "changes": [
+        "Không coi tuổi giao dịch replay cuối là replication lag.",
+        "Đo byte thiếu từ pg_current_wal_lsn tới replay_lsn và giải thích replay_lag khi idle."
+      ],
+      "validation": {
+        "id": "replication",
+        "combinations": 4,
+        "frames": 60,
+        "errors": []
+      }
+    },
+    {
+      "id": "sharding",
+      "status": "reviewed",
+      "assessment": "Hash/range/directory và scatter-gather có trade-off; Infinity là cận shard vô hạn có chủ đích.",
+      "changes": [],
+      "validation": {
+        "id": "sharding",
+        "combinations": 9,
+        "frames": 141,
+        "errors": []
+      }
+    },
+    {
+      "id": "isolation-levels",
+      "status": "changed",
+      "assessment": "Phân biệt SQL Server READ COMMITTED với SERIALIZABLE/READ_COMMITTED_SNAPSHOT về thời gian giữ lock.",
+      "changes": [
+        "Phân biệt SQL Server READ COMMITTED với SERIALIZABLE/READ_COMMITTED_SNAPSHOT về thời gian giữ lock."
+      ],
+      "validation": {
+        "id": "isolation-levels",
+        "combinations": 32,
+        "frames": 417,
+        "errors": []
+      }
+    },
+    {
+      "id": "db-deadlock",
+      "status": "changed",
+      "assessment": "KEY SHARE ở PostgreSQL tương thích NO KEY UPDATE; sửa ví dụ FK gây deadlock sai.",
+      "changes": [
+        "KEY SHARE ở PostgreSQL tương thích NO KEY UPDATE; sửa ví dụ FK gây deadlock sai.",
+        "Thứ tự khoá cần bao quát cả lock ngầm, không bỏ retry."
+      ],
+      "validation": {
+        "id": "db-deadlock",
+        "combinations": 4,
+        "frames": 64,
+        "errors": []
+      }
+    },
+    {
+      "id": "query-planner",
+      "status": "reviewed",
+      "assessment": "Có thống kê/cardinality/cost, EXPLAIN ANALYZE và parameter-skew; cần đo trên dữ liệu thật.",
+      "changes": [],
+      "validation": {
+        "id": "query-planner",
+        "combinations": 2,
+        "frames": 36,
+        "errors": []
+      }
+    },
+    {
+      "id": "nosql-modeling",
+      "status": "changed",
+      "assessment": "MongoDB có $lookup và transaction nhiều document; không áp nhãn không JOIN cho mọi NoSQL.",
+      "changes": [
+        "MongoDB có $lookup và transaction nhiều document; không áp nhãn không JOIN cho mọi NoSQL.",
+        "Cassandra có index/SAI; ALLOW FILTERING không luôn quét cả cluster."
+      ],
+      "validation": {
+        "id": "nosql-modeling",
+        "combinations": 12,
+        "frames": 183,
+        "errors": []
+      }
+    },
+    {
+      "id": "full-text-search",
+      "status": "changed",
+      "assessment": "Hàm bọc unaccent IMMUTABLE phải cam kết dictionary bất biến; tính lại STORED/index nếu rules đổi.",
+      "changes": [
+        "Hàm bọc unaccent IMMUTABLE phải cam kết dictionary bất biến; tính lại STORED/index nếu rules đổi."
+      ],
+      "validation": {
+        "id": "full-text-search",
+        "combinations": 6,
+        "frames": 93,
+        "errors": []
+      }
+    },
+    {
+      "id": "zero-downtime-migration",
+      "status": "reviewed",
+      "assessment": "Expand-contract, lock_timeout, concurrent index và backfill có vận hành được nêu.",
+      "changes": [],
+      "validation": {
+        "id": "zero-downtime-migration",
+        "combinations": 4,
+        "frames": 60,
+        "errors": []
+      }
+    },
+    {
+      "id": "schema-design",
+      "status": "reviewed",
+      "assessment": "Ràng buộc SQL và snapshot lịch sử đã có; mô hình chuẩn hoá nhỏ dùng để minh hoạ.",
+      "changes": [],
+      "validation": {
+        "id": "schema-design",
+        "combinations": 12,
+        "frames": 315,
+        "errors": []
+      }
+    },
+    {
+      "id": "transactions-acid",
+      "status": "reviewed",
+      "assessment": "Atomicity, durability, connection affinity và commit outcome không rõ đã được nêu.",
+      "changes": [],
+      "validation": {
+        "id": "transactions-acid",
+        "combinations": 8,
+        "frames": 153,
+        "errors": []
+      }
+    },
+    {
+      "id": "optimistic-locking",
+      "status": "reviewed",
+      "assessment": "Version phải từ client, affected-row check và atomic UPDATE được phân biệt; retry có giới hạn.",
+      "changes": [],
+      "validation": {
+        "id": "optimistic-locking",
+        "combinations": 8,
+        "frames": 144,
+        "errors": []
+      }
+    },
+    {
+      "id": "timestamps-timezone",
+      "status": "reviewed",
+      "assessment": "Instant/local time, timestamptz không giữ IANA và DST được phân biệt.",
+      "changes": [],
+      "validation": {
+        "id": "timestamps-timezone",
+        "combinations": 12,
+        "frames": 220,
+        "errors": []
+      }
+    },
+    {
+      "id": "table-partitioning",
+      "status": "reviewed",
+      "assessment": "Pruning, retention, unique cần partition key và DDL locking đã có.",
+      "changes": [],
+      "validation": {
+        "id": "table-partitioning",
+        "combinations": 16,
+        "frames": 312,
+        "errors": []
+      }
+    },
+    {
+      "id": "backup-pitr",
+      "status": "reviewed",
+      "assessment": "Base backup + WAL + target-exclusive và restore riêng được mô tả; cần restore drill.",
+      "changes": [],
+      "validation": {
+        "id": "backup-pitr",
+        "combinations": 16,
+        "frames": 296,
+        "errors": []
+      }
+    },
+    {
+      "id": "raft",
+      "status": "reviewed",
+      "assessment": "Election/log matching/current-term commit, stale leader read và client retry được phân biệt.",
+      "changes": [],
+      "validation": {
+        "id": "raft",
+        "combinations": 4,
+        "frames": 66,
+        "errors": []
+      }
+    },
+    {
+      "id": "message-queue",
+      "status": "reviewed",
+      "assessment": "Phân biệt SQS visibility, RabbitMQ channel ack, Kafka offsets; không hứa exactly-once ngoài broker.",
+      "changes": [],
+      "validation": {
+        "id": "message-queue",
+        "combinations": 8,
+        "frames": 124,
+        "errors": []
+      }
+    },
+    {
+      "id": "cache-aside",
+      "status": "changed",
+      "assessment": "Delayed double delete chỉ giảm xác suất lệch, không bảo đảm consistency.",
+      "changes": [
+        "Delayed double delete chỉ giảm xác suất lệch, không bảo đảm consistency.",
+        "Version/CAS cần version tăng dần và watermark/tombstone sau invalidation."
+      ],
+      "validation": {
+        "id": "cache-aside",
+        "combinations": 4,
+        "frames": 51,
+        "errors": []
+      }
+    },
+    {
+      "id": "transactional-outbox",
+      "status": "reviewed",
+      "assessment": "Có dual-write gap, at-least-once, seq không là commit order, và consumer inbox.",
+      "changes": [],
+      "validation": {
+        "id": "transactional-outbox",
+        "combinations": 12,
+        "frames": 128,
+        "errors": []
+      }
+    },
+    {
+      "id": "two-phase-commit",
+      "status": "reviewed",
+      "assessment": "Prepared participant không tự abort; blocking/coordinator và WAL được phân biệt.",
+      "changes": [],
+      "validation": {
+        "id": "two-phase-commit",
+        "combinations": 6,
+        "frames": 70,
+        "errors": []
+      }
+    },
+    {
+      "id": "consistent-hashing",
+      "status": "reviewed",
+      "assessment": "Vnodes, key movement, hot key và Redis slots được phân biệt.",
+      "changes": [],
+      "validation": {
+        "id": "consistent-hashing",
+        "combinations": 6,
+        "frames": 66,
+        "errors": []
+      }
+    },
+    {
+      "id": "cap-consistency",
+      "status": "changed",
+      "assessment": "Tách sequential và causal; giao quorum không tự tạo linearizability; sửa mô tả CA, DynamoDB và Spanner/Paxos.",
+      "changes": [
+        "Tách sequential và causal; giao quorum không tự tạo linearizability; sửa mô tả CA, DynamoDB và Spanner/Paxos.",
+        "Đổi SQL đo lag sang chênh lệch LSN; ghi rõ các giả định của mô hình."
+      ],
+      "validation": {
+        "id": "cap-consistency",
+        "combinations": 18,
+        "frames": 324,
+        "errors": []
+      }
+    },
+    {
+      "id": "distributed-lock",
+      "status": "changed",
+      "assessment": "Sửa race SET NX rồi INCR rời trong cả 5 ngôn ngữ bằng Lua kiểm tra owner + INCR nguyên tử.",
+      "changes": [
+        "Sửa race SET NX rồi INCR rời trong cả 5 ngôn ngữ bằng Lua kiểm tra owner + INCR nguyên tử.",
+        "Dừng cấp token khi mất lease; nêu giới hạn Redis async failover và hash slot."
+      ],
+      "validation": {
+        "id": "distributed-lock",
+        "combinations": 4,
+        "frames": 58,
+        "errors": []
+      }
+    },
+    {
+      "id": "cdc",
+      "status": "changed",
+      "assessment": "WAL vật lý có record transaction xen kẽ; logical decoding mới phát theo commit.",
+      "changes": [
+        "WAL vật lý có record transaction xen kẽ; logical decoding mới phát theo commit.",
+        "Polling có thể mất commit muộn; offset/source ack không chứng minh đích đã ghi; invalidation còn race reader."
+      ],
+      "validation": {
+        "id": "cdc",
+        "combinations": 4,
+        "frames": 78,
+        "errors": []
+      }
+    },
+    {
+      "id": "clocks-ordering",
+      "status": "changed",
+      "assessment": "Không gán mọi HLC vào 64 bit; CockroachDB dùng wall 64 bit + logical 32 bit.",
+      "changes": [
+        "Không gán mọi HLC vào 64 bit; CockroachDB dùng wall 64 bit + logical 32 bit."
+      ],
+      "validation": {
+        "id": "clocks-ordering",
+        "combinations": 4,
+        "frames": 61,
+        "errors": []
+      }
+    },
+    {
+      "id": "gossip",
+      "status": "reviewed",
+      "assessment": "Hội tụ membership khác đồng thuận; có suspect/incarnation và cấu hình timeout.",
+      "changes": [],
+      "validation": {
+        "id": "gossip",
+        "combinations": 6,
+        "frames": 105,
+        "errors": []
+      }
+    },
+    {
+      "id": "id-generation",
+      "status": "changed",
+      "assessment": "UUIDv4 chỉ duy nhất theo xác suất; vẫn cần UNIQUE.",
+      "changes": [
+        "UUIDv4 chỉ duy nhất theo xác suất; vẫn cần UNIQUE.",
+        "Sequence có thể nextval trước INSERT; polling chồng lấn và worker-id lease chưa tự bảo đảm an toàn."
+      ],
+      "validation": {
+        "id": "id-generation",
+        "combinations": 16,
+        "frames": 292,
+        "errors": []
+      }
+    },
+    {
+      "id": "quorum-replication",
+      "status": "changed",
+      "assessment": "Phân biệt Dynamo với DynamoDB; bỏ khẳng định leaderless không cần failover.",
+      "changes": [
+        "Phân biệt Dynamo với DynamoDB; bỏ khẳng định leaderless không cần failover.",
+        "Nêu điều kiện timestamp/quorum, sửa hiểu nhầm 3 giờ là TTL hint và QUORUM luôn liên DC."
+      ],
+      "validation": {
+        "id": "quorum-replication",
+        "combinations": 24,
+        "frames": 418,
+        "errors": []
+      }
+    },
+    {
+      "id": "olap-columnar",
+      "status": "reviewed",
+      "assessment": "Row/column, zone map và batch insert có giả định số liệu; bảng benchmark là mô hình.",
+      "changes": [],
+      "validation": {
+        "id": "olap-columnar",
+        "combinations": 12,
+        "frames": 232,
+        "errors": []
+      }
+    },
+    {
+      "id": "batch-mapreduce",
+      "status": "changed",
+      "assessment": "Không khẳng định đổi salt ngẫu nhiên tự làm sai SUM; phân biệt shuffle attempt, commit và side effect.",
+      "changes": [
+        "Không khẳng định đổi salt ngẫu nhiên tự làm sai SUM; phân biệt shuffle attempt, commit và side effect.",
+        "Không coi rename trên S3 là atomic; cần committer phù hợp."
+      ],
+      "validation": {
+        "id": "batch-mapreduce",
+        "combinations": 16,
+        "frames": 326,
+        "errors": []
+      }
+    },
+    {
+      "id": "stream-processing",
+      "status": "reviewed",
+      "assessment": "Watermark min/idleness/late data/checkpoint và sink idempotent được phân biệt.",
+      "changes": [],
+      "validation": {
+        "id": "stream-processing",
+        "combinations": 36,
+        "frames": 786,
+        "errors": []
+      }
+    },
+    {
+      "id": "big-o",
+      "status": "reviewed",
+      "assessment": "Có giới hạn Big-O so với hằng số/I/O và ví dụ memory trade-off.",
+      "changes": [],
+      "validation": {
+        "id": "big-o",
+        "combinations": 30,
+        "frames": 602,
+        "errors": []
+      }
+    },
+    {
+      "id": "hash-table",
+      "status": "reviewed",
+      "assessment": "Có collision, resize/amortized, key mutation và concurrent access.",
+      "changes": [],
+      "validation": {
+        "id": "hash-table",
+        "combinations": 12,
+        "frames": 272,
+        "errors": []
+      }
+    },
+    {
+      "id": "heap-topk",
+      "status": "reviewed",
+      "assessment": "Đúng chiều heap cho topK, heapifyO(n), comparator overflow và tie handling.",
+      "changes": [],
+      "validation": {
+        "id": "heap-topk",
+        "combinations": 27,
+        "frames": 588,
+        "errors": []
+      }
+    },
+    {
+      "id": "lru-cache",
+      "status": "reviewed",
+      "assessment": "Map+double list, get là write, TTL/byte budget và LFU trade-off đã có.",
+      "changes": [],
+      "validation": {
+        "id": "lru-cache",
+        "combinations": 27,
+        "frames": 585,
+        "errors": []
+      }
+    },
+    {
+      "id": "skip-list",
+      "status": "reviewed",
+      "assessment": "Expected complexity, spans/rank, listpack và double-score precision được phân biệt.",
+      "changes": [],
+      "validation": {
+        "id": "skip-list",
+        "combinations": 24,
+        "frames": 488,
+        "errors": []
+      }
+    },
+    {
+      "id": "bloom-hll",
+      "status": "reviewed",
+      "assessment": "Bloom false positive vs stale filter, HLL standard error và union dedup được phân biệt.",
+      "changes": [],
+      "validation": {
+        "id": "bloom-hll",
+        "combinations": 54,
+        "frames": 1053,
+        "errors": []
+      }
+    },
+    {
+      "id": "multi-region-failover",
+      "status": "changed",
+      "assessment": "Thay code custom HA ở cả5ngôn ngữ bằng gọi Patroni sau hard fencing được xác minh; Patroni quản lý leader lease và watchdog.",
+      "changes": [
+        "Thay code custom HA ở cả5ngôn ngữ bằng gọi Patroni sau hard fencing được xác minh; Patroni quản lý leader lease và watchdog.",
+        "Read-your-writes so pg_lsn trong SQL, không so chuỗi JS; token chỉ trong cùng cluster/timeline.",
+        "Đối soát không biến RPO tiền thành0; sửa đơn vị RPO/sốghi mất và metric replay age."
+      ],
+      "validation": {
+        "id": "multi-region-failover",
+        "combinations": 48,
+        "frames": 1392,
+        "errors": []
+      }
+    },
+    {
+      "id": "live-data-migration",
+      "status": "changed",
+      "assessment": "Dùng Debezium initial snapshot gắn binlog watermark cùng nguồn, tránh quét replica lag từ offset primary.",
+      "changes": [
+        "Dùng Debezium initial snapshot gắn binlog watermark cùng nguồn, tránh quét replica lag từ offset primary.",
+        "Chuẩn bị slot/offset ngược trước ghi PG đầu tiên; dừng xuôi ở barrier, mapping đảo được và không CDC loop.",
+        "Chuyển ghi/rollback đợi sink đích apply+commit barrier; source acknowledged LSN chưa đủ."
+      ],
+      "validation": {
+        "id": "live-data-migration",
+        "combinations": 18,
+        "frames": 360,
+        "errors": []
+      }
+    }
+  ],
+  "validation": {
+    "lessons": 50,
+    "combinations": 637,
+    "renderedFrames": 12381,
+    "errors": [],
+    "checkCode": "15 bài sửa pass; xác minh code refs toàn bộ 5 ngôn ngữ",
+    "typecheck": "npx tsc --noEmit PASS toàn dự án sau khi các module song song hoàn tất."
+  },
+  "authored": {
+    "files": [
+      "src/lessons/applied/data.ts",
+      "src/lessons/applied/architecture-data.ts"
+    ],
+    "cases": 32,
+    "levels": {
+      "Middle": 17,
+      "Senior": 15
+    },
+    "modelConfigurations": 768,
+    "checks": [
+      "recommended baseline giữ invariant",
+      "24 cấu hình mỗi ca cho metric hữu hạn và không âm",
+      "review6–20 dòng, bug chỉ trỏ dòng thực thi",
+      "2 signals đúng và2sai;3bước runbook có ref dòng",
+      "quét chuỗi tiếng Việt dính từ và đọc lại nội dung"
+    ]
+  }
+}

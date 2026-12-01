@@ -1,4 +1,4 @@
-import type { Lesson, Tone, ViewProps } from '../engine/types';
+import type { CodeFile, Lesson, Tone, ViewProps } from '../engine/types';
 import { recorder, log } from '../engine/recorder';
 import { Box, Html, Label, MiniTable, Pill, Stage, Wire } from '../viz/primitives';
 
@@ -49,49 +49,276 @@ interface S {
   verdict: null | { ok: boolean; text: string };
 }
 
-const COUNTER_C = `#include <stdatomic.h>
-atomic_int counter = 0;
+const COUNTER: CodeFile['variants'] = {
+  go: {
+    file: 'counter.go',
+    source: `// counter.go: sync/atomic
+var counter atomic.Int64
 
-void inc_cas(void) {
-    int old = atomic_load(&counter);
-    int new;
-    do {
-        new = old + 1;                       // tính trên bản sao
-    } while (!atomic_compare_exchange_weak(&counter, &old, new));
-    // CAS thất bại → old được gán = giá trị hiện tại, thử lại
-}
+func incCAS() { «incCas»
+	for { «incCas»
+		old := counter.Load() // đọc «incCas,load»
+		next := old + 1       // tính trên bản sao «incCas,compute»
+		if counter.CompareAndSwap(old, next) { // x86: lock cmpxchg «incCas,cmpx»
+			return «incCas»
+		} // thất bại: thread khác vừa ghi → đọc lại, thử lại «incCas,retry»
+	} «incCas»
+} «incCas»
 
-void inc_xadd(void) {
-    atomic_fetch_add(&counter, 1);           // x86: lock xadd, không bao giờ thất bại
-}
+func incAdd() { «xadd»
+	counter.Add(1) // x86: lock xadd, không bao giờ thất bại «xadd»
+} «xadd»
 
-// CAS(addr, expected, new) làm NGUYÊN TỬ:
-//   if (*addr == expected) { *addr = new; return true; }
-//   else { expected = *addr; return false; }
-`;
+// CAS(addr, expected, new) làm NGUYÊN TỬ: «def»
+//   if *addr == expected { *addr = new; return true } «def»
+//   return false «def»
+`,
+  },
+  node: {
+    file: 'counter.ts',
+    source: `// counter.ts: Atomics trên SharedArrayBuffer (chia sẻ giữa các worker_threads;
+// JS trong 1 thread thì không cần CAS vì không ai chen vào giữa)
+const counter = new Int32Array(new SharedArrayBuffer(4));
 
-const STACK_C = `typedef struct node { int val; struct node *next; } node;
-_Atomic(node *) top;
+function incCas() { «incCas»
+  for (;;) { «incCas»
+    const old = Atomics.load(counter, 0);   // đọc «incCas,load»
+    const next = old + 1;                   // tính trên bản sao «incCas,compute»
+    if (Atomics.compareExchange(counter, 0, old, next) === old) return; // x86: lock cmpxchg «incCas,cmpx»
+    // thất bại: worker khác vừa ghi → đọc lại, thử lại «incCas,retry»
+  } «incCas»
+} «incCas»
 
-node *pop(void) {
-    node *old, *next;
-    do {
-        old = atomic_load(&top);             // (1) đọc đỉnh
-        if (old == NULL) return NULL;
-        next = old->next;                    // (2) đọc phần tử kế
-    } while (!atomic_compare_exchange_weak(&top, &old, next)); // (3)
-    return old;
-}
+function incAdd() { «xadd»
+  Atomics.add(counter, 0, 1);               // x86: lock xadd, không bao giờ thất bại «xadd»
+} «xadd»
 
-void push(node *n) {
-    node *old = atomic_load(&top);
-    do { n->next = old; }
-    while (!atomic_compare_exchange_weak(&top, &old, n));
-}
+// compareExchange(arr, i, expected, new) làm NGUYÊN TỬ: «def»
+//   const cur = arr[i]; if (cur === expected) arr[i] = new; «def»
+//   return cur;  // === expected nghĩa là thành công «def»
+`,
+  },
+  java: {
+    file: 'Counter.java',
+    source: `// Counter.java: java.util.concurrent.atomic
+final AtomicInteger counter = new AtomicInteger();
 
-// Bản sửa: top = {ptr, tag}; mỗi lần CAS thành công thì tag++.
-// CAS 16 byte (cmpxchg16b) so sánh cả ptr lẫn tag cùng lúc.
-`;
+void incCas() { «incCas»
+    int old, next; «incCas»
+    do { «incCas»
+        old = counter.get();                    // đọc «incCas,load»
+        next = old + 1;                         // tính trên bản sao «incCas,compute»
+    } while (!counter.compareAndSet(old, next)); // x86: lock cmpxchg «incCas,cmpx»
+    // thất bại → vòng do…while đọc lại, thử lại «incCas,retry»
+} «incCas»
+
+void incAdd() { «xadd»
+    counter.incrementAndGet();                  // x86: lock xadd, không bao giờ thất bại «xadd»
+} «xadd»
+
+// compareAndSet(expected, new) làm NGUYÊN TỬ: «def»
+//   if (value == expected) { value = new; return true; } «def»
+//   return false; «def»
+`,
+  },
+  csharp: {
+    file: 'Counter.cs',
+    source: `// Counter.cs: System.Threading.Interlocked
+int counter = 0;
+
+void IncCas() «incCas»
+{ «incCas»
+    int old, next; «incCas»
+    do «incCas»
+    { «incCas»
+        old = Volatile.Read(ref counter);       // đọc «incCas,load»
+        next = old + 1;                         // tính trên bản sao «incCas,compute»
+    } while (Interlocked.CompareExchange(ref counter, next, old) != old); // x86: lock cmpxchg «incCas,cmpx»
+    // thất bại → vòng do…while đọc lại, thử lại «incCas,retry»
+} «incCas»
+
+void IncAdd() «xadd»
+{ «xadd»
+    Interlocked.Increment(ref counter);         // x86: lock xadd, không bao giờ thất bại «xadd»
+} «xadd»
+
+// CompareExchange(ref loc, value, comparand) làm NGUYÊN TỬ: «def»
+//   var cur = loc; if (cur == comparand) loc = value; «def»
+//   return cur;  // == comparand nghĩa là thành công «def»
+`,
+  },
+  rust: {
+    file: 'counter.rs',
+    source: `// counter.rs: std::sync::atomic
+static COUNTER: AtomicI32 = AtomicI32::new(0);
+
+fn inc_cas() { «incCas»
+    let mut old = COUNTER.load(Relaxed);        // đọc «incCas,load»
+    loop { «incCas»
+        let next = old + 1;                     // tính trên bản sao «incCas,compute»
+        match COUNTER.compare_exchange_weak(old, next, AcqRel, Relaxed) { // x86: lock cmpxchg «incCas,cmpx»
+            Ok(_) => return, «incCas»
+            Err(cur) => old = cur,              // thất bại: old = giá trị hiện tại, thử lại «incCas,retry»
+        } «incCas»
+    } «incCas»
+} «incCas»
+
+fn inc_add() { «xadd»
+    COUNTER.fetch_add(1, Relaxed);              // x86: lock xadd, không bao giờ thất bại «xadd»
+} «xadd»
+
+// compare_exchange(expected, new) làm NGUYÊN TỬ: «def»
+//   if *v == expected { *v = new; Ok(expected) } «def»
+//   else { Err(*v) } «def»
+`,
+  },
+};
+
+const STACK: CodeFile['variants'] = {
+  go: {
+    file: 'stack.go',
+    source: `// stack.go: Treiber stack bằng atomic.Pointer (Go 1.19+)
+type node struct { val int; next *node } «decl»
+var top atomic.Pointer[node] «decl»
+
+func pop() *node { «pop»
+	for { «pop»
+		old := top.Load() // (1) đọc đỉnh «pop,popRead»
+		if old == nil { return nil } «pop»
+		next := old.next // (2) đọc phần tử kế «pop,popNext»
+		if top.CompareAndSwap(old, next) { // (3) so sánh con trỏ «pop,popCas»
+			return old «pop,popRet»
+		} «pop»
+	} «pop»
+} «pop»
+
+func push(n *node) { «push»
+	for { «push»
+		old := top.Load() «push»
+		n.next = old «push»
+		if top.CompareAndSwap(old, n) { return } «push»
+	} «push»
+} «push»
+
+// GC: node chỉ bị thu hồi khi không ai còn trỏ tới → không có con trỏ treo. «fix»
+// ABA vẫn xảy ra nếu TÁI DÙNG node (sync.Pool, free-list). Sửa: luôn push node «fix»
+// mới, hoặc ghép (index, version) vào 1 uint64 rồi CAS bằng atomic.Uint64. «fix»
+`,
+  },
+  node: {
+    file: 'stack.ts',
+    source: `// stack.ts: giữa các worker_threads chỉ chia sẻ được số (SharedArrayBuffer),
+// nên node là chỉ số trong mảng; -1 = rỗng
+const sab = new SharedArrayBuffer(4 * (1 + N)); «decl»
+const top = new Int32Array(sab, 0, 1), next = new Int32Array(sab, 4, N); «decl»
+
+function pop(): number { «pop»
+  for (;;) { «pop»
+    const old = Atomics.load(top, 0);           // (1) đọc đỉnh «pop,popRead»
+    if (old === -1) return -1; «pop»
+    const nxt = Atomics.load(next, old);        // (2) đọc phần tử kế «pop,popNext»
+    if (Atomics.compareExchange(top, 0, old, nxt) === old) // (3) so sánh chỉ số «pop,popCas»
+      return old; «pop,popRet»
+  } «pop»
+} «pop»
+
+function push(n: number) { «push»
+  for (;;) { «push»
+    const old = Atomics.load(top, 0); «push»
+    Atomics.store(next, n, old); «push»
+    if (Atomics.compareExchange(top, 0, old, n) === old) return; «push»
+  } «push»
+} «push»
+
+// Chỉ số được tái dùng → ABA y như con trỏ trong C. Sửa: top = (tag << 16) | index, «fix»
+// mỗi CAS thành công tăng tag; compareExchange so sánh cả 32 bit. «fix»
+`,
+  },
+  java: {
+    file: 'TreiberStack.java',
+    source: `// TreiberStack.java: AtomicReference.compareAndSet (x86: lock cmpxchg)
+static final class Node { final int val; Node next; Node(int v) { val = v; } } «decl»
+final AtomicReference<Node> top = new AtomicReference<>(); «decl»
+
+Node pop() { «pop»
+    while (true) { «pop»
+        Node old = top.get();                   // (1) đọc đỉnh «pop,popRead»
+        if (old == null) return null; «pop»
+        Node next = old.next;                   // (2) đọc phần tử kế «pop,popNext»
+        if (top.compareAndSet(old, next))       // (3) so sánh THAM CHIẾU «pop,popCas»
+            return old; «pop,popRet»
+    } «pop»
+} «pop»
+
+void push(Node n) { «push»
+    Node old; «push»
+    do { old = top.get(); n.next = old; } «push»
+    while (!top.compareAndSet(old, n)); «push»
+} «push»
+
+// GC chặn con trỏ treo, nhưng tái dùng node (pool) vẫn gây ABA. Sửa bằng stamp: «fix»
+// AtomicStampedReference<Node> top; top.compareAndSet(old, next, stamp, stamp + 1) «fix»
+`,
+  },
+  csharp: {
+    file: 'TreiberStack.cs',
+    source: `// TreiberStack.cs: Interlocked.CompareExchange (x86: lock cmpxchg)
+class Node { public int Val; public Node? Next; } «decl»
+Node? top; «decl»
+
+Node? Pop() «pop»
+{ «pop»
+    while (true) «pop»
+    { «pop»
+        var old = Volatile.Read(ref top);       // (1) đọc đỉnh «pop,popRead»
+        if (old == null) return null; «pop»
+        var next = old.Next;                    // (2) đọc phần tử kế «pop,popNext»
+        if (Interlocked.CompareExchange(ref top, next, old) == old) // (3) so sánh tham chiếu «pop,popCas»
+            return old; «pop,popRet»
+    } «pop»
+} «pop»
+
+void Push(Node n) «push»
+{ «push»
+    Node? old; «push»
+    do { old = Volatile.Read(ref top); n.Next = old; } «push»
+    while (Interlocked.CompareExchange(ref top, n, old) != old); «push»
+} «push»
+
+// GC chặn con trỏ treo; ABA chỉ còn khi tái dùng node (pool). Sửa: mỗi lần đổi top «fix»
+// tạo object (node, version) MỚI rồi CAS tham chiếu tới object đó. «fix»
+`,
+  },
+  rust: {
+    file: 'stack.rs',
+    source: `// stack.rs: AtomicPtr + compare_exchange_weak (x86: lock cmpxchg); cần unsafe
+struct Node { val: i32, next: *mut Node } «decl»
+static TOP: AtomicPtr<Node> = AtomicPtr::new(ptr::null_mut()); «decl»
+
+fn pop() -> *mut Node { «pop»
+    loop { «pop»
+        let old = TOP.load(Acquire);            // (1) đọc đỉnh «pop,popRead»
+        if old.is_null() { return old; } «pop»
+        let next = unsafe { (*old).next };      // (2) đọc phần tử kế «pop,popNext»
+        if TOP.compare_exchange_weak(old, next, AcqRel, Acquire).is_ok() { // (3) so sánh con trỏ «pop,popCas»
+            return old; «pop,popRet»
+        } «pop»
+    } «pop»
+} «pop»
+
+fn push(n: *mut Node) { «push»
+    loop { «push»
+        let old = TOP.load(Relaxed); «push»
+        unsafe { (*n).next = old; } «push»
+        if TOP.compare_exchange_weak(old, n, Release, Relaxed).is_ok() { return; } «push»
+    } «push»
+} «push»
+
+// Không có GC → ABA và use-after-free y như C. Sửa: crossbeam-epoch (chỉ free khi «fix»
+// không thread nào còn đọc), hoặc ghép tag vào các bit cao không dùng của con trỏ. «fix»
+`,
+  },
+};
 
 const ORDER_SQL = `-- ❌ Đọc rồi ghi: lost update / bán quá số lượng
 SELECT stock FROM products WHERE id = 1;          -- app thấy 1
@@ -172,7 +399,7 @@ function scnCounter(r: R) {
         </p>
       </>
     ),
-    code: 'counter.c:4-11',
+    code: 'counter:@incCas',
     log: log.os('3 thread trên 3 lõi: inc_cas()'),
   });
 
@@ -186,12 +413,13 @@ function scnCounter(r: R) {
           vào</b>.
         </p>
         <p className="muted">
-          x86 có lệnh <code>lock cmpxchg</code>; ARM dùng cặp LL/SC (<code>ldaxr</code>/<code>stlxr</code>) hoặc lệnh <code>cas</code> (ARMv8.1). C
-          có <code>atomic_compare_exchange</code>, Java có <code>AtomicInteger.compareAndSet</code>, Go có <code>atomic.CompareAndSwapInt64</code>.
+          x86 có lệnh <code>lock cmpxchg</code>; ARM dùng cặp LL/SC (<code>ldaxr</code>/<code>stlxr</code>) hoặc lệnh <code>cas</code> (ARMv8.1). Code
+          của bạn gọi nó qua <code>atomic.Int64.CompareAndSwap</code> (Go), <code>Atomics.compareExchange</code> (Node),{' '}
+          <code>AtomicInteger.compareAndSet</code> (Java), <code>Interlocked.CompareExchange</code> (C#), <code>compare_exchange</code> (Rust).
         </p>
       </>
     ),
-    code: 'counter.c:17-19',
+    code: 'counter:@def',
   });
 
   r.step({
@@ -204,7 +432,7 @@ function scnCounter(r: R) {
         chu kỳ mỗi lần chuyển.
       </p>
     ),
-    code: 'counter.c:9',
+    code: 'counter:@cmpx',
   });
 
   r.step(
@@ -216,7 +444,7 @@ function scnCounter(r: R) {
           cùng giữ bản sao dòng cache ở trạng thái "chia sẻ".
         </p>
       ),
-      code: 'counter.c:5',
+      code: 'counter:@load',
       log: log.app('T1, T2, T3: old = 0'),
     },
     (st) => {
@@ -239,7 +467,7 @@ function scnCounter(r: R) {
           chấp, rồi kiểm tra ở bước cuối.
         </p>
       ),
-      code: 'counter.c:8',
+      code: 'counter:@compute',
       log: log.app('new = 1 (cả ba)'),
     },
     (st) => {
@@ -272,11 +500,11 @@ function scnCounter(r: R) {
               CAS <b>không ghi gì</b>, trả về false và cập nhật <code>old = {before}</code>.
             </p>
             <p>
-              Không có gì bị hỏng: {id} chỉ phí công tính một lần. Vòng <code>do … while</code> đưa nó về tính lại <code>new = {before + 1}</code>.
+              Không có gì bị hỏng: {id} chỉ phí công tính một lần. Vòng lặp CAS đưa nó về tính lại <code>new = {before + 1}</code>.
             </p>
           </>
         ),
-        code: 'counter.c:9-10',
+        code: 'counter:@cmpx,@retry',
         log: ok ? log.ok(`${id}: CAS(${exp}→${exp + 1}) ✓`) : log.warn(`${id}: CAS(${exp}→${exp + 1}) ✗ thấy ${before}`),
       },
       (st) => {
@@ -308,7 +536,7 @@ function scnCounter(r: R) {
             {id} lặp lại vòng: <code>new = old + 1 = {old[id] + 1}</code>. Vẫn chỉ là việc trên thanh ghi, rất rẻ.
           </p>
         ),
-        code: 'counter.c:8',
+        code: 'counter:@compute',
         log: log.app(`${id}: new = ${old[id] + 1}`),
       },
       (st) => {
@@ -400,20 +628,21 @@ function scnCounter(r: R) {
         </p>
       </>
     ),
-    code: 'counter.c:4-11',
+    code: 'counter:@incCas',
   });
 
   r.step({
     title: 'Chỉ cần cộng? Dùng fetch_add',
     note: (
       <p>
-        Với phép cộng đơn thuần, <code>atomic_fetch_add</code> sinh ra <code>lock xadd</code> trên x86: <b>một</b> lệnh nguyên tử, không bao giờ
-        thất bại, không vòng lặp. Java <code>AtomicLong.incrementAndGet()</code> trên x86 cũng được JIT biên dịch thành lệnh này. Vòng CAS chỉ cần
+        Với phép cộng đơn thuần, fetch-and-add (<code>Add</code>, <code>Atomics.add</code>, <code>incrementAndGet</code>,{' '}
+        <code>Interlocked.Increment</code>, <code>fetch_add</code>) thành <code>lock xadd</code> trên x86: <b>một</b> lệnh nguyên tử, không bao giờ
+        thất bại, không vòng lặp. Vòng CAS chỉ cần
         khi giá trị mới phụ thuộc logic phức tạp (cập nhật max, đổi con trỏ sang một object mới, trạng thái máy). Đếm cực nhiều từ nhiều lõi?{' '}
         <code>LongAdder</code> chia thành nhiều ô riêng cho từng lõi rồi cộng lại khi đọc.
       </p>
     ),
-    code: 'counter.c:13-15',
+    code: 'counter:@xadd',
   });
 
   r.step({
@@ -487,7 +716,7 @@ function scnAba(r: R, tagged: boolean) {
         )}
       </>
     ),
-    code: 'stack.c:1-2',
+    code: 'stack:@decl',
     log: log.os('top → A → B → C'),
   });
 
@@ -499,7 +728,7 @@ function scnAba(r: R, tagged: boolean) {
         old thì đặt top = next". Ý đồ: nếu top vẫn y nguyên, coi như không ai đụng vào stack trong lúc mình chuẩn bị.
       </p>
     ),
-    code: 'stack.c:4-12',
+    code: 'stack:@pop',
   });
 
   r.step({
@@ -510,14 +739,14 @@ function scnAba(r: R, tagged: boolean) {
         thì đọc lại top và thử lại. Không ai chờ ai: một thread bị dừng giữa chừng không chặn được thread khác.
       </p>
     ),
-    code: 'stack.c:14-17',
+    code: 'stack:@push',
   });
 
   r.step(
     {
       title: `T1: old = top = A${tagged ? ' (tag 0)' : ''}`,
       note: <p>T1 bắt đầu pop: đọc đỉnh stack là A{tagged ? ', kèm tag = 0' : ''}.</p>,
-      code: 'stack.c:7',
+      code: 'stack:@popRead',
       log: log.app(`T1: old = A${tagged ? ', tag 0' : ''}`),
     },
     (st) => {
@@ -532,7 +761,7 @@ function scnAba(r: R, tagged: boolean) {
     {
       title: 'T1: next = A->next = B',
       note: <p>T1 đọc A-&gt;next = B. Nó định đặt top = B. Chỉ còn bước CAS.</p>,
-      code: 'stack.c:9',
+      code: 'stack:@popNext',
       log: log.app('T1: next = B'),
     },
     (st) => {
@@ -551,7 +780,7 @@ function scnAba(r: R, tagged: boolean) {
           code, điều này không gây chặn ai, nhưng thế giới có thể thay đổi rất nhiều trước khi T1 chạy lại.
         </p>
       ),
-      code: 'stack.c:9-10',
+      code: 'stack:@popNext,@popCas',
       log: log.os('T1 bị preempt'),
     },
     (st) => {
@@ -564,7 +793,7 @@ function scnAba(r: R, tagged: boolean) {
     {
       title: 'T2: pop() lấy A',
       note: <p>T2 pop bình thường: CAS(top, A, B) thành công. A ra khỏi stack, top = B.</p>,
-      code: 'stack.c:10-11',
+      code: 'stack:@popCas,@popRet',
       log: log.app('T2: pop → A, top = B'),
     },
     (st) => {
@@ -582,7 +811,7 @@ function scnAba(r: R, tagged: boolean) {
     {
       title: 'T2: pop() lấy B',
       note: <p>T2 pop thêm lần nữa: top = C. Stack giờ chỉ còn C.</p>,
-      code: 'stack.c:10-11',
+      code: 'stack:@popCas,@popRet',
       log: log.app('T2: pop → B, top = C'),
     },
     (st) => {
@@ -597,14 +826,20 @@ function scnAba(r: R, tagged: boolean) {
 
   r.step(
     {
-      title: 'T2: free(B), bộ nhớ của B được dùng cho việc khác',
+      title: 'T2: trả B về (free / pool), B được dùng cho việc khác',
       note: (
-        <p>
-          T2 xử lý xong B và <code>free(B)</code>. Vùng nhớ đó trả về allocator và có thể được cấp ngay cho một object khác. Mọi con trỏ cũ trỏ vào
-          B giờ là <b>con trỏ treo</b> (dangling). T1 đang cầm đúng một con trỏ như vậy trong biến <code>next</code>.
-        </p>
+        <>
+          <p>
+            T2 xử lý xong B và <code>free(B)</code>. Vùng nhớ đó trả về allocator và có thể được cấp ngay cho một object khác. Mọi con trỏ cũ trỏ vào
+            B giờ là <b>con trỏ treo</b> (dangling). T1 đang cầm đúng một con trỏ như vậy trong biến <code>next</code>.
+          </p>
+          <p className="muted">
+            Đó là chuyện của C và Rust <code>unsafe</code>. Go/Java/C# có GC nên không có con trỏ treo, nhưng nếu B được trả về pool (hay một chỉ số
+            mảng được tái dùng, như bản Node) thì B cũng đã thuộc về việc khác: kết quả sai y hệt.
+          </p>
+        </>
       ),
-      log: log.warn('free(B): B không còn hợp lệ'),
+      log: log.warn('free(B) / trả pool: B không còn hợp lệ'),
     },
     (st) => {
       setReg(T(st, 'T2'), 'đang làm', 'free(B)');
@@ -635,7 +870,7 @@ function scnAba(r: R, tagged: boolean) {
           </p>
         </>
       ),
-      code: 'stack.c:14-17',
+      code: 'stack:@push',
       log: log.app(`T2: push(A), top = A${tagged ? ', tag 3' : ''}`),
     },
     (st) => {
@@ -665,7 +900,7 @@ function scnAba(r: R, tagged: boolean) {
             </p>
           </>
         ),
-        code: 'stack.c:10',
+        code: 'stack:@popCas',
         log: log.warn('T1: CAS(top, A, B) ✓ (sai!)'),
       },
       (st) => {
@@ -708,7 +943,7 @@ function scnAba(r: R, tagged: boolean) {
             tái hiện khi debug vì phụ thuộc chính xác vào thời điểm preempt.
           </p>
         ),
-        code: 'stack.c:9',
+        code: 'stack:@popNext',
         log: log.warn('pop(): next = B->next → rác'),
       },
       (st) => {
@@ -732,7 +967,7 @@ function scnAba(r: R, tagged: boolean) {
           </li>
         </ul>
       ),
-      code: 'stack.c:20-21',
+      code: 'stack:@fix',
     });
   } else {
     r.step(
@@ -746,7 +981,7 @@ function scnAba(r: R, tagged: boolean) {
             </p>
           </>
         ),
-        code: 'stack.c:10',
+        code: 'stack:@popCas',
         log: log.ok('T1: CAS((A,0) → (B,1)) ✗ tag khác'),
       },
       (st) => {
@@ -762,11 +997,11 @@ function scnAba(r: R, tagged: boolean) {
         title: 'T1 thử lại: old = (A, tag 3), next = C',
         note: (
           <p>
-            Vòng <code>do … while</code> đưa T1 về đầu: đọc lại top = (A, 3), next = A-&gt;next = <b>C</b> (giá trị mới, đúng). Không còn dùng con trỏ
+            Vòng lặp đưa T1 về đầu: đọc lại top = (A, 3), next = A-&gt;next = <b>C</b> (giá trị mới, đúng). Không còn dùng con trỏ
             B đã bị free.
           </p>
         ),
-        code: 'stack.c:7-9',
+        code: 'stack:@popRead,@popNext',
         log: log.app('T1: old = A (tag 3), next = C'),
       },
       (st) => {
@@ -783,7 +1018,7 @@ function scnAba(r: R, tagged: boolean) {
       {
         title: 'T1: CAS((A,3) → (C,4)) thành công',
         note: <p>Lần này không ai chen ngang. Top = C, tag = 4. T1 nhận A. Stack đúng: chỉ còn C.</p>,
-        code: 'stack.c:10-11',
+        code: 'stack:@popCas,@popRet',
         log: log.ok('T1: CAS ✓, top = C (tag 4)'),
       },
       (st) => {
@@ -812,7 +1047,7 @@ function scnAba(r: R, tagged: boolean) {
             </p>
           </>
         ),
-        code: 'stack.c:20-21',
+        code: 'stack:@fix',
       },
       (st) => {
         focus(st, null);
@@ -1518,7 +1753,7 @@ function AbaView({ s }: { s: S }) {
           highlight={[s.hist.length - 1]}
         />
       </Html>
-      <Box x={636} y={234} w={304} h={118} title="Bộ cấp phát (malloc)" sub="vùng nhớ đã free" tone="danger" active={s.alloc.length > 0} dim={s.alloc.length === 0} />
+      <Box x={636} y={234} w={304} h={118} title="Bộ cấp phát / pool" sub="node đã free hoặc trả về pool" tone="danger" active={s.alloc.length > 0} dim={s.alloc.length === 0} />
       {s.alloc.slice(-2).map((a, i) => (
         <Label key={i} x={650} y={302 + i * 22} size={12} tone="danger">
           {a}
@@ -1740,7 +1975,7 @@ do {
       <h2>Góc senior</h2>
       <ul>
         <li>
-          <b>Optimistic hay pessimistic</b> là câu hỏi về tần suất xung đột. Hiếm → optimistic (không khoá, rẻ). Thường xuyên → pessimistic hoặc thiết
+          <b>Optimistic hay pessimistic</b> là câu hỏi về tần suất xung đột. Hiếm → optimistic (không giữ khoá từ lúc đọc; UPDATE trong DB vẫn lấy khoá khi ghi). Thường xuyên → pessimistic hoặc thiết
           kế lại để tránh điểm nóng (chia nhỏ tồn kho thành nhiều "xô", hàng đợi tuần tự hoá theo key).
         </li>
         <li>
@@ -1821,8 +2056,8 @@ const lesson: Lesson<S> = {
   short: 'CAS & atomic',
   summary: 'Compare-and-swap ở mức CPU, bộ đếm atomic, optimistic locking với version và vấn đề ABA.',
   code: [
-    { name: 'counter.c', lang: 'c', source: COUNTER_C, caption: 'Bộ đếm: vòng CAS và fetch_add' },
-    { name: 'stack.c', lang: 'c', source: STACK_C, caption: 'Stack lock-free (Treiber) và vấn đề ABA' },
+    { name: 'counter', lang: 'go', source: '', variants: COUNTER, caption: 'Bộ đếm: vòng CAS và fetch_add' },
+    { name: 'stack', lang: 'go', source: '', variants: STACK, caption: 'Stack lock-free (Treiber) và vấn đề ABA' },
     { name: 'order.sql', lang: 'text', source: ORDER_SQL, caption: 'Cùng ý tưởng trong database' },
   ],
   inputs: [

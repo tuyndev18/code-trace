@@ -1356,7 +1356,7 @@ function Explain() {
         còn treo, và leader biết chắc commitIndex hiện tại để phục vụ đọc.
       </p>
 
-      <h2>Trả lời câu hỏi tự kiểm tra</h2>
+      <h2>Trả lời câu hỏi luyện tập</h2>
       <p>
         <b>Raft đảm bảo chỉ có một leader trong một term bằng cách nào?</b> Ba thứ kết hợp: (1) muốn làm leader phải có phiếu của đa số
         trên <i>tổng số thành viên</i>; (2) mỗi node chỉ bỏ một phiếu mỗi term và ghi phiếu xuống đĩa nên restart cũng không bầu lại; (3) hai

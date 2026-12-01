@@ -378,7 +378,7 @@ FROM pg_replication_slots;
     kind: 'open',
     prompt: 'Khi mạng bị chia cắt, hệ thống của bạn chọn nhất quán hay sẵn sàng? Vì sao?',
     answer:
-      'Khi có partition, node không liên lạc được với đa số chỉ có hai lựa chọn: từ chối request để giữ nhất quán (CP), hoặc vẫn trả lời bằng dữ liệu có thể cũ và nhận ghi có thể xung đột (AP). Chọn theo nghiệp vụ, thậm chí theo từng chức năng: số dư ví, tồn kho, đặt ghế chọn CP vì đọc cũ dẫn tới trừ tiền hai lần hay bán quá; giỏ hàng, lượt like, feed chọn AP vì sai lệch tạm thời rẻ hơn báo lỗi cho người dùng. Với quorum N=3, W=2, R=2, phía thiểu số không đủ quorum nên từ chối cả ghi lẫn đọc, phía đa số vẫn chạy. Khi không có partition vẫn phải đánh đổi độ trễ lấy nhất quán (PACELC): chờ nhiều replica xác nhận thì chậm hơn.',
+      'Khi có partition, node không liên lạc được với đa số chỉ có hai lựa chọn: từ chối request để giữ nhất quán (CP), hoặc vẫn trả lời bằng dữ liệu có thể cũ và nhận ghi có thể xung đột (AP). Chọn theo nghiệp vụ, thậm chí theo từng chức năng: số dư ví, tồn kho, đặt ghế chọn CP vì đọc cũ dẫn tới trừ tiền hai lần hay bán quá; giỏ hàng, lượt like, feed chọn AP vì sai lệch tạm thời rẻ hơn báo lỗi cho người dùng. Với quorum N=3, W=2, R=2, phía thiểu số không đủ quorum nên từ chối cả ghi lẫn đọc, phía đa số vẫn chạy. Điều kiện quorum giao nhau một mình chưa bảo đảm linearizability: còn cần giao thức version, concurrent write và read repair phù hợp. Khi không có partition vẫn phải đánh đổi độ trễ lấy nhất quán (PACELC): chờ nhiều replica xác nhận thì chậm hơn.',
     points: [
       'Partition: từ chối (CP) hoặc trả dữ liệu có thể cũ (AP)',
       'Chọn theo nghiệp vụ: tiền, tồn kho CP; like, feed AP',
@@ -425,7 +425,7 @@ FROM pg_replication_slots;
     kind: 'open',
     prompt: 'Vì sao khoá Redis có TTL vẫn có thể bị hai tiến trình cùng giữ? Fencing token giải quyết ra sao?',
     answer:
-      'TTL là bắt buộc để khoá không bị giữ mãi khi tiến trình chết, nhưng tiến trình đang giữ khoá có thể bị dừng lâu hơn TTL (GC stop-the-world, swap, VM bị tạm dừng, mạng chậm). Trong lúc đó Redis xoá khoá, tiến trình thứ hai lấy được khoá và ghi; tiến trình đầu tỉnh dậy vẫn tin mình giữ khoá và ghi đè. Kiểm tra lại khoá ngay trước khi ghi hay gia hạn bằng watchdog đều không đủ, vì pause có thể xảy ra đúng giữa lúc kiểm tra và lúc ghi. Fencing token là một số tăng dần được cấp mỗi lần lấy khoá (INCR, hoặc revision của etcd); mọi lần ghi gửi kèm token và storage từ chối token nhỏ hơn token lớn nhất đã thấy. Nhờ đó tiến trình cũ với token 33 bị từ chối sau khi tiến trình mới đã ghi với token 34.',
+      'TTL là bắt buộc để khoá không bị giữ mãi khi tiến trình chết, nhưng tiến trình đang giữ khoá có thể bị dừng lâu hơn TTL (GC stop-the-world, swap, VM bị tạm dừng, mạng chậm). Trong lúc đó Redis xoá khoá, tiến trình thứ hai lấy được khoá và ghi; tiến trình đầu tỉnh dậy vẫn tin mình giữ khoá và ghi đè. Kiểm tra lại khoá ngay trước khi ghi hay gia hạn bằng watchdog đều không đủ, vì pause có thể xảy ra đúng giữa lúc kiểm tra và lúc ghi. Fencing token là số tăng dần được cấp gắn nguyên tử với quyền sở hữu hiện tại (revision khi nhận lease ở authority bền, hoặc script kiểm owner rồi cấp token). Không SETNX rồi INCR rời: worker đã hết lease có thể tỉnh lại và nhận token lớn hơn chủ mới; failover authority cũng không được làm bộ đếm quay lui. mọi lần ghi gửi kèm token và storage từ chối token nhỏ hơn token lớn nhất đã thấy. Nhờ đó tiến trình cũ với token 33 bị từ chối sau khi tiến trình mới đã ghi với token 34.',
     points: [
       'Tiến trình bị pause (GC) lâu hơn TTL',
       'Khoá hết hạn, tiến trình khác lấy khoá và ghi',
@@ -768,13 +768,13 @@ FROM pg_replication_slots;
     kind: 'open',
     prompt: 'Hệ thống thông báo đảm bảo không gửi trùng và không spam người dùng thế nào?',
     answer:
-      'Sự kiện vào qua Kafka theo kiểu at-least-once, nên chống trùng bằng khoá theo sự kiện, ví dụ SET dd:order.shipped:8812 NX EX 86400 trên Redis, key đã có thì bỏ qua; API phía trên nhận Idempotency-Key. Ở worker, trước khi gọi provider kiểm tra log trạng thái của notification id (đã sent thì không gửi lại); lỗi tạm thời như 503 thì retry với backoff có jitter, quá số lần thì vào DLQ chứ không retry vô hạn. Chống spam: tôn trọng tuỳ chọn kênh của user (tắt SMS thì không gửi SMS), rate limit theo user và loại thông báo (ví dụ tối đa vài push mỗi ngày), giờ yên lặng ban đêm, gộp nhiều sự kiện thành một tin. Exactly-once tuyệt đối khi gọi provider bên ngoài là không thể, nên mục tiêu là at-least-once kèm khử trùng nhiều lớp.',
+      'Sự kiện vào qua Kafka theo kiểu at-least-once: ghi inbox bền theo event id trước khi commit offset; router ghi trạng thái đã xử lý, notification và outbox trong cùng transaction. Không SETNX rồi bỏ event nếu key đã có, vì crash sau SETNX nhưng trước enqueue sẽ làm mất tin. Worker lưu trạng thái và truyền operation id cố định xuống provider nếu có hỗ trợ idempotency; kiểm tra sent không xoá được khe hở gửi thành công rồi crash trước khi ghi log. Collapse key chỉ gộp tin còn chờ, không bảo đảm chống trùng mọi tin đã giao. Retry có backoff/jitter và DLQ; tôn trọng tuỳ chọn kênh, giờ yên lặng, hạn mức theo user/loại và digest. Phải công bố khả năng tin trùng khi provider không có giao thức khử trùng phù hợp.',
     points: [
-      'Khử trùng bằng SET NX theo event id',
+      'Inbox bền theo event id; router/outbox và trạng thái xử lý cùng transaction',
       'Log trạng thái notification, đã sent thì không gửi lại',
       'Retry có backoff + jitter, hết lượt vào DLQ',
       'Tôn trọng tuỳ chọn kênh, rate limit theo user',
-      'At-least-once + khử trùng, không có exactly-once thật',
+      'Nêu rõ khe hở gửi/log và phạm vi idempotency của provider',
     ],
   },
   {

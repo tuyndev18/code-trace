@@ -1,4 +1,4 @@
-import type { Lesson, Tone, ViewProps } from '../engine/types';
+import type { CodeFile, Lesson, Tone, ViewProps } from '../engine/types';
 import { recorder, log } from '../engine/recorder';
 import { Box, Html, Label, MiniTable, Packet, Pill, Stage, Wire, type PacketLayer } from '../viz/primitives';
 
@@ -29,33 +29,208 @@ interface S {
   keys: boolean;
 }
 
-const COPY_C = `// Cách 1: read() + write()
-char buf[65536];
-ssize_t n;
-while ((n = read(file_fd, buf, sizeof buf)) > 0)  // đĩa → page cache → buf
-    write(sock_fd, buf, n);                        // buf → socket buffer → NIC
+const COPY: CodeFile['variants'] = {
+  go: {
+    file: 'send.go',
+    source: `// send.go: ba cách gửi file ra conn (*net.TCPConn) «top»
+// Cách 1: Read + Write qua buffer của app
+buf := make([]byte, 64<<10)
+for {
+	n, err := file.Read(buf) // read(): đĩa → page cache → buf «read»
+	if n > 0 {
+		conn.Write(buf[:n]) // write(): buf → socket buffer → NIC «write»
+	}
+	if err != nil { // io.EOF: hết file «read»
+		break
+	}
+}
 
-// Cách 2: mmap() + write()
-char *p = mmap(NULL, size, PROT_READ, MAP_SHARED, file_fd, 0);
-write(sock_fd, p, size);                           // page cache → socket buffer
-munmap(p, size);
+// Cách 2: mmap + Write
+p, _ := syscall.Mmap(int(file.Fd()), 0, size, syscall.PROT_READ, syscall.MAP_SHARED) «mmap»
+conn.Write(p) // write(): page cache → socket buffer «mwrite»
+syscall.Munmap(p) «munmap»
 
-// Cách 3: sendfile(): dữ liệu không rời kernel
-off_t off = 0;
-while (off < size)
-    sendfile(sock_fd, file_fd, &off, size - off);
-`;
+// Cách 3: io.Copy(*net.TCPConn, *os.File): Go tự gọi sendfile() «sendfile»
+io.Copy(conn, file) // TCPConn.ReadFrom → sendfile(sock, file, &off, n) tới hết «sendfile»
+`,
+  },
+  node: {
+    file: 'send.ts',
+    source: `// send.ts: ba cách gửi file ra sock (net.Socket) «top»
+// Cách 1: read + write qua Buffer của app
+const buf = Buffer.allocUnsafe(64 * 1024);
+for (;;) {
+  const { bytesRead } = await fh.read(buf, 0, buf.length); // read(): đĩa → page cache → buf «read»
+  if (bytesRead === 0) break; «read»
+  await new Promise((ok) => sock.write(buf.subarray(0, bytesRead), ok)); // write(): buf → socket buffer «write»
+}
 
-const TLS_C = `// TLS trong user space (OpenSSL): phải mang dữ liệu lên để mã hoá
-while ((n = read(file_fd, buf, sizeof buf)) > 0)
-    SSL_write(ssl, buf, n);          // mã hoá sang buffer khác rồi write()
+// Cách 2: mmap: Node không có sẵn, cần native addon (vd. mmap-io)
+const p = mmap.map(size, mmap.PROT_READ, mmap.MAP_SHARED, fh.fd, 0); «mmap»
+sock.write(p); // write(): page cache → socket buffer «mwrite»
+// không có munmap tường minh: vùng được gỡ khi Buffer p bị GC thu hồi «munmap»
 
-// kTLS: handshake ở user space, sau đó giao khoá phiên cho kernel
-setsockopt(sock_fd, SOL_TCP, TCP_ULP, "tls", sizeof("tls"));
-setsockopt(sock_fd, SOL_TLS, TLS_TX, &crypto_info, sizeof crypto_info);
-sendfile(sock_fd, file_fd, &off, size);    // kernel mã hoá lúc gửi
-// OpenSSL 3: SSL_sendfile(ssl, file_fd, 0, size, 0) gói các bước trên
-`;
+// Cách 3: Node KHÔNG có sendfile(): pipeline vẫn là read + write qua Buffer «sendfile»
+await pipeline(createReadStream(path), sock); «sendfile»
+// file tĩnh lớn: để nginx (sendfile on) đứng trước «sendfile»
+`,
+  },
+  java: {
+    file: 'Send.java',
+    source: `// Send.java: ba cách gửi file (FileChannel file) ra SocketChannel sock «top»
+// Cách 1: read + write qua buffer của app (direct, để JDK khỏi chép thêm)
+ByteBuffer buf = ByteBuffer.allocateDirect(64 * 1024);
+while (file.read(buf) > 0) { // read(): đĩa → page cache → buf «read»
+    buf.flip();
+    while (buf.hasRemaining()) sock.write(buf); // write(): buf → socket buffer «write»
+    buf.clear();
+}
+
+// Cách 2: mmap + write (Java 22+: Arena gỡ ánh xạ khi đóng)
+try (Arena arena = Arena.ofConfined()) {
+    MemorySegment p = file.map(READ_ONLY, 0, size, arena); // mmap() «mmap»
+    sock.write(p.asByteBuffer()); // write(): page cache → socket buffer «mwrite»
+} // arena.close() → munmap() «munmap»
+
+// Cách 3: transferTo: JDK gọi sendfile() trên Linux (Kafka dùng cách này) «sendfile»
+for (long off = 0; off < size; ) «sendfile»
+    off += file.transferTo(off, size - off, sock); // sendfile(sock, file, &off, n) «sendfile»
+`,
+  },
+  csharp: {
+    file: 'Send.cs',
+    source: `// Send.cs: ba cách gửi file ra Socket sock «top»
+// Cách 1: Read + Send qua buffer của app
+var buf = new byte[64 * 1024];
+int n;
+while ((n = await file.ReadAsync(buf)) > 0) // read(): đĩa → page cache → buf «read»
+    await sock.SendAsync(buf.AsMemory(0, n)); // write(): buf → socket buffer «write»
+
+// Cách 2: mmap + Send
+using var mmf = MemoryMappedFile.CreateFromFile(path, FileMode.Open, null, 0, MemoryMappedFileAccess.Read); «mmap»
+using var view = mmf.CreateViewAccessor(0, size, MemoryMappedFileAccess.Read); // mmap() «mmap»
+unsafe {
+    byte* p = null;
+    view.SafeMemoryMappedViewHandle.AcquirePointer(ref p);
+    sock.Send(new ReadOnlySpan<byte>(p, (int)size)); // write(): page cache → socket buffer «mwrite»
+    view.SafeMemoryMappedViewHandle.ReleasePointer();
+} // Dispose view → munmap() «munmap»
+
+// Cách 3: Socket.SendFile: .NET gọi sendfile() trên Linux «sendfile»
+sock.SendFile(path); // sendfile(sock, file, &off, n) tới hết «sendfile»
+`,
+  },
+  rust: {
+    file: 'send.rs',
+    source: `// send.rs: ba cách gửi file (File) ra sock (TcpStream) «top»
+// Cách 1: read + write qua buffer của app
+let mut buf = vec![0u8; 64 * 1024];
+loop {
+    let n = file.read(&mut buf)?; // read(): đĩa → page cache → buf «read»
+    if n == 0 { break; } «read»
+    sock.write_all(&buf[..n])?; // write(): buf → socket buffer → NIC «write»
+}
+
+// Cách 2: mmap + write (crate memmap2)
+let p = unsafe { Mmap::map(&file)? }; // mmap(PROT_READ, MAP_SHARED) «mmap»
+sock.write_all(&p)?; // write(): page cache → socket buffer «mwrite»
+drop(p); // munmap() «munmap»
+
+// Cách 3: io::copy File → TcpStream: std tự chọn sendfile() trên Linux «sendfile»
+io::copy(&mut file, &mut sock)?; // sendfile(sock, file, &off, n) tới hết «sendfile»
+`,
+  },
+};
+
+const TLS: CodeFile['variants'] = {
+  go: {
+    file: 'tls.go',
+    source: `// tls.go: TLS trong user space (crypto/tls): phải mang dữ liệu lên để mã hoá «top»
+tlsConn := tls.Server(conn, cfg)
+for {
+	n, err := file.Read(buf) // read(): page cache → buf «read»
+	if n > 0 {
+		tlsConn.Write(buf[:n]) // mã hoá sang buffer khác rồi write() «sslwrite»
+	}
+	if err != nil {
+		break
+	}
+}
+
+// kTLS: crypto/tls chưa hỗ trợ; cần bản fork có kTLS hoặc tự làm như sau
+tlsConn.Handshake() // handshake vẫn ở user space → có khoá phiên «handshake»
+unix.SetsockoptString(fd, unix.SOL_TCP, unix.TCP_ULP, "tls") // bật ULP "tls" «ktls»
+setTLSTx(fd, keys) // setsockopt(SOL_TLS, TLS_TX, &crypto_info): giao khoá cho kernel «ktls»
+io.Copy(conn, file) // TCPConn thường → sendfile(); kernel mã hoá lúc gửi «ksendfile»
+`,
+  },
+  node: {
+    file: 'tls.ts',
+    source: `// tls.ts: TLS trong user space (node:tls, OpenSSL): phải mang dữ liệu lên để mã hoá «top»
+const tlsSock = new TLSSocket(sock, { isServer: true, secureContext });
+for await (const chunk of createReadStream(path, { highWaterMark: 64 * 1024 })) { // read() «read»
+  // OpenSSL mã hoá sang buffer khác rồi write() «sslwrite»
+  if (!tlsSock.write(chunk)) await once(tlsSock, "drain"); «sslwrite»
+}
+
+// kTLS: node:tls chưa hỗ trợ (OpenSSL 3 có SSL_sendfile nhưng Node không dùng)
+// handshake ở user space, khoá phiên nằm trong OpenSSL của Node «handshake»
+// không có API JS cho setsockopt(TCP_ULP "tls") / setsockopt(SOL_TLS, TLS_TX) «ktls»
+// → HTTPS file lớn: để nginx bật kTLS rồi sendfile(), kernel mã hoá lúc gửi «ksendfile»
+`,
+  },
+  java: {
+    file: 'Tls.java',
+    source: `// Tls.java: TLS trong user space (JSSE): phải mang dữ liệu lên để mã hoá «top»
+OutputStream out = sslSocket.getOutputStream();
+try (InputStream in = Files.newInputStream(path)) {
+    byte[] buf = new byte[64 * 1024];
+    for (int n; (n = in.read(buf)) > 0; ) // read(): page cache → buf «read»
+        out.write(buf, 0, n); // JSSE mã hoá sang buffer khác rồi write() «sslwrite»
+}
+
+// kTLS: JSSE chưa hỗ trợ; transferTo() lên SSLSocket không thành sendfile()
+// handshake ở user space, khoá phiên nằm trong heap JVM «handshake»
+// JDK không có API cho setsockopt(TCP_ULP "tls") / setsockopt(SOL_TLS, TLS_TX) «ktls»
+// → HTTPS file lớn: để nginx bật kTLS rồi sendfile(), kernel mã hoá lúc gửi «ksendfile»
+`,
+  },
+  csharp: {
+    file: 'Tls.cs',
+    source: `// Tls.cs: TLS trong user space (SslStream, OpenSSL): phải mang dữ liệu lên để mã hoá «top»
+await using var ssl = new SslStream(new NetworkStream(sock));
+await ssl.AuthenticateAsServerAsync(cert);
+var buf = new byte[64 * 1024];
+int n;
+while ((n = await file.ReadAsync(buf)) > 0) // read(): page cache → buf «read»
+    await ssl.WriteAsync(buf.AsMemory(0, n)); // mã hoá sang buffer khác rồi write() «sslwrite»
+
+// kTLS: SslStream chưa hỗ trợ; Socket.SendFile qua SslStream không có
+// handshake ở user space, khoá phiên nằm trong OpenSSL của .NET «handshake»
+// .NET không có API cho setsockopt(TCP_ULP "tls") / setsockopt(SOL_TLS, TLS_TX) «ktls»
+// → HTTPS file lớn: để nginx bật kTLS rồi sendfile(), kernel mã hoá lúc gửi «ksendfile»
+`,
+  },
+  rust: {
+    file: 'tls.rs',
+    source: `// tls.rs: TLS trong user space (tokio-rustls): phải mang dữ liệu lên để mã hoá «top»
+let mut tls = acceptor.accept(tcp).await?;
+let mut buf = vec![0u8; 64 * 1024];
+loop {
+    let n = file.read(&mut buf).await?; // read(): page cache → buf «read»
+    if n == 0 { break; }
+    tls.write_all(&buf[..n]).await?; // rustls mã hoá sang buffer khác rồi write() «sslwrite»
+}
+
+// kTLS (crate ktls): handshake ở user space, sau đó giao khoá phiên cho kernel
+let tls = acceptor.accept(ktls::CorkStream::new(tcp)).await?; // handshake → khoá phiên «handshake»
+// setsockopt(TCP_ULP "tls") + setsockopt(SOL_TLS, TLS_TX, khoá) «ktls»
+let sock = ktls::config_ktls_server(tls).await?; «ktls»
+// socket giờ tự mã hoá: sendfile() thẳng từ file, kernel mã hoá lúc gửi «ksendfile»
+unsafe { libc::sendfile(sock.as_raw_fd(), file.as_raw_fd(), ptr::null_mut(), size) }; «ksendfile»
+`,
+  },
+};
 
 const REAL_TXT = `# nginx.conf
 http {
@@ -130,7 +305,7 @@ function build(inputs: Record<string, unknown>) {
         </p>
       </>
     ),
-    code: m === 'tls' || m === 'ktls' ? 'tls.c:1' : 'copy.c:1',
+    code: m === 'tls' || m === 'ktls' ? 'tls:@top' : 'copy:@top',
     log: log.app('gửi file.mp4 (khối 64 KB) qua socket'),
   });
 
@@ -228,7 +403,7 @@ function build(inputs: Record<string, unknown>) {
   };
 
   if (m === 'rw' || m === 'tls') {
-    readPart(m === 'tls' ? 'tls.c:2' : 'copy.c:4');
+    readPart(m === 'tls' ? 'tls:@read' : 'copy:@read');
 
     if (m === 'rw') {
       r.step(
@@ -240,7 +415,7 @@ function build(inputs: Record<string, unknown>) {
               <code>read</code>/<code>write</code> làm việc với buffer của user.
             </p>
           ),
-          code: 'copy.c:4-5',
+          code: 'copy:@read,@write',
         },
         () => {},
       );
@@ -251,16 +426,16 @@ function build(inputs: Record<string, unknown>) {
           note: (
             <>
               <p>
-                <code>SSL_write</code> mã hoá AES-GCM: CPU đọc 64 KB plaintext và ghi ra 64 KB ciphertext (cộng header và tag của bản ghi TLS, mỗi bản
+                Thư viện TLS (OpenSSL, crypto/tls, JSSE, SslStream, rustls) mã hoá AES-GCM: CPU đọc 64 KB plaintext và ghi ra 64 KB ciphertext (cộng header và tag của bản ghi TLS, mỗi bản
                 ghi tối đa 16 KB). Đây là một lượt CPU nữa qua toàn bộ dữ liệu. Với AES-NI, mã hoá nhanh (vài GB/s mỗi lõi) nhưng không miễn phí.
               </p>
               <p>
-                Bước này <b>buộc</b> dữ liệu phải lên user space: khoá phiên TLS nằm trong bộ nhớ của OpenSSL, kernel không biết.
+                Bước này <b>buộc</b> dữ liệu phải lên user space: khoá phiên TLS nằm trong bộ nhớ của thư viện TLS (trong tiến trình), kernel không biết.
               </p>
             </>
           ),
-          code: 'tls.c:3',
-          log: log.warn('SSL_write: mã hoá 64 KB (CPU)'),
+          code: 'tls:@sslwrite',
+          log: log.warn('TLS lib: mã hoá 64 KB (CPU)'),
         },
         () => {
           edge('ubuf', 'ubuf2', 'enc');
@@ -275,10 +450,10 @@ function build(inputs: Record<string, unknown>) {
         title: 'write(): lại vào kernel mode (lần 3)',
         note: (
           <p>
-            App gọi <code>write(sock_fd, buf, n)</code>{m === 'tls' ? ' (bên trong SSL_write)' : ''}. Lại một lần chuyển user → kernel.
+            App gọi <code>write(sock_fd, buf, n)</code>{m === 'tls' ? ' (bên trong thư viện TLS)' : ''}. Lại một lần chuyển user → kernel.
           </p>
         ),
-        code: m === 'tls' ? 'tls.c:3' : 'copy.c:5',
+        code: m === 'tls' ? 'tls:@sslwrite' : 'copy:@write',
         log: log.os('write(sock_fd) → kernel mode'),
       },
       () => enter('write()'),
@@ -293,7 +468,7 @@ function build(inputs: Record<string, unknown>) {
             gửi lại nếu mất gói).
           </p>
         ),
-        code: m === 'tls' ? 'tls.c:3' : 'copy.c:5',
+        code: m === 'tls' ? 'tls:@sslwrite' : 'copy:@write',
         log: log.warn('copy_from_user: 64 KB (CPU)'),
       },
       () => {
@@ -310,7 +485,7 @@ function build(inputs: Record<string, unknown>) {
             <code>write</code> trả về ngay khi dữ liệu đã nằm trong socket buffer, chưa cần ra tới dây mạng. App quay lại vòng lặp đọc khối tiếp theo.
           </p>
         ),
-        code: m === 'tls' ? 'tls.c:2-3' : 'copy.c:4-5',
+        code: m === 'tls' ? 'tls:@read,@sslwrite' : 'copy:@read,@write',
         log: log.os('write = 65536 → user mode'),
       },
       () => leave('write() = 65536'),
@@ -345,7 +520,7 @@ function build(inputs: Record<string, unknown>) {
               phải chép.
             </p>
           ),
-          code: 'copy.c:4-5',
+          code: 'copy:@read,@write',
           log: log.app('1 GB: 32.768 syscall, CPU chép 2 GB'),
         },
         () => {},
@@ -370,7 +545,7 @@ $ perf top
               </p>
             </>
           ),
-          code: 'copy.c:4-5',
+          code: 'copy:@read,@write',
         },
         () => {},
       );
@@ -403,7 +578,7 @@ $ perf top
               </p>
             </>
           ),
-          code: 'tls.c:1-3',
+          code: 'tls:@top,@read,@sslwrite',
         },
         () => {},
       );
@@ -431,10 +606,14 @@ $ perf top
         note: (
           <p>
             <code>mmap(…, MAP_SHARED, file_fd, 0)</code> không đọc gì cả. Kernel chỉ tạo một vùng địa chỉ ảo trong tiến trình và ghi nhớ: "vùng này
-            tương ứng với file đó". Hai lần chuyển mode (vào và ra), không chép byte nào. Xem <a href="#/lesson/virtual-memory">Bộ nhớ ảo</a>.
+            tương ứng với file đó". Hai lần chuyển mode (vào và ra), không chép byte nào. Xem <a href="#/lesson/virtual-memory">Bộ nhớ ảo</a>.{' '}
+            <span className="muted">
+              Go <code>syscall.Mmap</code>, Java <code>FileChannel.map</code>, C# <code>MemoryMappedFile</code>, Rust <code>memmap2</code> đều gọi
+              đúng syscall này; Node cần native addon.
+            </span>
           </p>
         ),
-        code: 'copy.c:8',
+        code: 'copy:@mmap',
         log: log.os('mmap(file) → vùng ảo, chưa nạp gì'),
       },
       () => {
@@ -453,7 +632,7 @@ $ perf top
             liệu.
           </p>
         ),
-        code: 'copy.c:9',
+        code: 'copy:@mwrite',
         log: log.os('write(sock_fd, p) → kernel mode'),
       },
       () => enter('write()'),
@@ -468,7 +647,7 @@ $ perf top
             gian địa chỉ của app: <b>cùng một trang vật lý</b>, không chép.
           </p>
         ),
-        code: 'copy.c:9',
+        code: 'copy:@mwrite',
         log: log.os('page fault → DMA đĩa → page cache (dùng chung)'),
       },
       () => {
@@ -486,7 +665,7 @@ $ perf top
             của bạn", và TCP cần dữ liệu của riêng nó để gửi lại khi mất gói.
           </p>
         ),
-        code: 'copy.c:9',
+        code: 'copy:@mwrite',
         log: log.warn('copy: page cache → socket buffer (CPU)'),
       },
       () => {
@@ -499,7 +678,7 @@ $ perf top
       {
         title: 'write() trả về (lần 4)',
         note: <p>Về user mode. Vẫn 4 lần chuyển mode như read + write (2 cho mmap, 2 cho write), nhưng chỉ còn 1 bản chép bằng CPU.</p>,
-        code: 'copy.c:9',
+        code: 'copy:@mwrite',
         log: log.os('write → user mode'),
       },
       () => leave('write() = size'),
@@ -526,7 +705,7 @@ $ perf top
             <code>.timeindex</code>), SQLite (tuỳ chọn), Lucene/Elasticsearch.
           </p>
         ),
-        code: 'copy.c:8',
+        code: 'copy:@mmap',
       },
       () => {},
     );
@@ -548,7 +727,7 @@ $ perf top
             <li>Lỗi I/O biến thành signal thay vì mã lỗi trả về, khó xử lý gọn.</li>
           </ul>
         ),
-        code: 'copy.c:10',
+        code: 'copy:@munmap',
       },
       () => {},
     );
@@ -556,7 +735,7 @@ $ perf top
       {
         title: 'munmap(): gỡ ánh xạ',
         note: <p>Gỡ vùng ảo khỏi tiến trình. Trang vẫn ở lại page cache cho lần đọc sau (của bất kỳ tiến trình nào).</p>,
-        code: 'copy.c:10',
+        code: 'copy:@munmap',
         log: log.os('munmap'),
       },
       () => {
@@ -576,10 +755,14 @@ $ perf top
         note: (
           <p>
             <code>sendfile(sock_fd, file_fd, &amp;off, n)</code> nói với kernel: "gửi n byte của file này ra socket kia". Không có buffer nào của app
-            tham gia. Một lần vào kernel cho cả khối (có thể rất lớn).
+            tham gia. Một lần vào kernel cho cả khối (có thể rất lớn).{' '}
+            <span className="muted">
+              Bạn không gọi thẳng: Go <code>io.Copy</code>, Java <code>transferTo</code>, C# <code>SendFile</code>, Rust <code>io::copy</code> gọi
+              hộ. Node không có sendfile, <code>pipeline</code> vẫn đi đường read + write.
+            </span>
           </p>
         ),
-        code: 'copy.c:13-15',
+        code: 'copy:@sendfile',
         log: log.os('sendfile(sock_fd, file_fd) → kernel mode'),
       },
       () => enter('sendfile()'),
@@ -588,7 +771,7 @@ $ perf top
       {
         title: '① DMA: đĩa → page cache',
         note: <p>Giống mọi cách khác: nếu chưa có trong page cache, đĩa nạp bằng DMA. File nóng thì bỏ qua bước này.</p>,
-        code: 'copy.c:15',
+        code: 'copy:@sendfile',
         log: log.os('DMA đĩa → page cache'),
       },
       () => {
@@ -613,7 +796,7 @@ $ perf top
             </p>
           </>
         ),
-        code: 'copy.c:15',
+        code: 'copy:@sendfile',
         log: log.os('socket buffer += {page, offset, len}'),
       },
       () => {
@@ -647,7 +830,7 @@ $ perf top
             dữ liệu đúng là phải đi từ đĩa vào RAM rồi ra card mạng.
           </p>
         ),
-        code: 'copy.c:15',
+        code: 'copy:@sendfile',
         log: log.ok('sendfile = n: 0 CPU copy'),
       },
       () => leave('sendfile() = 65536'),
@@ -691,6 +874,10 @@ $ perf top
               Go: <code>io.Copy(tcpConn, file)</code> tự dùng sendfile (qua <code>ReaderFrom</code>).
             </li>
             <li>
+              .NET: <code>Socket.SendFile()</code> gọi sendfile. Rust: <code>std::io::copy</code> từ <code>File</code> sang socket tự chọn
+              sendfile/splice trên Linux.
+            </li>
+            <li>
               Node.js: <code>fs.createReadStream().pipe(res)</code> <b>không</b> dùng sendfile; dữ liệu đi qua buffer của JS. Phục vụ file tĩnh lớn
               nên để nginx/CDN đứng trước.
             </li>
@@ -726,12 +913,12 @@ sendfile(12, 15, [1048576] => [2097152], 1048576) = 1048576`}</code>
         title: 'Handshake TLS vẫn ở user space',
         note: (
           <p>
-            Phần phức tạp của TLS (chứng chỉ, trao đổi khoá, bài <a href="#/lesson/tls-handshake">TLS handshake</a>) vẫn do OpenSSL làm ở user space.
-            Kết quả là một bộ <b>khoá phiên</b> đối xứng (AES-GCM) cùng số thứ tự bản ghi.
+            Phần phức tạp của TLS (chứng chỉ, trao đổi khoá, bài <a href="#/lesson/tls-handshake">TLS handshake</a>) vẫn do thư viện TLS làm ở user space
+            (OpenSSL trong nginx, rustls…). Kết quả là một bộ <b>khoá phiên</b> đối xứng (AES-GCM) cùng số thứ tự bản ghi.
           </p>
         ),
-        code: 'tls.c:5',
-        log: log.app('OpenSSL: handshake xong, có khoá phiên'),
+        code: 'tls:@handshake',
+        log: log.app('TLS lib: handshake xong, có khoá phiên'),
       },
       () => {},
     );
@@ -739,12 +926,18 @@ sendfile(12, 15, [1048576] => [2097152], 1048576) = 1048576`}</code>
       {
         title: 'setsockopt(TLS_TX): giao khoá cho kernel',
         note: (
-          <p>
-            App bật ULP "tls" trên socket và đưa khoá phiên cho kernel. Từ giờ, mọi byte ghi vào socket này sẽ được <b>kernel</b> đóng gói thành bản
-            ghi TLS và mã hoá. Với OpenSSL 3 + Linux 4.13+, chỉ cần bật tuỳ chọn KTLS; <code>SSL_sendfile</code> lo phần còn lại.
-          </p>
+          <>
+            <p>
+              App bật ULP "tls" trên socket và đưa khoá phiên cho kernel. Từ giờ, mọi byte ghi vào socket này sẽ được <b>kernel</b> đóng gói thành
+              bản ghi TLS và mã hoá. Với OpenSSL 3 + Linux 4.13+, chỉ cần bật tuỳ chọn KTLS; <code>SSL_sendfile</code> lo phần còn lại.
+            </p>
+            <p className="muted">
+              Trong năm runtime ở đây, chỉ Rust làm gọn được (crate <code>ktls</code> + rustls). Thư viện TLS chuẩn của Go, Node, Java, .NET chưa
+              hỗ trợ kTLS, nên HTTPS cho file lớn thường để nginx (bật kTLS) phục vụ.
+            </p>
+          </>
         ),
-        code: 'tls.c:6-7',
+        code: 'tls:@ktls',
         log: log.os('setsockopt(SOL_TLS, TLS_TX, khoá)'),
       },
       () => {
@@ -757,7 +950,7 @@ sendfile(12, 15, [1048576] => [2097152], 1048576) = 1048576`}</code>
       {
         title: 'sendfile(): vào kernel (lần 3)',
         note: <p>Giờ sendfile dùng được trên kết nối TLS. Một syscall cho cả khối.</p>,
-        code: 'tls.c:8',
+        code: 'tls:@ksendfile',
         log: log.os('sendfile → kernel mode'),
       },
       () => enter('sendfile()'),
@@ -766,7 +959,7 @@ sendfile(12, 15, [1048576] => [2097152], 1048576) = 1048576`}</code>
       {
         title: '① DMA: đĩa → page cache',
         note: <p>Như mọi khi: nạp vào page cache nếu chưa có.</p>,
-        code: 'tls.c:8',
+        code: 'tls:@ksendfile',
         log: log.os('DMA đĩa → page cache'),
       },
       () => {
@@ -790,7 +983,7 @@ sendfile(12, 15, [1048576] => [2097152], 1048576) = 1048576`}</code>
             </p>
           </>
         ),
-        code: 'tls.c:8',
+        code: 'tls:@ksendfile',
         log: log.warn('kTLS: mã hoá 64 KB trong kernel (CPU)'),
       },
       () => {
@@ -820,7 +1013,7 @@ sendfile(12, 15, [1048576] => [2097152], 1048576) = 1048576`}</code>
             trăm Gbps video HTTPS trên một máy nhờ sendfile + kTLS (trên FreeBSD).
           </p>
         ),
-        code: 'tls.c:8',
+        code: 'tls:@ksendfile',
         log: log.ok('sendfile = n qua TLS'),
       },
       () => leave('sendfile() = 65536'),
@@ -1011,7 +1204,7 @@ function View({ frame, inputs }: ViewProps<S>) {
         <Box x={BOX.ubuf2.x} y={BOX.ubuf2.y} w={BOX.ubuf2.w} h={BOX.ubuf2.h} title="buf TLS" sub="ciphertext" tone="dns" active={has('ubuf2')} />
       )}
       {m === 'ktls' && (
-        <Pill x={470} y={60} text={s.keys ? 'khoá phiên → kernel' : 'OpenSSL giữ khoá'} tone="dns" solid={s.keys} />
+        <Pill x={470} y={60} text={s.keys ? 'khoá phiên → kernel' : 'app giữ khoá'} tone="dns" solid={s.keys} />
       )}
 
       <line x1={20} x2={680} y1={176} y2={176} style={{ stroke: 'var(--c-danger)', strokeWidth: 1.5, strokeDasharray: '7 5' }} />
@@ -1279,8 +1472,8 @@ const lesson: Lesson<S> = {
   short: 'Zero-copy',
   summary: 'Gửi file qua socket mà không chép qua user space. Vì sao Kafka và Nginx nhanh nhờ sendfile.',
   code: [
-    { name: 'copy.c', lang: 'c', source: COPY_C, caption: 'Ba cách gửi file: read/write, mmap, sendfile' },
-    { name: 'tls.c', lang: 'c', source: TLS_C, caption: 'TLS ở user space và kTLS' },
+    { name: 'copy', lang: 'go', source: '', variants: COPY, caption: 'Ba cách gửi file: read/write, mmap, sendfile' },
+    { name: 'tls', lang: 'go', source: '', variants: TLS, caption: 'TLS ở user space và kTLS' },
     { name: 'real.txt', lang: 'text', source: REAL_TXT, caption: 'nginx và Kafka trong thực tế' },
   ],
   inputs: [

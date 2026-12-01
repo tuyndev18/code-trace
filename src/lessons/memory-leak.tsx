@@ -1373,7 +1373,7 @@ function Explain() {
       <h2>Biến nằm ở đâu?</h2>
       <p>
         Mỗi thread có một <b>stack</b>: mỗi lần gọi hàm, một frame (tham số, biến cục bộ, địa chỉ trả về) được đẩy lên; hàm trả về thì frame bị gỡ.
-        Cấp phát trên stack chỉ là dịch một con trỏ, nên cực rẻ, và không bao giờ rò rỉ. Nhưng stack nhỏ (V8 mặc định khoảng 1 MB, thread Java 512
+        Frame tự được gỡ khi hàm trả về, nhưng thread/goroutine treo vẫn giữ stack và các tham chiếu trong đó. Nhưng stack nhỏ (V8 mặc định khoảng 1 MB, thread Java 512
         KB–1 MB) và chỉ sống bằng thời gian của hàm.
       </p>
       <p>
@@ -1473,8 +1473,8 @@ function Explain() {
           <b>external / arrayBuffers</b>: bộ nhớ ngoài heap V8 (Buffer). Leak Buffer không làm tăng heapUsed.
         </li>
         <li>
-          <b>cgroup</b>: <code>memory.current</code> gồm cả page cache của file mà container đọc ghi; kernel thu hồi phần cache trước khi OOM kill. Kubernetes
-          dùng <code>working_set</code> (current trừ cache không hoạt động) để quyết định.
+          <b>cgroup</b>: <code>memory.current</code> gồm cả page cache của file mà container đọc ghi; kernel thu hồi phần cache trước khi OOM kill. Metric <code>working_set</code> thường
+          trừ inactive file cache để ước lượng phần khó thu hồi; OOM của cgroup vẫn do kernel và <code>memory.max</code> quyết định.
         </li>
         <li>
           RSS không giảm ngay sau khi GC dọn: allocator thường giữ lại bộ nhớ để dùng tiếp. Đáy của heapUsed sau GC mới là thước đo leak.
@@ -1640,7 +1640,7 @@ dotnet-gcdump collect -p <pid>
 heaptrack ./server && heaptrack_print heaptrack.server.*.zst | head -40`}</code>
       </pre>
       <p>
-        Nền tảng: <a href="#/lesson/virtual-memory">Bộ nhớ ảo</a> (RSS, trang, swap), <a href="#/lesson/js-event-loop">JS event loop</a>.
+        Nền tảng: <a href="#/lesson/virtual-memory">Bộ nhớ ảo</a> (RSS, trang, swap), <a href="#/lesson/event-loop">Event loop &amp; epoll</a>.
       </p>
     </>
   );

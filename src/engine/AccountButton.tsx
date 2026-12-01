@@ -133,6 +133,12 @@ export function AccountButton() {
           <a role="menuitem" href="/review" onClick={() => setOpen(false)} className="menu-review">
             Luyện tập hôm nay {due > 0 && <span className="menu-count">{due}</span>}
           </a>
+          <a role="menuitem" href="/challenges" onClick={() => setOpen(false)}>
+            Thử thách sửa hệ thống
+          </a>
+          <a role="menuitem" href="/incidents" onClick={() => setOpen(false)}>
+            Phòng điều tra sự cố
+          </a>
           <button role="menuitem" onClick={() => void logout()}>
             Đăng xuất
           </button>

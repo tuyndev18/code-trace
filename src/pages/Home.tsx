@@ -190,7 +190,7 @@ export function Home() {
             <h3>Lộ trình học</h3>
             <p className="way-q">“Tôi muốn học từ đầu, theo thứ tự.”</p>
             <p>
-              {PHASES.length} chặng từ Junior tới Senior. Mỗi chặng lấy vài bài cốt lõi từ nhiều chủ đề, kèm câu hỏi tự kiểm tra và mini
+              {PHASES.length} chặng từ Junior tới Senior. Mỗi chặng lấy vài bài cốt lõi từ nhiều chủ đề, kèm câu hỏi luyện tập và mini
               project.
             </p>
             <span className="way-link">
@@ -238,7 +238,7 @@ function CourseCard({ c }: { c: Course }) {
           {mods.length} chương · {ls.length} bài
         </span>
         <ProgressBar value={d} total={ls.length} />
-        <small>{d > 0 ? `Đã học ${d}/${ls.length}` : ready < ls.length ? `${ready}/${ls.length} bài đã sẵn sàng` : 'Chưa bắt đầu'}</small>
+        <small>{d > 0 ? `Đã xem ${d}/${ls.length}` : ready < ls.length ? `${ready}/${ls.length} bài đã sẵn sàng` : 'Chưa bắt đầu'}</small>
       </div>
     </a>
   );

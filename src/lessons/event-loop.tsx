@@ -29,39 +29,173 @@ const WHO: Record<number, string> = { 3: 'listen', 5: 'A', 6: 'B', 7: 'C' };
 const IDLE = 9997;
 const TOTAL = 10000;
 
-const EPOLL_C = `// server.c: event loop một thread với epoll (Linux)
-int lfd = listen_socket(8080);              // socket+bind+listen, non-blocking → fd 3
-int ep = epoll_create1(0);                  // → fd 4
-struct epoll_event ev = { .events = EPOLLIN, .data.fd = lfd };
-epoll_ctl(ep, EPOLL_CTL_ADD, lfd, &ev);     // đưa fd 3 vào interest list
-struct epoll_event evs[64];
-for (;;) {                                  // ===== EVENT LOOP =====
-  int n = epoll_wait(ep, evs, 64, -1);      // ngủ tới khi có fd sẵn sàng
-  for (int i = 0; i < n; i++) {             // chỉ duyệt n fd sẵn sàng
-    int fd = evs[i].data.fd;
-    if (fd == lfd) on_accept(ep, lfd);      // dispatch: gọi callback
-    else on_data(fd);
-  }
+const REACTOR: CodeFile['variants'] = {
+  go: {
+    file: 'reactor.go',
+    source: `// reactor.go: tự viết event loop bằng golang.org/x/sys/unix (như gnet, evio). «intro»
+// Thường bạn không cần: netpoller của runtime Go làm đúng việc này bằng epoll.
+func main() {
+	lfd := listenSocket(8080) // socket+bind+listen, SOCK_NONBLOCK → fd 3 «listen»
+	ep, _ := unix.EpollCreate1(0) // → fd 4 «create»
+	unix.EpollCtl(ep, unix.EPOLL_CTL_ADD, lfd, &unix.EpollEvent{Events: unix.EPOLLIN, Fd: int32(lfd)}) «addListen»
+	evs := make([]unix.EpollEvent, 64)
+	for { // ===== EVENT LOOP ===== «loop»
+		n, _ := unix.EpollWait(ep, evs, -1) // ngủ tới khi có fd sẵn sàng «wait»
+		for _, ev := range evs[:n] { // chỉ duyệt n fd sẵn sàng «iter»
+			if int(ev.Fd) == lfd { onAccept(ep, lfd) } else { onData(int(ev.Fd)) } // dispatch «dispatch»
+		}
+	}
 }
 
-void on_accept(int ep, int lfd) {
-  int c;
-  while ((c = accept4(lfd, NULL, NULL, SOCK_NONBLOCK)) >= 0) {
-    struct epoll_event ev = { .events = EPOLLIN | MODE, .data.fd = c };
-    epoll_ctl(ep, EPOLL_CTL_ADD, c, &ev);   // MODE = 0 (LT) hoặc EPOLLET
-  }
+func onAccept(ep, lfd int) { «accept»
+	for { «accept»
+		c, _, err := unix.Accept4(lfd, unix.SOCK_NONBLOCK) «accept»
+		if err != nil { return } // EAGAIN: accept queue rỗng «accept»
+		ev := unix.EpollEvent{Events: unix.EPOLLIN | mode, Fd: int32(c)} // mode = 0 (LT) hoặc EPOLLET «accept»
+		unix.EpollCtl(ep, unix.EPOLL_CTL_ADD, c, &ev) «accept»
+	} «accept»
+} «accept»
+
+func onData(fd int) { «onData»
+	buf := make([]byte, 4096) «onData»
+	for { «onData,read»
+		n, err := unix.Read(fd, buf) // tối đa 4 KB mỗi lần «onData,read»
+		if n > 0 { conns[fd].Append(buf[:n]) } «onData,read»
+		if !drain || n <= 0 || err != nil { break } // drain: đọc tới EAGAIN «onData,drain»
+	} «onData»
+	if conns[fd].Complete() { reply(fd) } «onData,reply»
+} «onData»
+`,
+  },
+  node: {
+    file: 'reactor.ts',
+    source: `// reactor.ts: JS không gọi epoll được. libuv (C) chạy vòng lặp này với epoll «intro»
+// level-triggered rồi gọi callback của bạn; mọi thứ chạy trên MỘT thread.
+import net from "node:net";
+
+// libuv: uv_default_loop() → epoll_create1 khi Node khởi động «create»
+const server = net.createServer();
+server.listen(8080);          // socket + bind + listen, non-blocking «listen»
+// libuv: epoll_ctl(ADD, fd nghe) «addListen»
+// uv_run(): for (;;) { «loop»
+//   epoll_wait(...)          // "poll phase": ngủ tới khi có fd sẵn sàng «wait»
+//   với mỗi fd sẵn sàng: «iter»
+//     gọi callback JS tương ứng, lần lượt từng cái «dispatch»
+// }
+
+server.on("connection", (sock) => {  // libuv đã accept4 tới EAGAIN + epoll_ctl ADD «accept»
+  const chunks: Buffer[] = []; «accept»
+  sock.on("readable", () => {        // ≈ on_data: fd này đọc được «onData»
+    let chunk: Buffer | null; «onData»
+    while ((chunk = sock.read()) !== null) // libuv đã read(fd) vào buffer của stream «onData,read»
+      chunks.push(chunk);            // vòng while = đọc tới khi hết ("EAGAIN") «onData,read,drain»
+    if (requestComplete(chunks)) sock.write(reply(chunks)); «onData,reply»
+  }); «onData»
+});
+`,
+  },
+  java: {
+    file: 'Reactor.java',
+    source: `// Reactor.java: NIO Selector, trên Linux là EPollSelectorImpl (epoll level-triggered). «intro»
+// Netty dùng cùng mô hình; transport epoll native của nó mặc định EPOLLET.
+var lfd = ServerSocketChannel.open().bind(new InetSocketAddress(8080)); «listen»
+lfd.configureBlocking(false);                          // socket+bind+listen, non-blocking «listen»
+Selector ep = Selector.open();                         // epoll_create1 «create»
+lfd.register(ep, SelectionKey.OP_ACCEPT);              // epoll_ctl ADD «addListen»
+while (true) {                                         // ===== EVENT LOOP ===== «loop»
+    ep.select();                                       // epoll_wait: ngủ tới khi có fd sẵn sàng «wait»
+    for (var it = ep.selectedKeys().iterator(); it.hasNext(); ) { // chỉ duyệt fd sẵn sàng «iter»
+        SelectionKey k = it.next(); it.remove();
+        if (k.isAcceptable()) onAccept(ep, lfd); else onData(k); // dispatch «dispatch»
+    }
 }
 
-void on_data(int fd) {
-  char buf[4096];
-  ssize_t n;
-  do {
-    n = read(fd, buf, sizeof buf);          // tối đa 4 KB mỗi lần
-    if (n > 0) append(&conn[fd], buf, n);
-  } while (DRAIN && n > 0);                 // DRAIN: đọc tới khi EAGAIN
-  if (request_complete(&conn[fd])) reply(fd);
+void onAccept(Selector ep, ServerSocketChannel lfd) throws IOException { «accept»
+    SocketChannel c;
+    while ((c = lfd.accept()) != null)                 // null = EAGAIN «accept»
+        c.configureBlocking(false).register(ep, SelectionKey.OP_READ, new Conn()); // epoll_ctl ADD «accept»
+} «accept»
+
+void onData(SelectionKey k) throws IOException { «onData»
+    var ch = (SocketChannel) k.channel(); var conn = (Conn) k.attachment(); «onData»
+    ByteBuffer buf = ByteBuffer.allocate(4096); int n; «onData»
+    do { «onData,read»
+        n = ch.read(buf.clear());                      // tối đa 4 KB; 0 = EAGAIN «onData,read»
+        if (n > 0) conn.append(buf.flip()); «onData,read»
+    } while (DRAIN && n > 0); «onData,drain»
+    if (conn.requestComplete()) reply(ch, conn); «onData,reply»
+} «onData»
+`,
+  },
+  csharp: {
+    file: 'Reactor.cs',
+    source: `// Reactor.cs: .NET không cho gọi epoll trực tiếp. SocketAsyncEngine của runtime chạy «intro»
+// vòng epoll_wait (EPOLLET) trên một thread riêng, rồi tiếp tục các await của bạn.
+using var lfd = new Socket(SocketType.Stream, ProtocolType.Tcp);
+lfd.Bind(new IPEndPoint(IPAddress.Any, 8080)); lfd.Listen(); // socket+bind+listen «listen»
+// runtime: epoll_create1 một lần cho cả process «create»
+// runtime: epoll_ctl ADD fd khi socket lần đầu chạy async «addListen»
+// runtime: for (;;) { «loop»
+//   n = epoll_wait(...);   // thread của engine ngủ ở đây «wait»
+//   với mỗi fd sẵn sàng: «iter»
+//     chạy tiếp đoạn code sau await của fd đó trên ThreadPool «dispatch»
+// }
+while (true)
+{
+    var c = await lfd.AcceptAsync(); // ≈ on_accept: accept4; gặp EAGAIN thì chờ epoll «accept»
+    _ = OnData(c); «accept»
 }
-`;
+
+async Task OnData(Socket c) «onData»
+{ «onData»
+    var buf = new byte[4096]; var conn = new Conn(); int n; «onData»
+    do { «onData,read»
+        n = await c.ReceiveAsync(buf.AsMemory()); // tối đa 4 KB; hết dữ liệu → chờ epoll «onData,read»
+        conn.Append(buf, n); «onData,read»
+    } while (n > 0 && !conn.RequestComplete());   // runtime tự đọc tới EAGAIN nên ET an toàn «onData,drain»
+    await c.SendAsync(Reply(conn)); «onData,reply»
+} «onData»
+`,
+  },
+  rust: {
+    file: 'reactor.rs',
+    source: `// reactor.rs: mio, lớp mỏng trên epoll (tokio xây trên nó). mio luôn đăng ký EPOLLET. «intro»
+const LISTEN: Token = Token(0);
+fn main() -> io::Result<()> {
+    let mut lfd = TcpListener::bind("0.0.0.0:8080".parse().unwrap())?; // non-blocking «listen»
+    let mut ep = Poll::new()?;                                     // epoll_create1 «create»
+    ep.registry().register(&mut lfd, LISTEN, Interest::READABLE)?; // epoll_ctl ADD «addListen»
+    let (mut evs, mut conns) = (Events::with_capacity(64), HashMap::new());
+    loop {                                                         // ===== EVENT LOOP ===== «loop»
+        ep.poll(&mut evs, None)?;                                  // epoll_wait: ngủ «wait»
+        for ev in evs.iter() {                                     // chỉ duyệt fd sẵn sàng «iter»
+            if ev.token() == LISTEN { on_accept(&ep, &lfd, &mut conns) } else { on_data(&mut conns, ev.token()) } // dispatch «dispatch»
+        }
+    }
+}
+
+fn on_accept(ep: &Poll, lfd: &TcpListener, conns: &mut HashMap<Token, Conn>) { «accept»
+    while let Ok((mut sock, _)) = lfd.accept() {                   // Err(WouldBlock) = EAGAIN «accept»
+        let tok = next_token(); «accept»
+        ep.registry().register(&mut sock, tok, Interest::READABLE).unwrap(); // epoll_ctl ADD «accept»
+        conns.insert(tok, Conn::new(sock)); «accept»
+    } «accept»
+} «accept»
+
+fn on_data(conns: &mut HashMap<Token, Conn>, tok: Token) { «onData»
+    let c = conns.get_mut(&tok).unwrap(); let mut buf = [0u8; 4096]; «onData»
+    loop { «onData,read»
+        match c.sock.read(&mut buf) {                              // tối đa 4 KB mỗi lần «onData,read»
+            Ok(n) if n > 0 => c.append(&buf[..n]), «onData,read»
+            _ => break,                                            // 0 = đóng; WouldBlock = EAGAIN «onData,drain»
+        }
+        if !DRAIN { break; }                                       // ET mà không đọc tới WouldBlock → treo «onData,drain»
+    }
+    if c.request_complete() { reply(c); } «onData,reply»
+} «onData»
+`,
+  },
+};
 
 const KERNEL_TXT = `# Bên trong epoll (giả mã, đơn giản hoá)
 epoll_create:  tạo eventpoll { interest: cây đỏ-đen, ready: danh sách }
@@ -238,7 +372,7 @@ function build(inputs: Record<string, unknown>) {
         </p>
       </>
     ),
-    code: 'server.c:1',
+    code: 'reactor:@intro',
     log: log.app(`chế độ: ${modeName}${drain ? ', đọc tới EAGAIN' : ''}`),
   });
 
@@ -251,7 +385,7 @@ function build(inputs: Record<string, unknown>) {
           <b>non-blocking</b>: trong event loop, không lời gọi nào được phép chặn, vì chặn một chỗ là cả server đứng.
         </p>
       ),
-      code: 'server.c:2',
+      code: 'reactor:@listen',
       log: log.os('socket/bind/listen → fd 3 (O_NONBLOCK)'),
     },
     () => {
@@ -276,7 +410,7 @@ function build(inputs: Record<string, unknown>) {
           </ul>
         </>
       ),
-      code: 'server.c:3',
+      code: 'reactor:@create',
       log: log.os('epoll_create1(0) = 4'),
     },
     () => {
@@ -295,7 +429,7 @@ function build(inputs: Record<string, unknown>) {
           đăng ký <b>một lần</b>.
         </p>
       ),
-      code: 'server.c:4-5',
+      code: 'reactor:@addListen',
       log: log.os('epoll_ctl(4, ADD, 3, EPOLLIN) = 0'),
     },
     () => {
@@ -313,7 +447,7 @@ function build(inputs: Record<string, unknown>) {
           list; nó chỉ cần nhìn ready list có gì không. Thread ngủ không tốn CPU.
         </p>
       ),
-      code: 'server.c:8',
+      code: 'reactor:@wait',
       log: log.os('epoll_wait(4, evs, 64, -1) → ngủ'),
     },
     () => {
@@ -362,7 +496,7 @@ function build(inputs: Record<string, unknown>) {
           loại sự kiện này gọi là <b>dispatch</b>.
         </p>
       ),
-      code: 'server.c:8-11',
+      code: 'reactor:@wait,@iter,@dispatch',
       log: log.os('epoll_wait = 1 → [fd 3 EPOLLIN]'),
     },
     () => {
@@ -392,7 +526,7 @@ function build(inputs: Record<string, unknown>) {
           </p>
         </>
       ),
-      code: 'server.c:16-22',
+      code: 'reactor:@accept',
       log: [log.os('accept4 = 5, 6, 7, rồi EAGAIN'), log.os(`epoll_ctl ADD 5, 6, 7 (EPOLLIN${edge ? '|EPOLLET' : ''})`)],
     },
     () => {
@@ -416,7 +550,7 @@ function build(inputs: Record<string, unknown>) {
           nào, không vòng quét nào, CPU 0%.
         </p>
       ),
-      code: 'server.c:7-8',
+      code: 'reactor:@loop,@wait',
       log: log.os('epoll_wait → ngủ'),
     },
     () => {
@@ -487,7 +621,7 @@ function build(inputs: Record<string, unknown>) {
           </p>
         </>
       ),
-      code: 'server.c:8-9',
+      code: 'reactor:@wait,@iter',
       log: log.os('epoll_wait = 2 → [fd 6 IN, fd 7 IN]'),
     },
     () => {
@@ -512,7 +646,7 @@ function build(inputs: Record<string, unknown>) {
           (không chặn, bài <a href="#/lesson/socket-buffer">Buffer & framing</a>). Toàn bộ diễn ra trên <b>một thread</b>.
         </p>
       ),
-      code: 'server.c:24-31',
+      code: 'reactor:@onData',
       log: [log.os('read(6) = 200, read(6) = -1 EAGAIN'), log.app('reply(B)')],
     },
     () => {
@@ -537,7 +671,7 @@ function build(inputs: Record<string, unknown>) {
           </p>
         </>
       ),
-      code: 'server.c:24-31',
+      code: 'reactor:@onData',
       log: [log.os('read(7) = 180'), log.app('reply(C)')],
     },
     () => {
@@ -552,7 +686,7 @@ function build(inputs: Record<string, unknown>) {
     {
       title: 'Hết evs: quay lại epoll_wait, ngủ',
       note: <p>Một vòng event loop: chờ → lấy sự kiện → chạy callback → chờ tiếp. Lặp mãi mãi.</p>,
-      code: 'server.c:7-8',
+      code: 'reactor:@loop,@wait',
       log: log.os('epoll_wait → ngủ'),
     },
     () => {
@@ -601,7 +735,7 @@ function build(inputs: Record<string, unknown>) {
           Callback kết thúc, <b>2 KB vẫn nằm trong recv buffer</b>.
         </p>
       ),
-      code: drain ? 'server.c:27-31' : 'server.c:27-31',
+      code: 'reactor:@read,@drain,@reply',
       log: drain
         ? [log.os('epoll_wait = 1 → [fd 5]'), log.os('read(5) = 4096, read(5) = 2048, read(5) = -1 EAGAIN'), log.app('reply(A)')]
         : [log.os('epoll_wait = 1 → [fd 5]'), log.os('read(5) = 4096'), log.warn('request chưa đủ, còn 2 KB trong kernel')],
@@ -635,7 +769,7 @@ function build(inputs: Record<string, unknown>) {
             đọc tới <code>EAGAIN</code>, LT và ET cho kết quả giống nhau; ET chỉ đỡ được vài lần thức dậy thừa.
           </p>
         ),
-        code: 'server.c:8',
+        code: 'reactor:@wait',
         log: log.ok('A xong; epoll_wait → ngủ'),
       },
       () => {
@@ -697,7 +831,7 @@ function build(inputs: Record<string, unknown>) {
             vòng <code>epoll_wait</code>. Đó là lý do LT là mặc định và dễ dùng hơn.
           </p>
         ),
-        code: 'server.c:26-31',
+        code: 'reactor:@read,@drain,@reply',
         log: [log.os('epoll_wait = 1 → [fd 5]'), log.os('read(5) = 2048'), log.app('reply(A)')],
       },
       () => {
@@ -744,7 +878,7 @@ function build(inputs: Record<string, unknown>) {
             </p>
           </>
         ),
-        code: 'server.c:30',
+        code: 'reactor:@drain',
         log: log.warn('A treo: 2 KB kẹt trong recv buffer fd 5'),
       },
       () => {
@@ -812,7 +946,7 @@ function build(inputs: Record<string, unknown>) {
           </p>
         </>
       ),
-      code: 'server.c:7-13',
+      code: 'reactor:@loop,@wait,@iter,@dispatch',
       log: log.ok(`${modeName}${drain ? ' + đọc tới EAGAIN' : ''}`),
     },
     () => {
@@ -1150,8 +1284,9 @@ ss -tnp | grep -c 'pid=<pid>,'`}</code>
           đầy), ghi nốt khi được báo, rồi gỡ đi. Không thì dữ liệu dồn trong RAM của app khi client đọc chậm.
         </li>
         <li>
-          <b>Công bằng</b>: ET + "đọc tới EAGAIN" với một client gửi liên tục có thể giữ vòng lặp mãi ở một fd. Server thật giới hạn số byte hay
-          số lần đọc mỗi lượt rồi chuyển sang fd khác.
+          <b>Công bằng</b>: ET + "đọc tới EAGAIN" với một client gửi liên tục có thể giữ vòng lặp mãi ở một fd. Server có thể giới hạn số byte
+          mỗi lượt, nhưng phải giữ fd chưa đọc hết trong ready queue của ứng dụng và tự xử lý tiếp ở lượt sau. Chỉ chờ sự kiện mới sau khi
+          đã gặp EAGAIN; bỏ fd khỏi lịch xử lý sớm có thể làm kết nối treo dù buffer còn dữ liệu.
         </li>
         <li>
           <b>Nhiều thread cùng một epoll</b>: dùng <code>EPOLLONESHOT</code> để một fd chỉ được giao cho một thread tại một thời điểm, xử lý
@@ -1197,7 +1332,7 @@ const lesson: Lesson<S> = {
   short: 'epoll & event loop',
   summary: 'Một thread phục vụ hàng nghìn kết nối: epoll chỉ trả về những socket đã sẵn sàng, event loop lần lượt xử lý callback.',
   code: [
-    { name: 'server.c', lang: 'c', source: EPOLL_C, caption: 'Event loop với epoll: đây là thứ nằm dưới Node, nginx, Redis' },
+    { name: 'reactor', lang: 'go', source: '', variants: REACTOR, caption: 'Event loop với epoll: đây là thứ nằm dưới Node, nginx, Redis' },
     { name: 'kernel.txt', lang: 'text', source: KERNEL_TXT, caption: 'Kernel làm gì bên trong epoll (giả mã)' },
     { name: 'server', lang: 'go', source: '', variants: SERVER, caption: 'Ngôn ngữ thật: runtime lo epoll, bạn chỉ viết phần xử lý' },
   ],

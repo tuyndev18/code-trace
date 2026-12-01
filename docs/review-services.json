@@ -1,0 +1,368 @@
+{
+  "date": "2026-11-30",
+  "scope": "53 lessons in api/scale/infra/eng plus notification-system by additional assignment",
+  "method": [
+    "Read Explain content for all assigned lessons.",
+    "Rendered default and one-input-at-a-time variant notes to inspect branches; focused source review for failures, concurrency, security and outdated platform claims.",
+    "Changed incorrect teaching, code and affected simulation branches together."
+  ],
+  "validation": {
+    "codeReferences": "23 bài đã sửa đều qua check-code.mjs, kiểm các neo ở năm ngôn ngữ và tham chiếu frame theo input.",
+    "typecheck": "No errors in edited lesson files; full tsc currently blocked by concurrent applied/Incidents integration outside this agent scope.",
+    "limits": "Did not compile or integrate every displayed5language excerpt against external services; did not run complete browser layout audit."
+  },
+  "coverage": [
+    {
+      "id": "api-gateway",
+      "status": "corrected",
+      "review": "Truyền AbortSignal xuống HTTP client thay vì Promise.race chỉ ngừng chờ."
+    },
+    {
+      "id": "api-versioning",
+      "status": "kept",
+      "review": "Đã đọc phần giải thích và các giả định, kiểm các nhánh ghi nhận từ mô phỏng; chưa phát hiện lỗi cần sửa trong phạm vi rà soát này."
+    },
+    {
+      "id": "auth-session-jwt",
+      "status": "corrected",
+      "review": "Phân biệt cross-origin và cross-site khi cấu hình cookie."
+    },
+    {
+      "id": "authorization-rbac",
+      "status": "kept",
+      "review": "Đã đọc phần giải thích và các giả định, kiểm các nhánh ghi nhận từ mô phỏng; chưa phát hiện lỗi cần sửa trong phạm vi rà soát này."
+    },
+    {
+      "id": "cdn",
+      "status": "kept",
+      "review": "Đã đọc phần giải thích và các giả định, kiểm các nhánh ghi nhận từ mô phỏng; chưa phát hiện lỗi cần sửa trong phạm vi rà soát này."
+    },
+    {
+      "id": "cicd-deploy",
+      "status": "kept",
+      "review": "Đã đọc phần giải thích và các giả định, kiểm các nhánh ghi nhận từ mô phỏng; chưa phát hiện lỗi cần sửa trong phạm vi rà soát này."
+    },
+    {
+      "id": "circuit-breaker",
+      "status": "kept",
+      "review": "Đã đọc phần giải thích và các giả định, kiểm các nhánh ghi nhận từ mô phỏng; chưa phát hiện lỗi cần sửa trong phạm vi rà soát này."
+    },
+    {
+      "id": "container-networking",
+      "status": "kept",
+      "review": "Đã đọc phần giải thích và các giả định, kiểm các nhánh ghi nhận từ mô phỏng; chưa phát hiện lỗi cần sửa trong phạm vi rà soát này."
+    },
+    {
+      "id": "cors-cookies",
+      "status": "kept",
+      "review": "Đã đọc phần giải thích và các giả định, kiểm các nhánh ghi nhận từ mô phỏng; chưa phát hiện lỗi cần sửa trong phạm vi rà soát này."
+    },
+    {
+      "id": "cqrs-event-sourcing",
+      "status": "kept",
+      "review": "Đã đọc phần giải thích và các giả định, kiểm các nhánh ghi nhận từ mô phỏng; chưa phát hiện lỗi cần sửa trong phạm vi rà soát này."
+    },
+    {
+      "id": "crypto-basics",
+      "status": "kept",
+      "review": "Đã đọc phần giải thích và các giả định, kiểm các nhánh ghi nhận từ mô phỏng; chưa phát hiện lỗi cần sửa trong phạm vi rà soát này."
+    },
+    {
+      "id": "docker-compose",
+      "status": "kept",
+      "review": "Đã đọc phần giải thích và các giả định, kiểm các nhánh ghi nhận từ mô phỏng; chưa phát hiện lỗi cần sửa trong phạm vi rà soát này."
+    },
+    {
+      "id": "docker-container",
+      "status": "kept",
+      "review": "Đã đọc phần giải thích và các giả định, kiểm các nhánh ghi nhận từ mô phỏng; chưa phát hiện lỗi cần sửa trong phạm vi rà soát này."
+    },
+    {
+      "id": "docker-image",
+      "status": "corrected",
+      "review": "Phân biệt FROM, filesystem layer và metadata; Image ID còn phụ thuộc cấu hình."
+    },
+    {
+      "id": "feature-flags",
+      "status": "kept",
+      "review": "Đã đọc phần giải thích và các giả định, kiểm các nhánh ghi nhận từ mô phỏng; chưa phát hiện lỗi cần sửa trong phạm vi rà soát này."
+    },
+    {
+      "id": "file-upload",
+      "status": "kept",
+      "review": "Đã đọc phần giải thích và các giả định, kiểm các nhánh ghi nhận từ mô phỏng; chưa phát hiện lỗi cần sửa trong phạm vi rà soát này."
+    },
+    {
+      "id": "git-basics",
+      "status": "kept",
+      "review": "Đã đọc phần giải thích và các giả định, kiểm các nhánh ghi nhận từ mô phỏng; chưa phát hiện lỗi cần sửa trong phạm vi rà soát này."
+    },
+    {
+      "id": "graceful-shutdown",
+      "status": "corrected",
+      "review": "Sửa bảo đảm quá mức của preStop, hành vi Node 19+ và ý nghĩa liveness khi termination."
+    },
+    {
+      "id": "graphql",
+      "status": "kept",
+      "review": "Đã đọc phần giải thích và các giả định, kiểm các nhánh ghi nhận từ mô phỏng; chưa phát hiện lỗi cần sửa trong phạm vi rà soát này."
+    },
+    {
+      "id": "idempotency-key",
+      "status": "corrected",
+      "review": "Giữ key processing/unknown để đối soát, chỉ dọn completed; sửa PSP key scope, PayPal header và lỗi Go bị bỏ qua."
+    },
+    {
+      "id": "integration-testing",
+      "status": "kept",
+      "review": "Đã đọc phần giải thích và các giả định, kiểm các nhánh ghi nhận từ mô phỏng; chưa phát hiện lỗi cần sửa trong phạm vi rà soát này."
+    },
+    {
+      "id": "job-queue-db",
+      "status": "corrected",
+      "review": "Go scan payload JSON đúng kiểu và kiểm lỗi trước gửi/đánh dấu hoàn tất."
+    },
+    {
+      "id": "k8s-architecture",
+      "status": "kept",
+      "review": "Đã đọc phần giải thích và các giả định, kiểm các nhánh ghi nhận từ mô phỏng; chưa phát hiện lỗi cần sửa trong phạm vi rà soát này."
+    },
+    {
+      "id": "k8s-config-helm",
+      "status": "kept",
+      "review": "Đã đọc phần giải thích và các giả định, kiểm các nhánh ghi nhận từ mô phỏng; chưa phát hiện lỗi cần sửa trong phạm vi rà soát này."
+    },
+    {
+      "id": "k8s-deployment",
+      "status": "kept",
+      "review": "Đã đọc phần giải thích và các giả định, kiểm các nhánh ghi nhận từ mô phỏng; chưa phát hiện lỗi cần sửa trong phạm vi rà soát này."
+    },
+    {
+      "id": "k8s-ingress-hpa",
+      "status": "corrected",
+      "review": "Ghi rõ ingress-nginx là ví dụ legacy, đã ngừng bảo trì từ tháng 3/2026."
+    },
+    {
+      "id": "kafka",
+      "status": "kept",
+      "review": "Đã đọc phần giải thích và các giả định, kiểm các nhánh ghi nhận từ mô phỏng; chưa phát hiện lỗi cần sửa trong phạm vi rà soát này."
+    },
+    {
+      "id": "layered-architecture",
+      "status": "kept",
+      "review": "Đã đọc phần giải thích và các giả định, kiểm các nhánh ghi nhận từ mô phỏng; chưa phát hiện lỗi cần sửa trong phạm vi rà soát này."
+    },
+    {
+      "id": "load-leveling",
+      "status": "kept",
+      "review": "Đã đọc phần giải thích và các giả định, kiểm các nhánh ghi nhận từ mô phỏng; chưa phát hiện lỗi cần sửa trong phạm vi rà soát này."
+    },
+    {
+      "id": "load-testing",
+      "status": "corrected",
+      "review": "Closed model vẫn có thể làm server bão hoà; không kết luận không thể quá tải."
+    },
+    {
+      "id": "logging-tracing",
+      "status": "corrected",
+      "review": "Thay Promtail đã hết bảo trì bằng Grafana Alloy."
+    },
+    {
+      "id": "monolith-microservices",
+      "status": "kept",
+      "review": "Đã đọc phần giải thích và các giả định, kiểm các nhánh ghi nhận từ mô phỏng; chưa phát hiện lỗi cần sửa trong phạm vi rà soát này."
+    },
+    {
+      "id": "nginx",
+      "status": "corrected",
+      "review": "Ghi rõ mặc định HTTP proxy thay đổi từ NGINX 1.29.7."
+    },
+    {
+      "id": "notification-system",
+      "status": "corrected",
+      "review": "Thay Redis SETNX trước enqueue bằng durable inbox, router transaction với outbox/quota và ID ổn định trong năm ngôn ngữ; sửa collapse key và đồng bộ mô phỏng."
+    },
+    {
+      "id": "oauth2-oidc",
+      "status": "corrected",
+      "review": "Thêm thử nghiệm nonce và sửa kết quả tấn công theo nonce thực tế; sửa GitHub OAuth, URL fragment và claim thu hồi token."
+    },
+    {
+      "id": "password-hashing",
+      "status": "corrected",
+      "review": "Sinh dummy hash hợp lệ cùng thuật toán trong năm ngôn ngữ; sửa policy Unicode, rehash parser, giới hạn bcrypt và phiên bản Node."
+    },
+    {
+      "id": "profiling",
+      "status": "kept",
+      "review": "Đã đọc phần giải thích và các giả định, kiểm các nhánh ghi nhận từ mô phỏng; chưa phát hiện lỗi cần sửa trong phạm vi rà soát này."
+    },
+    {
+      "id": "prometheus-grafana",
+      "status": "kept",
+      "review": "Đã đọc phần giải thích và các giả định, kiểm các nhánh ghi nhận từ mô phỏng; chưa phát hiện lỗi cần sửa trong phạm vi rà soát này."
+    },
+    {
+      "id": "rabbitmq",
+      "status": "kept",
+      "review": "Đã đọc phần giải thích và các giả định, kiểm các nhánh ghi nhận từ mô phỏng; chưa phát hiện lỗi cần sửa trong phạm vi rà soát này."
+    },
+    {
+      "id": "rate-limiting",
+      "status": "kept",
+      "review": "Đã đọc phần giải thích và các giả định, kiểm các nhánh ghi nhận từ mô phỏng; chưa phát hiện lỗi cần sửa trong phạm vi rà soát này."
+    },
+    {
+      "id": "redis-cache",
+      "status": "corrected",
+      "review": "Phân biệt main thread thực thi lệnh với I/O/persistence nền; bỏ khẳng định không context switch."
+    },
+    {
+      "id": "redis-data-structures",
+      "status": "corrected",
+      "review": "Không coi AOF everysec có giới hạn mất dữ liệu tuyệt đối hai giây."
+    },
+    {
+      "id": "rest-api-design",
+      "status": "kept",
+      "review": "Đã đọc phần giải thích và các giả định, kiểm các nhánh ghi nhận từ mô phỏng; chưa phát hiện lỗi cần sửa trong phạm vi rà soát này."
+    },
+    {
+      "id": "retry-backoff",
+      "status": "corrected",
+      "review": "Phân loại 409 theo hợp đồng API; đặt Envoy retry_budget đúng cấp cluster."
+    },
+    {
+      "id": "saga",
+      "status": "corrected",
+      "review": "Không bù ngay khi timeout chưa rõ kết quả; thay API Temporal không tồn tại bằng primitive SDK thực."
+    },
+    {
+      "id": "service-mesh",
+      "status": "kept",
+      "review": "Đã đọc phần giải thích và các giả định, kiểm các nhánh ghi nhận từ mô phỏng; chưa phát hiện lỗi cần sửa trong phạm vi rà soát này."
+    },
+    {
+      "id": "slo-alerting",
+      "status": "corrected",
+      "review": "Phân biệt request budget và thời gian sập; nêu giả định khi nhân availability; sửa quan hệ SLA/SLO."
+    },
+    {
+      "id": "stateless-scaling",
+      "status": "kept",
+      "review": "Đã đọc phần giải thích và các giả định, kiểm các nhánh ghi nhận từ mô phỏng; chưa phát hiện lỗi cần sửa trong phạm vi rà soát này."
+    },
+    {
+      "id": "tail-latency",
+      "status": "corrected",
+      "review": "Nêu giả định độc lập/cùng phân phối của fan-out và điều kiện hedge có ích."
+    },
+    {
+      "id": "terraform",
+      "status": "corrected",
+      "review": "Bỏ thuộc tính version trong module source local."
+    },
+    {
+      "id": "unit-testing",
+      "status": "corrected",
+      "review": "Test xanh chỉ xác nhận các tình huống được kiểm, không chứng minh mọi hành vi không đổi."
+    },
+    {
+      "id": "web-security",
+      "status": "kept",
+      "review": "Đã đọc phần giải thích và các giả định, kiểm các nhánh ghi nhận từ mô phỏng; chưa phát hiện lỗi cần sửa trong phạm vi rà soát này."
+    },
+    {
+      "id": "webhooks",
+      "status": "corrected",
+      "review": "Chỉ ACK sau lưu inbox thành công; propagate lỗi transaction; không dùng timestamp thay resource version."
+    },
+    {
+      "id": "write-strategies",
+      "status": "corrected",
+      "review": "Chỉ rõ cửa sổ mất batch GETDEL/DB và nhu cầu thứ tự/dedup của CDC."
+    }
+  ],
+  "sources": [
+    {
+      "title": "OAuth Security BCP",
+      "url": "https://datatracker.ietf.org/doc/html/rfc9700"
+    },
+    {
+      "title": "GitHub OAuth Apps",
+      "url": "https://docs.github.com/en/apps/oauth-apps/building-oauth-apps/authorizing-oauth-apps"
+    },
+    {
+      "title": "Stripe idempotency",
+      "url": "https://docs.stripe.com/api/idempotent_requests"
+    },
+    {
+      "title": "PayPal idempotency",
+      "url": "https://developer.paypal.com/api/rest/reference/idempotency/"
+    },
+    {
+      "title": "Stripe webhooks",
+      "url": "https://docs.stripe.com/webhooks"
+    },
+    {
+      "title": "OWASP Authentication",
+      "url": "https://cheatsheetseries.owasp.org/cheatsheets/Authentication_Cheat_Sheet.html"
+    },
+    {
+      "title": "OWASP Password Storage",
+      "url": "https://cheatsheetseries.owasp.org/cheatsheets/Password_Storage_Cheat_Sheet.html"
+    },
+    {
+      "title": "Envoy circuit breakers proto",
+      "url": "https://www.envoyproxy.io/docs/envoy/latest/api-v3/config/cluster/v3/circuit_breaker.proto"
+    },
+    {
+      "title": "Node HTTP close",
+      "url": "https://nodejs.org/api/http.html#serverclosecallback"
+    },
+    {
+      "title": "Node crypto Argon2",
+      "url": "https://nodejs.org/api/crypto.html#cryptoargon2algorithm-parameters-callback"
+    },
+    {
+      "title": "Kubernetes lifecycle",
+      "url": "https://kubernetes.io/docs/concepts/workloads/pods/pod-lifecycle/"
+    },
+    {
+      "title": "Ingress NGINX retirement",
+      "url": "https://kubernetes.io/blog/2026/01/29/ingress-nginx-statement/"
+    },
+    {
+      "title": "Promtail EOL",
+      "url": "https://grafana.com/docs/grafana-cloud/send-data/alloy/set-up/migrate/from-promtail/"
+    },
+    {
+      "title": "NGINX proxy module",
+      "url": "https://nginx.org/en/docs/http/ngx_http_proxy_module.html"
+    },
+    {
+      "title": "Dockerfile",
+      "url": "https://docs.docker.com/reference/dockerfile/"
+    },
+    {
+      "title": "Redis persistence",
+      "url": "https://redis.io/docs/latest/operate/oss_and_stack/management/persistence/"
+    },
+    {
+      "title": "Temporal compensations",
+      "url": "https://temporal.io/blog/compensating-actions-part-of-a-complete-breakfast-with-sagas"
+    },
+    {
+      "title": "FCM collapse",
+      "url": "https://firebase.google.com/docs/cloud-messaging/customize-messages/collapsible-message-types"
+    },
+    {
+      "title": "RabbitMQ confirms",
+      "url": "https://www.rabbitmq.com/docs/confirms"
+    },
+    {
+      "title": "Kafka design",
+      "url": "https://kafka.apache.org/design/"
+    }
+  ]
+}

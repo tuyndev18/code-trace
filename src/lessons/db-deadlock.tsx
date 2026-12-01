@@ -1565,7 +1565,9 @@ function Explain() {
         </li>
         <li>
           <b>Khoá ngầm từ foreign key</b>: INSERT vào <code>order_items</code> khoá chia sẻ hàng <code>orders</code> cha (Postgres{' '}
-          <code>FOR KEY SHARE</code>, InnoDB shared lock). Hai transaction cùng chèn con rồi cùng UPDATE cha là đủ để kẹt.
+          <code>FOR KEY SHARE</code>, InnoDB shared lock). Ở PostgreSQL, KEY SHARE tương thích với UPDATE cột không đổi khoá
+          (FOR NO KEY UPDATE), nên hai lệnh cập nhật kiểu đó không tự tạo vòng. Deadlock có thể xuất hiện khi sau đó xin FOR UPDATE,
+          xoá/đổi khoá cha, hoặc có thêm khoá theo thứ tự ngược.
         </li>
         <li>
           <b>Gap lock / next-key lock của MySQL</b> (ở REPEATABLE READ, mặc định): hai transaction cùng{' '}
@@ -1587,8 +1589,8 @@ function Explain() {
       <h2>Cách phòng và chữa</h2>
       <ol>
         <li>
-          <b>Thứ tự khoá toàn cục</b>: mọi code path khoá theo cùng một thứ tự (bảng cha trước bảng con, id tăng dần). Đây là cách duy nhất
-          loại bỏ deadlock tận gốc.
+          <b>Thứ tự khoá toàn cục</b>: mọi code path khoá theo cùng một thứ tự (bảng cha trước bảng con, id tăng dần). Cách này loại vòng chờ
+          do khoá ngược thứ tự nếu bao quát cả khoá ngầm từ FK/index; vẫn cần retry vì database có thể phát sinh thêm loại xung đột.
         </li>
         <li>
           <b>Khoá hết ở đầu transaction</b> bằng một câu <code>SELECT … ORDER BY id FOR UPDATE</code>, sau đó mới tính toán và ghi.

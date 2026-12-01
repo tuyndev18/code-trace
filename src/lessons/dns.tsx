@@ -917,13 +917,13 @@ function Explain() {
           resolver.
         </li>
         <li>
-          <b>Runtime tự cache DNS, không theo TTL</b>: JVM cache theo <code>networkaddress.cache.ttl</code> (mặc định 30 giây, nhưng vĩnh
-          viễn nếu bật SecurityManager), bất kể TTL của bản ghi; connection pool thì giữ kết nối tới IP cũ dù DNS đã đổi. Khi dùng ELB/RDS có
+          <b>Runtime tự cache DNS, không theo TTL</b>: JVM cache theo <code>networkaddress.cache.ttl</code> (mặc định phụ thuộc JDK và cấu
+          hình, không tự đồng nhất với TTL của bản ghi); connection pool thì giữ kết nối tới IP cũ dù DNS đã đổi. Khi dùng ELB/RDS có
           IP thay đổi, đặt TTL cache của runtime hợp lý và giới hạn tuổi thọ kết nối trong pool.
         </li>
         <li>
           <b>Container không có cache DNS của OS</b>: glibc/musl không tự cache; image Alpine/Debian slim không có systemd-resolved, nên
-          mỗi lần <code>getaddrinfo()</code> là một gói UDP ra resolver. Node.js còn chạy <code>dns.lookup()</code> trong threadpool của
+          mỗi lần <code>getaddrinfo()</code> có thể phát sinh nhiều truy vấn (A/AAAA, search domain), trừ khi có cache ở tầng khác. Node.js còn chạy <code>dns.lookup()</code> trong threadpool của
           libuv (mặc định 4 thread): DNS chậm có thể làm nghẽn cả đọc file và crypto. <code>dns.resolve()</code> thì hỏi DNS trực tiếp,
           bỏ qua <code>/etc/hosts</code>.
         </li>

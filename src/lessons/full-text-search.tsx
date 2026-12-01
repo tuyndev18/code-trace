@@ -100,7 +100,7 @@ SELECT id, name FROM products WHERE name ILIKE '%điện thoại samsung%';
 
 -- Cách 2: full-text search trong PostgreSQL
 CREATE EXTENSION IF NOT EXISTS unaccent;
-CREATE FUNCTION f_unaccent(text) RETURNS text      -- bọc lại cho IMMUTABLE
+CREATE FUNCTION f_unaccent(text) RETURNS text      -- cam kết dictionary cố định
   LANGUAGE sql IMMUTABLE AS $$ SELECT public.unaccent('public.unaccent', $1) $$;
 ALTER TABLE products ADD COLUMN tsv tsvector
   GENERATED ALWAYS AS (to_tsvector('simple', f_unaccent(name))) STORED;
@@ -689,8 +689,9 @@ function build(inputs: Record<string, unknown>) {
           </p>
           <p>
             Không có cấu hình <code>vietnamese</code> có sẵn: dùng <code>'simple'</code> (chỉ lowercase, không stemming, không stopword) kết hợp
-            extension <code>unaccent</code> để bỏ dấu. <code>unaccent()</code> được khai báo STABLE, nên phải bọc trong một hàm IMMUTABLE mới dùng
-            được trong generated column và index.
+            extension <code>unaccent</code> để bỏ dấu. <code>unaccent()</code> là STABLE vì dictionary có thể đổi. Hàm bọc IMMUTABLE trong mẫu
+            chỉ hợp lệ khi cam kết cố định dictionary/rules; đổi rules hoặc nâng cấp làm đổi kết quả thì phải tính lại cột STORED và dựng
+            lại index. Có thể dùng trigger cập nhật tsvector để không phải đưa ra cam kết IMMUTABLE này.
           </p>
         </>
       ),
@@ -1244,7 +1245,8 @@ function Explain() {
           theo âm tiết; dùng phrase query/shingle, hoặc plugin tách từ tiếng Việt cho kết quả tốt hơn.
         </li>
         <li>
-          PostgreSQL không có text search configuration cho tiếng Việt: dùng <code>simple</code> + <code>unaccent</code> (bọc trong hàm IMMUTABLE).
+          PostgreSQL không có sẵn text search configuration cho tiếng Việt: dùng <code>simple</code> + <code>unaccent</code>.
+          Nếu bọc IMMUTABLE để tạo generated column/index, phải giữ dictionary cố định và tính lại dữ liệu khi rules thay đổi.
         </li>
       </ul>
 

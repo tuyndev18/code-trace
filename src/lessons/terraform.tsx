@@ -1139,7 +1139,7 @@ function Explain() {
       <pre>
         <code>{`module "db" {
   source         = "./modules/postgres"        # hoặc registry: "terraform-aws-modules/rds/aws"
-  version        = "~> 6.0"                    # (chỉ với module từ registry)
+  # Module local đi theo commit của repo; chỉ module registry mới dùng version.
   name           = "shop-prod"
   instance_class = "db.t4g.medium"
 }

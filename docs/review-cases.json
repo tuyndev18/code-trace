@@ -1,0 +1,222 @@
+{
+  "date": "2026-11-30",
+  "scope": "38 bài capstone/design còn lại; ba bài khác được review-data/review-services nhận bổ sung.",
+  "method": [
+    "Đọc Explain và timeline notes được trích từ module thực; đọc code theo rủi ro, sửa đồng bộ nơi cần.",
+    "Kiểm tra cấu trúc code references, mọi tổ hợp input và render View bằng SSR."
+  ],
+  "limitations": [
+    "Các đoạn code là trích đoạn có adapter, không phải dự án production hoàn chỉnh. Không chạy mọi ngôn ngữ với DB/PSP thật.",
+    "Số liệu mô hình không phải benchmark; SSR không kiểm chứng hình học trong trình duyệt."
+  ],
+  "sources": [
+    {
+      "title": "PostgreSQL isolation",
+      "url": "https://www.postgresql.org/docs/16/transaction-iso.html"
+    },
+    {
+      "title": "Redis scripting atomic execution",
+      "url": "https://redis.io/docs/latest/develop/programmability/eval-intro/"
+    },
+    {
+      "title": "FCM collapsible messages",
+      "url": "https://firebase.google.com/docs/cloud-messaging/customize-messages/collapsible-message-types"
+    },
+    {
+      "title": "Patroni watchdog",
+      "url": "https://access.crunchydata.com/documentation/patroni/latest/watchdog/"
+    }
+  ],
+  "coverage": [
+    {
+      "id": "url-shortener",
+      "status": "kept",
+      "review": "Kiểm collision atomicinsert, IDuniqueness, redirectcache và clickanalytics khôngbền khi khôngchờack."
+    },
+    {
+      "id": "news-feed",
+      "status": "kept",
+      "review": "Kiểm push/pull/hybrid, fanout và stablecursor với tậpfeed phiên."
+    },
+    {
+      "id": "rate-limiter-design",
+      "status": "kept",
+      "review": "Kiểm algorithm semantics, atomicity, clocksource, failopen/closed và globalquota tradeoff."
+    },
+    {
+      "id": "payment-system",
+      "status": "corrected",
+      "review": "Kiểm CAS affected rows trong5ngônngữ để không ghi ledger lặp; webhook ghi inbox bền trước2xx, worker phải dùng cùng transaction ledger/outbox. Tách giả định timeout authorize khỏi số lời gọi PSP; bỏ quy định lưu10năm áp đặt chung."
+    },
+    {
+      "id": "file-storage",
+      "status": "kept",
+      "review": "Kiểm replica/EC dunglượng, failure-domain/repair và metadata consistency."
+    },
+    {
+      "id": "search-autocomplete",
+      "status": "kept",
+      "review": "Kiểm trie topK, normalization, cache invalidation cho blocklist và snapshot rollout."
+    },
+    {
+      "id": "proximity-service",
+      "status": "kept",
+      "review": "Kiểm geospatial neighbor coverage, ETA rerank, dữliệuvịtrí mềm khácquyền gánchuyến cứng."
+    },
+    {
+      "id": "capacity-estimation",
+      "status": "kept",
+      "review": "Kiểm đơnvị/DAUtoQPS, peakfactor, replication/index overhead và giả định benchmark."
+    },
+    {
+      "id": "request-journey",
+      "status": "kept",
+      "review": "Kiểm đường DNS/TCP/TLS/HTTP/kernel/cache/DB và giả định đườngđi minh họa."
+    },
+    {
+      "id": "chat-realtime",
+      "status": "kept",
+      "review": "Kiểm relay/STUN/TURN/ICE và mô hình NAT; kết quả mô phỏng phụ thuộc mapping/filtering của ca."
+    },
+    {
+      "id": "flash-sale",
+      "status": "corrected",
+      "review": "Gộp DECR+buyers+XADD cùng Lua,3key cùng hash slot; cập nhật5mẫu code và nhánh crash/reclaim. Bỏ hoàn stock chỉ dựa tuổi120s vì worker cũ còn có thể tạo đơn; phân biệt unique theo user và bất biến tồn kho."
+    },
+    {
+      "id": "ticket-booking",
+      "status": "kept",
+      "review": "Kiểm holdexpiry, ownership, unique booking và webhook tiềnvềtrễ/hoànidempotent."
+    },
+    {
+      "id": "voucher-redeem",
+      "status": "kept",
+      "review": "Kiểm uniqueuser+voucher, quota conditional và transaction hủy đúng1lần."
+    },
+    {
+      "id": "wallet-transfer",
+      "status": "kept",
+      "review": "Kiểm lockorder, transaction đúngconnection, moneyinteger, idempotency vàledger."
+    },
+    {
+      "id": "leaderboard",
+      "status": "kept",
+      "review": "Kiểm ZADD absolute/GT, tiebreaker và miền chính xác double, rebuild từ nguồnDB."
+    },
+    {
+      "id": "matchmaking",
+      "status": "kept",
+      "review": "Kiểm lấy cả2player nguyên tử, SKIPLOCKED đủ2dòng, lease và requeue preserving priority."
+    },
+    {
+      "id": "like-counter",
+      "status": "kept",
+      "review": "Kiểm unique like và cập nhật counter cùngtransaction; Redis flush có loss/replay cần đối soát."
+    },
+    {
+      "id": "otp-login",
+      "status": "kept",
+      "review": "Kiểm CSPRNG, giới hạn thử nguyên tử, TTL/HMAC, chi phí SMS và chốngpumping."
+    },
+    {
+      "id": "scheduled-jobs",
+      "status": "corrected",
+      "review": "Fencing bằng attempts/claim generation cùng locked_by và lease khi done/retry; cùnginstance nhận lại job không cho lượt cũ ghi. Sửa khẳng định UNIQUE trung gian chống được SMS trùng."
+    },
+    {
+      "id": "password-reset",
+      "status": "kept",
+      "review": "Kiểm token256bit, hash lookup, UPDATEconsume nguyên tử, phản hồi chốngenumeration và thu hồiphiên."
+    },
+    {
+      "id": "slow-api-incident",
+      "status": "kept",
+      "review": "Kiểm Littlelaw, pool làtriệuchứng, N+1/index và phân pha mitigation/rootcause."
+    },
+    {
+      "id": "cache-stampede",
+      "status": "kept",
+      "review": "Kiểm singleflight, Redis token unlock, TTLjitter cho nhiều key, SWR và XFetch; giữ các số liệu ở mức mô hình."
+    },
+    {
+      "id": "data-export",
+      "status": "kept",
+      "review": "Kiểm buffering driver, keyset khác snapshot, cursor trên replica, giới hạn concurrency và multipart cleanup."
+    },
+    {
+      "id": "image-pipeline",
+      "status": "corrected",
+      "review": "Lệnh lab chọn đúng1pod rồi mới delete; trước đó delete toàn bộ pod trước khi pipe head."
+    },
+    {
+      "id": "deep-pagination",
+      "status": "corrected",
+      "review": "Keyset không bảo đảm tránh lặp/sót nếu price hoặc khóa sắp xếp thay đổi qua cursor; sửa notes, bảng so sánh và bài tập."
+    },
+    {
+      "id": "order-checkout",
+      "status": "kept",
+      "review": "Kiểm paymentUNKNOWN, idempotency xuyênPSP, outbox, sweeper và điều kiện hủy trước lệnh đếnmuộn."
+    },
+    {
+      "id": "search-sync",
+      "status": "kept",
+      "review": "Kiểm outbox/CDC, versionexternal, tombstone tránhdoc sốnglại, alias cutover vàreindex."
+    },
+    {
+      "id": "payment-reconciliation",
+      "status": "kept",
+      "review": "Kiểm ngàynghiệp vụ nửa mở, ghép mãref, audit điều chỉnh bút toán và hạnmức tựhoàn."
+    },
+    {
+      "id": "bulk-import",
+      "status": "kept",
+      "review": "Kiểm COPY/staging, parsingCSV, batch transaction, UNLOGGED và giới hạn tải ghi."
+    },
+    {
+      "id": "oom-incident",
+      "status": "corrected",
+      "review": "Phân biệt restart/exit137 với bằng chứng OOMKilled; SIGKILL không tự chứng minh thiếu bộ nhớ."
+    },
+    {
+      "id": "ticket-surge",
+      "status": "kept",
+      "review": "Đọc nội dung và mô phỏng, chưa tìm thấy lỗi thực chất cần thay trong lượt này."
+    },
+    {
+      "id": "ride-dispatch",
+      "status": "corrected",
+      "review": "Không coi giờ GPS do thiết bị gửi là bằng chứng tuyệt đối; mô tả session+sequence và server receipt time cho đường production."
+    },
+    {
+      "id": "live-comments",
+      "status": "kept",
+      "review": "Kiểm fanout arithmetic, sampling trước nhân, backpressure bounded và phạm vi resume2phút."
+    },
+    {
+      "id": "ad-click-aggregation",
+      "status": "kept",
+      "review": "Kiểm phạm vi idempotent producer/checkpoint/sink, watermark, late data và salt tất định; số tiền cuối cần đối soát raw."
+    },
+    {
+      "id": "distributed-scheduler",
+      "status": "kept",
+      "review": "Kiểm occurrence id, lease/epoch, produce trước mark và giới hạn exactly-once tại đích."
+    },
+    {
+      "id": "retry-storm",
+      "status": "kept",
+      "review": "Kiểm amplification attempts, deadline propagation, budget và shedding để thoátquá tải."
+    },
+    {
+      "id": "multi-tenant-saas",
+      "status": "kept",
+      "review": "Kiểm RLS bypass/owner, SETLOCAL qua pool, noisyneighbor và khả năng cô lập instance."
+    },
+    {
+      "id": "collab-editing",
+      "status": "corrected",
+      "review": "TP1 một mình chưa chứng minh triển khai OT hoàn chỉnh; phân biệt state-based và operation-based CRDT, causal delivery/buffer phụ thuộc."
+    }
+  ]
+}

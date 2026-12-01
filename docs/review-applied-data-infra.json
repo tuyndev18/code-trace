@@ -1,0 +1,1296 @@
+{
+  "reviewer": "review_services",
+  "date": "2026-12-01",
+  "scope": "Independent semantic peer review of all 25 DATA_CASES and 25 INFRA_CASES",
+  "summary": {
+    "total": 50,
+    "data": 25,
+    "infra": 25,
+    "withFindings": 31,
+    "noMaterialMismatch": 19
+  },
+  "resolutionNote": "This records findings at the time of review. Findings were sent to the parent; dataset owners are applying fixes. It does not claim all listed findings remain unresolved. No data.ts or infra.ts edits were made by this reviewer.",
+  "limits": [
+    "No production databases, kernel cgroups, Kubernetes clusters or provider accounts were changed or load-tested.",
+    "Pure assess outputs and arithmetic were inspected; runtime behavior was checked against primary documentation.",
+    "The report covers source semantics, not final browser rendering; root owns browser verification and full regression checks."
+  ],
+  "independentlyConsultedSources": [
+    {
+      "title": "Kubernetes PDB",
+      "url": "https://kubernetes.io/docs/tasks/run-application/configure-pdb/"
+    },
+    {
+      "title": "Linux conntrack variables",
+      "url": "https://docs.kernel.org/networking/nf_conntrack-sysctl.html"
+    },
+    {
+      "title": "Linux cgroup v2 PID",
+      "url": "https://www.kernel.org/doc/html/latest/admin-guide/cgroup-v2.html#pid"
+    },
+    {
+      "title": "PostgreSQL transaction isolation",
+      "url": "https://www.postgresql.org/docs/18/transaction-iso.html"
+    },
+    {
+      "title": "PostgreSQL routine vacuuming",
+      "url": "https://www.postgresql.org/docs/18/routine-vacuuming.html"
+    },
+    {
+      "title": "PostgreSQL RLS",
+      "url": "https://www.postgresql.org/docs/18/ddl-rowsecurity.html"
+    },
+    {
+      "title": "PostgreSQL constraints",
+      "url": "https://www.postgresql.org/docs/18/ddl-constraints.html"
+    },
+    {
+      "title": "PostgreSQL replication protocol",
+      "url": "https://www.postgresql.org/docs/18/protocol-replication.html"
+    },
+    {
+      "title": "PostgreSQL ALTER TABLE",
+      "url": "https://www.postgresql.org/docs/18/sql-altertable.html"
+    },
+    {
+      "title": "PostgreSQL pg_stat_statements",
+      "url": "https://www.postgresql.org/docs/18/pgstatstatements.html"
+    },
+    {
+      "title": "PostgreSQL logical replication formats",
+      "url": "https://www.postgresql.org/docs/18/protocol-logicalrep-message-formats.html"
+    },
+    {
+      "title": "PostgreSQL sequence functions",
+      "url": "https://www.postgresql.org/docs/18/functions-sequence.html"
+    },
+    {
+      "title": "PostgreSQL advisory locking",
+      "url": "https://www.postgresql.org/docs/18/explicit-locking.html#ADVISORY-LOCKS"
+    },
+    {
+      "title": "PostgreSQL index-only scans",
+      "url": "https://www.postgresql.org/docs/18/indexes-index-only-scans.html"
+    },
+    {
+      "title": "Kubernetes probes",
+      "url": "https://kubernetes.io/docs/tasks/configure-pod-container/configure-liveness-readiness-startup-probes/"
+    },
+    {
+      "title": "Kubernetes Secrets",
+      "url": "https://kubernetes.io/docs/concepts/configuration/secret/"
+    },
+    {
+      "title": "Prometheus label naming",
+      "url": "https://prometheus.io/docs/practices/naming/"
+    }
+  ],
+  "lessons": [
+    {
+      "id": "dbops-advisory-lock-pooler",
+      "group": "data",
+      "level": "Senior",
+      "title": "Session advisory lock qua pooler làm hai job cùng chạy",
+      "coverage": [
+        "context/invariant",
+        "assumptions and units",
+        "assess arithmetic and predicates",
+        "strategy/recommended tradeoffs",
+        "review lines and expected bugs",
+        "estimate arithmetic"
+      ],
+      "result": "findings_reported",
+      "findings": [
+        "Review không kiểm kết quả boolean pg_try_advisory_lock, vẫn sendInvoice khi acquire=false; cần guard hoặc thêm bug."
+      ],
+      "lessonReferences": [
+        {
+          "title": "PostgreSQL 18 · explicit-locking",
+          "url": "https://www.postgresql.org/docs/18/explicit-locking.html"
+        },
+        {
+          "title": "PgBouncer pooling feature map",
+          "url": "https://www.pgbouncer.org/features.html"
+        }
+      ]
+    },
+    {
+      "id": "dbops-autovacuum-debt",
+      "group": "data",
+      "level": "Middle",
+      "title": "DELETE xong nhưng bảng vẫn 180 GB: xử lý nợ VACUUM",
+      "coverage": [
+        "context/invariant",
+        "assumptions and units",
+        "assess arithmetic and predicates",
+        "strategy/recommended tradeoffs",
+        "review lines and expected bugs",
+        "estimate arithmetic"
+      ],
+      "result": "no_material_mismatch_found",
+      "findings": [],
+      "lessonReferences": [
+        {
+          "title": "PostgreSQL 18 · routine-vacuuming",
+          "url": "https://www.postgresql.org/docs/18/routine-vacuuming.html"
+        }
+      ]
+    },
+    {
+      "id": "dbops-changefeed-snapshot-barrier",
+      "group": "data",
+      "level": "Senior",
+      "title": "Khe hở giữa snapshot replica và cursor primary",
+      "coverage": [
+        "context/invariant",
+        "assumptions and units",
+        "assess arithmetic and predicates",
+        "strategy/recommended tradeoffs",
+        "review lines and expected bugs",
+        "estimate arithmetic"
+      ],
+      "result": "findings_reported",
+      "findings": [
+        "Overlap fault dùng gap 1 giây khi lag 8 giây, ngầm giả định window 7 giây chưa được nêu."
+      ],
+      "lessonReferences": []
+    },
+    {
+      "id": "dbops-ddl-lock-convoy",
+      "group": "data",
+      "level": "Middle",
+      "title": "ALTER mất 1 ms nhưng API treo 5 phút vì hàng đợi lock",
+      "coverage": [
+        "context/invariant",
+        "assumptions and units",
+        "assess arithmetic and predicates",
+        "strategy/recommended tradeoffs",
+        "review lines and expected bugs",
+        "estimate arithmetic"
+      ],
+      "result": "findings_reported",
+      "findings": [
+        "Tổng 10 attempt x 0,5 giây không đồng nghĩa một request chờ liên tục 5 giây; đổi invariant thành tổng ngân sách DDL hoặc mô hình queue/per-request."
+      ],
+      "lessonReferences": [
+        {
+          "title": "PostgreSQL 18 · explicit-locking",
+          "url": "https://www.postgresql.org/docs/18/explicit-locking.html"
+        },
+        {
+          "title": "PostgreSQL 18 · runtime-config-client",
+          "url": "https://www.postgresql.org/docs/18/runtime-config-client.html"
+        }
+      ]
+    },
+    {
+      "id": "dbops-deferred-constraint-swap",
+      "group": "data",
+      "level": "Senior",
+      "title": "Swap vị trí UNIQUE mà không tắt ràng buộc",
+      "coverage": [
+        "context/invariant",
+        "assumptions and units",
+        "assess arithmetic and predicates",
+        "strategy/recommended tradeoffs",
+        "review lines and expected bugs",
+        "estimate arithmetic"
+      ],
+      "result": "findings_reported",
+      "findings": [
+        "Review INSERT NULL cần nêu rõ position NOT NULL; UNIQUE tự nó không cấm NULL."
+      ],
+      "lessonReferences": []
+    },
+    {
+      "id": "dbops-encrypted-backup-key",
+      "group": "data",
+      "level": "Senior",
+      "title": "Backup có đủ file nhưng restore thất bại vì mất khoá giải mã",
+      "coverage": [
+        "context/invariant",
+        "assumptions and units",
+        "assess arithmetic and predicates",
+        "strategy/recommended tradeoffs",
+        "review lines and expected bugs",
+        "estimate arithmetic"
+      ],
+      "result": "no_material_mismatch_found",
+      "findings": [],
+      "lessonReferences": []
+    },
+    {
+      "id": "dbops-generic-plan-skew",
+      "group": "data",
+      "level": "Middle",
+      "title": "Prepared statement nhanh với khách nhỏ nhưng chậm với tenant lớn",
+      "coverage": [
+        "context/invariant",
+        "assumptions and units",
+        "assess arithmetic and predicates",
+        "strategy/recommended tradeoffs",
+        "review lines and expected bugs",
+        "estimate arithmetic"
+      ],
+      "result": "findings_reported",
+      "findings": [
+        "pg_stat_statements không có median; dùng mean/min/max/stddev hoặc nguồn histogram/APM riêng."
+      ],
+      "lessonReferences": [
+        {
+          "title": "PostgreSQL 18 · sql-prepare",
+          "url": "https://www.postgresql.org/docs/18/sql-prepare.html"
+        },
+        {
+          "title": "PostgreSQL 18 · runtime-config-query",
+          "url": "https://www.postgresql.org/docs/18/runtime-config-query.html"
+        }
+      ]
+    },
+    {
+      "id": "dbops-hot-fillfactor",
+      "group": "data",
+      "level": "Middle",
+      "title": "Cập nhật last_seen tạo WAL gấp 8 lần: tìm HOT update bị mất",
+      "coverage": [
+        "context/invariant",
+        "assumptions and units",
+        "assess arithmetic and predicates",
+        "strategy/recommended tradeoffs",
+        "review lines and expected bugs",
+        "estimate arithmetic"
+      ],
+      "result": "findings_reported",
+      "findings": [
+        "Strategy bảng heartbeat riêng dùng HOT 90% chưa được nêu riêng trong assumptions."
+      ],
+      "lessonReferences": [
+        {
+          "title": "PostgreSQL 18 · storage-hot",
+          "url": "https://www.postgresql.org/docs/18/storage-hot.html"
+        },
+        {
+          "title": "PostgreSQL 18 · sql-createtable",
+          "url": "https://www.postgresql.org/docs/18/sql-createtable.html"
+        }
+      ]
+    },
+    {
+      "id": "dbops-idle-xmin",
+      "group": "data",
+      "level": "Middle",
+      "title": "Một session idle in transaction làm toàn cụm giữ rác",
+      "coverage": [
+        "context/invariant",
+        "assumptions and units",
+        "assess arithmetic and predicates",
+        "strategy/recommended tradeoffs",
+        "review lines and expected bugs",
+        "estimate arithmetic"
+      ],
+      "result": "findings_reported",
+      "findings": [
+        "Snapshot mới sau 20 giây không làm nợ tuple đã chết trước snapshot đó trở lại không-removable; model không nên dừng toàn bộ cleanup sau 20 giây.",
+        "Review chỉ BEGIN + SELECT ở READ COMMITTED chưa chứng minh snapshot giữ lâu; cần REPEATABLE READ hoặc điều kiện giữ horizon thực."
+      ],
+      "lessonReferences": [
+        {
+          "title": "PostgreSQL 18 · monitoring-stats",
+          "url": "https://www.postgresql.org/docs/18/monitoring-stats.html"
+        },
+        {
+          "title": "PostgreSQL 18 · runtime-config-client",
+          "url": "https://www.postgresql.org/docs/18/runtime-config-client.html"
+        }
+      ]
+    },
+    {
+      "id": "dbops-invalid-concurrent-index",
+      "group": "data",
+      "level": "Middle",
+      "title": "CREATE INDEX CONCURRENTLY bị huỷ, lần deploy sau vẫn không có index dùng được",
+      "coverage": [
+        "context/invariant",
+        "assumptions and units",
+        "assess arithmetic and predicates",
+        "strategy/recommended tradeoffs",
+        "review lines and expected bugs",
+        "estimate arithmetic"
+      ],
+      "result": "findings_reported",
+      "findings": [
+        "Assess loại CREATE INDEX thường bằng lock trên 1 giây; đưa yêu cầu online lock này vào invariant."
+      ],
+      "lessonReferences": [
+        {
+          "title": "PostgreSQL 18 · sql-createindex",
+          "url": "https://www.postgresql.org/docs/18/sql-createindex.html"
+        }
+      ]
+    },
+    {
+      "id": "dbops-large-transaction-apply",
+      "group": "data",
+      "level": "Middle",
+      "title": "Một UPDATE hai triệu dòng làm replica đứng sau dù mạng còn rảnh",
+      "coverage": [
+        "context/invariant",
+        "assumptions and units",
+        "assess arithmetic and predicates",
+        "strategy/recommended tradeoffs",
+        "review lines and expected bugs",
+        "estimate arithmetic"
+      ],
+      "result": "findings_reported",
+      "findings": [
+        "Fault tính thêm 1 triệu row-attempt và 50 giây apply nhưng WAL vẫn 2.000 MB; theo giả định 1 KB/attempt phải tính cả retry.",
+        "All-or-nothing có thể giữ một hiệu ứng cuối; nếu loại vì visibility hoặc retry work phải đưa ngân sách đó vào invariant."
+      ],
+      "lessonReferences": [
+        {
+          "title": "PostgreSQL 18 · warm-standby",
+          "url": "https://www.postgresql.org/docs/18/warm-standby.html"
+        },
+        {
+          "title": "PostgreSQL 18 · wal-intro",
+          "url": "https://www.postgresql.org/docs/18/wal-intro.html"
+        }
+      ]
+    },
+    {
+      "id": "dbops-online-fk-validation",
+      "group": "data",
+      "level": "Middle",
+      "title": "Thêm FOREIGN KEY trên bảng lớn mà không giữ lock suốt lượt quét",
+      "coverage": [
+        "context/invariant",
+        "assumptions and units",
+        "assess arithmetic and predicates",
+        "strategy/recommended tradeoffs",
+        "review lines and expected bugs",
+        "estimate arithmetic"
+      ],
+      "result": "findings_reported",
+      "findings": [
+        "Assess loại direct ADD FK vì lock trên 1 giây, nhưng invariant chưa nêu ngân sách online lock."
+      ],
+      "lessonReferences": [
+        {
+          "title": "PostgreSQL 18 · sql-altertable",
+          "url": "https://www.postgresql.org/docs/18/sql-altertable.html"
+        },
+        {
+          "title": "PostgreSQL 18 · ddl-constraints",
+          "url": "https://www.postgresql.org/docs/18/ddl-constraints.html"
+        }
+      ]
+    },
+    {
+      "id": "dbops-outbox-per-key-order",
+      "group": "data",
+      "level": "Senior",
+      "title": "Hai relay outbox gửi OrderCancelled trước OrderPlaced",
+      "coverage": [
+        "context/invariant",
+        "assumptions and units",
+        "assess arithmetic and predicates",
+        "strategy/recommended tradeoffs",
+        "review lines and expected bugs",
+        "estimate arithmetic"
+      ],
+      "result": "no_material_mismatch_found",
+      "findings": [],
+      "lessonReferences": [
+        {
+          "title": "PostgreSQL 18 · sql-select",
+          "url": "https://www.postgresql.org/docs/18/sql-select.html"
+        },
+        {
+          "title": "PostgreSQL 18 · functions-sequence",
+          "url": "https://www.postgresql.org/docs/18/functions-sequence.html"
+        }
+      ]
+    },
+    {
+      "id": "dbops-partition-retention-locks",
+      "group": "data",
+      "level": "Middle",
+      "title": "Retention 50 triệu dòng: detach partition hay DELETE?",
+      "coverage": [
+        "context/invariant",
+        "assumptions and units",
+        "assess arithmetic and predicates",
+        "strategy/recommended tradeoffs",
+        "review lines and expected bugs",
+        "estimate arithmetic"
+      ],
+      "result": "no_material_mismatch_found",
+      "findings": [],
+      "lessonReferences": [
+        {
+          "title": "PostgreSQL 18 · ddl-partitioning",
+          "url": "https://www.postgresql.org/docs/18/ddl-partitioning.html"
+        }
+      ]
+    },
+    {
+      "id": "dbops-pitr-timeline-branch",
+      "group": "data",
+      "level": "Senior",
+      "title": "PITR lần hai đọc sai nhánh timeline",
+      "coverage": [
+        "context/invariant",
+        "assumptions and units",
+        "assess arithmetic and predicates",
+        "strategy/recommended tradeoffs",
+        "review lines and expected bugs",
+        "estimate arithmetic"
+      ],
+      "result": "no_material_mismatch_found",
+      "findings": [],
+      "lessonReferences": [
+        {
+          "title": "PostgreSQL 18 · continuous-archiving",
+          "url": "https://www.postgresql.org/docs/18/continuous-archiving.html"
+        },
+        {
+          "title": "pgBackRest PITR",
+          "url": "https://pgbackrest.org/user-guide.html"
+        }
+      ]
+    },
+    {
+      "id": "dbops-pooler-session-state",
+      "group": "data",
+      "level": "Middle",
+      "title": "Transaction pooling làm mất tenant context",
+      "coverage": [
+        "context/invariant",
+        "assumptions and units",
+        "assess arithmetic and predicates",
+        "strategy/recommended tradeoffs",
+        "review lines and expected bugs",
+        "estimate arithmetic"
+      ],
+      "result": "findings_reported",
+      "findings": [
+        "Quên SET LOCAL nhưng RLS fail-closed chặn query vẫn giữ invariant bảo mật; tách denied request khỏi unauthorized rows served."
+      ],
+      "lessonReferences": [
+        {
+          "title": "PgBouncer feature matrix",
+          "url": "https://www.pgbouncer.org/features.html"
+        },
+        {
+          "title": "PostgreSQL 18 · ddl-rowsecurity",
+          "url": "https://www.postgresql.org/docs/18/ddl-rowsecurity.html"
+        }
+      ]
+    },
+    {
+      "id": "dbops-queue-claim-fairness",
+      "group": "data",
+      "level": "Senior",
+      "title": "SKIP LOCKED nhanh nhưng job cũ bị đói",
+      "coverage": [
+        "context/invariant",
+        "assumptions and units",
+        "assess arithmetic and predicates",
+        "strategy/recommended tradeoffs",
+        "review lines and expected bugs",
+        "estimate arithmetic"
+      ],
+      "result": "findings_reported",
+      "findings": [
+        "Starvation 30 phút không khớp baseline 90 + 10 job/s dưới capacity 120 nếu không có backlog/burst lịch sử; cần nêu và tính backlog hoặc đổi thời điểm context."
+      ],
+      "lessonReferences": [
+        {
+          "title": "PostgreSQL 18 · sql-select",
+          "url": "https://www.postgresql.org/docs/18/sql-select.html"
+        },
+        {
+          "title": "PostgreSQL 18 · indexes-partial",
+          "url": "https://www.postgresql.org/docs/18/indexes-partial.html"
+        }
+      ]
+    },
+    {
+      "id": "dbops-replica-identity",
+      "group": "data",
+      "level": "Middle",
+      "title": "CDC chỉ INSERT được: UPDATE bị chặn vì thiếu replica identity",
+      "coverage": [
+        "context/invariant",
+        "assumptions and units",
+        "assess arithmetic and predicates",
+        "strategy/recommended tradeoffs",
+        "review lines and expected bugs",
+        "estimate arithmetic"
+      ],
+      "result": "findings_reported",
+      "findings": [
+        "Chỉ 20% sự kiện là UPDATE/DELETE nhưng fault missing=n đánh chặn cả INSERT; phải tính đúng tập cần replica identity.",
+        "Old-image identity traffic không được tính như metadata thêm cho mọi INSERT; cần tách operation mix và new-row payload."
+      ],
+      "lessonReferences": [
+        {
+          "title": "PostgreSQL 18 · logical-replication-publication",
+          "url": "https://www.postgresql.org/docs/18/logical-replication-publication.html"
+        }
+      ]
+    },
+    {
+      "id": "dbops-replica-read-barrier",
+      "group": "data",
+      "level": "Senior",
+      "title": "Replica báo lag thấp nhưng chưa có đơn khách vừa tạo",
+      "coverage": [
+        "context/invariant",
+        "assumptions and units",
+        "assess arithmetic and predicates",
+        "strategy/recommended tradeoffs",
+        "review lines and expected bugs",
+        "estimate arithmetic"
+      ],
+      "result": "no_material_mismatch_found",
+      "findings": [],
+      "lessonReferences": [
+        {
+          "title": "PostgreSQL 18 · functions-admin",
+          "url": "https://www.postgresql.org/docs/18/functions-admin.html"
+        },
+        {
+          "title": "PostgreSQL 18 · warm-standby",
+          "url": "https://www.postgresql.org/docs/18/warm-standby.html"
+        }
+      ]
+    },
+    {
+      "id": "dbops-reshard-write-epoch",
+      "group": "data",
+      "level": "Senior",
+      "title": "Reshard xong nhưng router cũ vẫn ghi vào shard cũ",
+      "coverage": [
+        "context/invariant",
+        "assumptions and units",
+        "assess arithmetic and predicates",
+        "strategy/recommended tradeoffs",
+        "review lines and expected bugs",
+        "estimate arithmetic"
+      ],
+      "result": "no_material_mismatch_found",
+      "findings": [],
+      "lessonReferences": []
+    },
+    {
+      "id": "dbops-sequence-cutover",
+      "group": "data",
+      "level": "Middle",
+      "title": "Import ID xong nhưng INSERT đầu tiên trùng khoá",
+      "coverage": [
+        "context/invariant",
+        "assumptions and units",
+        "assess arithmetic and predicates",
+        "strategy/recommended tradeoffs",
+        "review lines and expected bugs",
+        "estimate arithmetic"
+      ],
+      "result": "findings_reported",
+      "findings": [
+        "Fault late=100 x load ngầm là một giây writer; assumptions chỉ nêu cửa sổ hai giây."
+      ],
+      "lessonReferences": [
+        {
+          "title": "PostgreSQL 18 · functions-sequence",
+          "url": "https://www.postgresql.org/docs/18/functions-sequence.html"
+        }
+      ]
+    },
+    {
+      "id": "dbops-slot-wal-disk",
+      "group": "data",
+      "level": "Senior",
+      "title": "Connector nghỉ cuối tuần, replication slot giữ đầy WAL",
+      "coverage": [
+        "context/invariant",
+        "assumptions and units",
+        "assess arithmetic and predicates",
+        "strategy/recommended tradeoffs",
+        "review lines and expected bugs",
+        "estimate arithmetic"
+      ],
+      "result": "findings_reported",
+      "findings": [
+        "28.800 MB WAL không phải kích thước dataset cần snapshot lại; phải đổi nhãn hoặc nêu volume dataset riêng."
+      ],
+      "lessonReferences": []
+    },
+    {
+      "id": "dbops-unique-collation-cutover",
+      "group": "data",
+      "level": "Senior",
+      "title": "Đổi email sang không phân biệt hoa thường làm UNIQUE build thất bại",
+      "coverage": [
+        "context/invariant",
+        "assumptions and units",
+        "assess arithmetic and predicates",
+        "strategy/recommended tradeoffs",
+        "review lines and expected bugs",
+        "estimate arithmetic"
+      ],
+      "result": "no_material_mismatch_found",
+      "findings": [],
+      "lessonReferences": [
+        {
+          "title": "PostgreSQL 18 · collation",
+          "url": "https://www.postgresql.org/docs/18/collation.html"
+        },
+        {
+          "title": "PostgreSQL 18 · indexes-expressional",
+          "url": "https://www.postgresql.org/docs/18/indexes-expressional.html"
+        }
+      ]
+    },
+    {
+      "id": "dbops-vacuum-freeze-horizon",
+      "group": "data",
+      "level": "Senior",
+      "title": "Tuổi transaction ID tăng dù bảng ít ghi",
+      "coverage": [
+        "context/invariant",
+        "assumptions and units",
+        "assess arithmetic and predicates",
+        "strategy/recommended tradeoffs",
+        "review lines and expected bugs",
+        "estimate arithmetic"
+      ],
+      "result": "findings_reported",
+      "findings": [
+        "Gate runway trên 3 giờ trong khi freeze cần 2 giờ: nêu rõ safety margin một giờ."
+      ],
+      "lessonReferences": [
+        {
+          "title": "PostgreSQL 18 · routine-vacuuming",
+          "url": "https://www.postgresql.org/docs/18/routine-vacuuming.html"
+        },
+        {
+          "title": "PostgreSQL 18 · sql-prepare-transaction",
+          "url": "https://www.postgresql.org/docs/18/sql-prepare-transaction.html"
+        }
+      ]
+    },
+    {
+      "id": "dbops-visibility-map",
+      "group": "data",
+      "level": "Middle",
+      "title": "Có covering index nhưng Index Only Scan vẫn đọc heap",
+      "coverage": [
+        "context/invariant",
+        "assumptions and units",
+        "assess arithmetic and predicates",
+        "strategy/recommended tradeoffs",
+        "review lines and expected bugs",
+        "estimate arithmetic"
+      ],
+      "result": "findings_reported",
+      "findings": [
+        "Đổi tỷ lệ all-visible page thành tỷ lệ row tránh heap cần giả định query rows phân bố đều hoặc dùng tỷ lệ của chính tập được đọc."
+      ],
+      "lessonReferences": [
+        {
+          "title": "PostgreSQL 18 · indexes-index-only-scans",
+          "url": "https://www.postgresql.org/docs/18/indexes-index-only-scans.html"
+        }
+      ]
+    },
+    {
+      "id": "ops-admission-outage",
+      "group": "infra",
+      "level": "Senior",
+      "title": "Webhook admission chết làm cả rollout và việc sửa nó bị chặn",
+      "coverage": [
+        "context/invariant",
+        "assumptions and units",
+        "assess arithmetic and predicates",
+        "strategy/recommended tradeoffs",
+        "review lines and expected bugs",
+        "estimate arithmetic"
+      ],
+      "result": "no_material_mismatch_found",
+      "findings": [],
+      "lessonReferences": [
+        {
+          "title": "Kubernetes dynamic admission control",
+          "url": "https://kubernetes.io/docs/reference/access-authn-authz/extensible-admission-controllers/"
+        }
+      ]
+    },
+    {
+      "id": "ops-ca-rotation",
+      "group": "infra",
+      "level": "Senior",
+      "title": "Đổi CA nội bộ mà một nửa service báo unknown_ca",
+      "coverage": [
+        "context/invariant",
+        "assumptions and units",
+        "assess arithmetic and predicates",
+        "strategy/recommended tradeoffs",
+        "review lines and expected bugs",
+        "estimate arithmetic"
+      ],
+      "result": "findings_reported",
+      "findings": [
+        "Assumption chậm thêm 45 phút không khớp model lag tổng 45 phút; đổi wording thành hoàn tất sau 45 phút."
+      ],
+      "lessonReferences": []
+    },
+    {
+      "id": "ops-conntrack-table",
+      "group": "infra",
+      "level": "Senior",
+      "title": "Node drop SYN ngẫu nhiên: bảng conntrack đầy",
+      "coverage": [
+        "context/invariant",
+        "assumptions and units",
+        "assess arithmetic and predicates",
+        "strategy/recommended tradeoffs",
+        "review lines and expected bugs",
+        "estimate arithmetic"
+      ],
+      "result": "findings_reported",
+      "findings": [
+        "Collector UDP ngừng đọc không tự tăng timeout gấp đôi; mô tả timeout/lifetime hiệu dụng đã đo hoặc fault thay sysctl thực."
+      ],
+      "lessonReferences": []
+    },
+    {
+      "id": "ops-cpu-throttling",
+      "group": "infra",
+      "level": "Middle",
+      "title": "API CPU thấp nhưng p 99 cao: điều tra quota cgroup",
+      "coverage": [
+        "context/invariant",
+        "assumptions and units",
+        "assess arithmetic and predicates",
+        "strategy/recommended tradeoffs",
+        "review lines and expected bugs",
+        "estimate arithmetic"
+      ],
+      "result": "no_material_mismatch_found",
+      "findings": [],
+      "lessonReferences": [
+        {
+          "title": "Linux cgroup v2: cpu.max và cpu.stat",
+          "url": "https://docs.kernel.org/admin-guide/cgroup-v2.html"
+        }
+      ]
+    },
+    {
+      "id": "ops-dns-ndots",
+      "group": "infra",
+      "level": "Middle",
+      "title": "Một lookup thành tám truy vấn: ndots trong pod",
+      "coverage": [
+        "context/invariant",
+        "assumptions and units",
+        "assess arithmetic and predicates",
+        "strategy/recommended tradeoffs",
+        "review lines and expected bugs",
+        "estimate arithmetic"
+      ],
+      "result": "findings_reported",
+      "findings": [
+        "Invariant trần cố định 5.000 query/s không khớp strategy tăng capacity 10.000 rồi PASS ở 6.400; dùng capacity được cấp cho từng phương án."
+      ],
+      "lessonReferences": [
+        {
+          "title": "Kubernetes DNS debugging",
+          "url": "https://kubernetes.io/docs/tasks/administer-cluster/dns-debugging-resolution/"
+        },
+        {
+          "title": "resolv.conf(5): ndots",
+          "url": "https://man7.org/linux/man-pages/man5/resolv.conf.5.html"
+        }
+      ]
+    },
+    {
+      "id": "ops-dns-negative-cache",
+      "group": "infra",
+      "level": "Middle",
+      "title": "Service đã tạo nhưng vẫn NXDOMAIN: negative cache",
+      "coverage": [
+        "context/invariant",
+        "assumptions and units",
+        "assess arithmetic and predicates",
+        "strategy/recommended tradeoffs",
+        "review lines and expected bugs",
+        "estimate arithmetic"
+      ],
+      "result": "no_material_mismatch_found",
+      "findings": [],
+      "lessonReferences": [
+        {
+          "title": "CoreDNS cache: denial",
+          "url": "https://coredns.io/plugins/cache/"
+        },
+        {
+          "title": "Kubernetes startup/readiness probes",
+          "url": "https://kubernetes.io/docs/tasks/configure-pod-container/configure-liveness-readiness-startup-probes/"
+        }
+      ]
+    },
+    {
+      "id": "ops-error-budget-burn",
+      "group": "infra",
+      "level": "Senior",
+      "title": "Lỗi 2% kéo dài nhưng alert 5% không báo",
+      "coverage": [
+        "context/invariant",
+        "assumptions and units",
+        "assess arithmetic and predicates",
+        "strategy/recommended tradeoffs",
+        "review lines and expected bugs",
+        "estimate arithmetic"
+      ],
+      "result": "no_material_mismatch_found",
+      "findings": [],
+      "lessonReferences": [
+        {
+          "title": "Google SRE Workbook: alerting on SLOs",
+          "url": "https://sre.google/workbook/alerting-on-slos/"
+        }
+      ]
+    },
+    {
+      "id": "ops-fd-exhaustion",
+      "group": "infra",
+      "level": "Middle",
+      "title": "EMFILE sau vài giờ: tìm file descriptor bị giữ",
+      "coverage": [
+        "context/invariant",
+        "assumptions and units",
+        "assess arithmetic and predicates",
+        "strategy/recommended tradeoffs",
+        "review lines and expected bugs",
+        "estimate arithmetic"
+      ],
+      "result": "findings_reported",
+      "findings": [
+        "FD/request bị ngầm tính là một; gateway có thể giữ cả downstream và upstream. Với hai FD/request, load 2 + fault cần 6.700 thay vì 3.500 FD."
+      ],
+      "lessonReferences": [
+        {
+          "title": "getrlimit(2): RLIMIT_NOFILE",
+          "url": "https://man7.org/linux/man-pages/man2/getrlimit.2.html"
+        },
+        {
+          "title": "Node stream pipeline",
+          "url": "https://nodejs.org/api/stream.html#streampipelinesource-transforms-destination-callback"
+        }
+      ]
+    },
+    {
+      "id": "ops-hpa-missing-requests",
+      "group": "infra",
+      "level": "Middle",
+      "title": "HPA không scale: CPU utilization thiếu mẫu số",
+      "coverage": [
+        "context/invariant",
+        "assumptions and units",
+        "assess arithmetic and predicates",
+        "strategy/recommended tradeoffs",
+        "review lines and expected bugs",
+        "estimate arithmetic"
+      ],
+      "result": "findings_reported",
+      "findings": [
+        "Float ở load 1 + fault cho ceil(9.000000000000002)=10 thay vì 9 pod; cần tolerance khi ceil và so CPU/pod."
+      ],
+      "lessonReferences": [
+        {
+          "title": "Kubernetes HPA algorithm and CPU requests",
+          "url": "https://kubernetes.io/docs/concepts/workloads/autoscaling/horizontal-pod-autoscale/"
+        }
+      ]
+    },
+    {
+      "id": "ops-image-promotion",
+      "group": "infra",
+      "level": "Middle",
+      "title": "Cùng tag v7 nhưng hai pod chạy hai image khác nhau",
+      "coverage": [
+        "context/invariant",
+        "assumptions and units",
+        "assess arithmetic and predicates",
+        "strategy/recommended tradeoffs",
+        "review lines and expected bugs",
+        "estimate arithmetic"
+      ],
+      "result": "no_material_mismatch_found",
+      "findings": [],
+      "lessonReferences": [
+        {
+          "title": "Kubernetes image digest",
+          "url": "https://kubernetes.io/docs/concepts/containers/images/"
+        },
+        {
+          "title": "Cosign verifying signatures",
+          "url": "https://docs.sigstore.dev/cosign/verifying/verify/"
+        }
+      ]
+    },
+    {
+      "id": "ops-ingress-deadline",
+      "group": "infra",
+      "level": "Middle",
+      "title": "Proxy timeout 30 s nhưng người dùng chỉ chờ 2 s",
+      "coverage": [
+        "context/invariant",
+        "assumptions and units",
+        "assess arithmetic and predicates",
+        "strategy/recommended tradeoffs",
+        "review lines and expected bugs",
+        "estimate arithmetic"
+      ],
+      "result": "findings_reported",
+      "findings": [
+        "200 RPS x 1,8 giây = 360 in-flight, vượt invariant 300 ngay fault ở tải gốc; thêm admission cap/load shedding hoặc giảm deadline có margin."
+      ],
+      "lessonReferences": [
+        {
+          "title": "nginx proxy timeouts and client abort",
+          "url": "https://nginx.org/en/docs/http/ngx_http_proxy_module.html"
+        }
+      ]
+    },
+    {
+      "id": "ops-log-buffer-outage",
+      "group": "infra",
+      "level": "Middle",
+      "title": "Backend log ngừng nhận: buffer nằm ở đâu và hết lúc nào?",
+      "coverage": [
+        "context/invariant",
+        "assumptions and units",
+        "assess arithmetic and predicates",
+        "strategy/recommended tradeoffs",
+        "review lines and expected bugs",
+        "estimate arithmetic"
+      ],
+      "result": "no_material_mismatch_found",
+      "findings": [],
+      "lessonReferences": [
+        {
+          "title": "Fluent Bit buffering and storage",
+          "url": "https://docs.fluentbit.io/manual/administration/buffering-and-storage"
+        }
+      ]
+    },
+    {
+      "id": "ops-metrics-cardinality",
+      "group": "infra",
+      "level": "Middle",
+      "title": "Prometheus hết RAM vì user_id nằm trong label",
+      "coverage": [
+        "context/invariant",
+        "assumptions and units",
+        "assess arithmetic and predicates",
+        "strategy/recommended tradeoffs",
+        "review lines and expected bugs",
+        "estimate arithmetic"
+      ],
+      "result": "no_material_mismatch_found",
+      "findings": [],
+      "lessonReferences": [
+        {
+          "title": "Prometheus metric and label naming",
+          "url": "https://prometheus.io/docs/practices/naming/"
+        }
+      ]
+    },
+    {
+      "id": "ops-node-disk-pressure",
+      "group": "infra",
+      "level": "Senior",
+      "title": "Node còn CPU nhưng pod bị Evicted vì ephemeral storage",
+      "coverage": [
+        "context/invariant",
+        "assumptions and units",
+        "assess arithmetic and predicates",
+        "strategy/recommended tradeoffs",
+        "review lines and expected bugs",
+        "estimate arithmetic"
+      ],
+      "result": "findings_reported",
+      "findings": [
+        "Invariant headroom cố định 10 GiB không khớp strategy cấp 24 GiB rồi PASS trên 10 GiB; dùng headroom được cấp."
+      ],
+      "lessonReferences": [
+        {
+          "title": "Kubernetes node-pressure eviction",
+          "url": "https://kubernetes.io/docs/concepts/scheduling-eviction/node-pressure-eviction/"
+        },
+        {
+          "title": "Kubernetes container garbage collection",
+          "url": "https://kubernetes.io/docs/concepts/architecture/garbage-collection/"
+        }
+      ]
+    },
+    {
+      "id": "ops-pdb-drain",
+      "group": "infra",
+      "level": "Senior",
+      "title": "Nâng cấp node bị chặn bởi PDB minAvailable 100%",
+      "coverage": [
+        "context/invariant",
+        "assumptions and units",
+        "assess arithmetic and predicates",
+        "strategy/recommended tradeoffs",
+        "review lines and expected bugs",
+        "estimate arithmetic"
+      ],
+      "result": "findings_reported",
+      "findings": [
+        "maxUnavailable bao gồm pod NotReady có sẵn: budget 1 và một pod NotReady không cho thêm một healthy eviction; budget 2 chỉ còn một lượt."
+      ],
+      "lessonReferences": []
+    },
+    {
+      "id": "ops-pid-exhaustion",
+      "group": "infra",
+      "level": "Middle",
+      "title": "Không tạo được worker dù RAM còn: cạn PID cgroup",
+      "coverage": [
+        "context/invariant",
+        "assumptions and units",
+        "assess arithmetic and predicates",
+        "strategy/recommended tradeoffs",
+        "review lines and expected bugs",
+        "estimate arithmetic"
+      ],
+      "result": "findings_reported",
+      "findings": [
+        "Task demand không phải resident pids.current khi kernel đã chặn fork ở pids.max.",
+        "Số thiếu concurrency tức thời không có đơn vị rejected pages trong 10 giây; cần admission/throughput hoặc đổi nhãn."
+      ],
+      "lessonReferences": [
+        {
+          "title": "cgroup v2 PID controller",
+          "url": "https://docs.kernel.org/admin-guide/cgroup-v2.html"
+        },
+        {
+          "title": "fork(2): EAGAIN",
+          "url": "https://man7.org/linux/man-pages/man2/fork.2.html"
+        }
+      ]
+    },
+    {
+      "id": "ops-region-capacity-drill",
+      "group": "infra",
+      "level": "Senior",
+      "title": "DR có đủ server nhưng dependency không chịu nổi tải chuyển vùng",
+      "coverage": [
+        "context/invariant",
+        "assumptions and units",
+        "assess arithmetic and predicates",
+        "strategy/recommended tradeoffs",
+        "review lines and expected bugs",
+        "estimate arithmetic"
+      ],
+      "result": "no_material_mismatch_found",
+      "findings": [],
+      "lessonReferences": [
+        {
+          "title": "Google SRE: handling overload",
+          "url": "https://sre.google/sre-book/handling-overload/"
+        }
+      ]
+    },
+    {
+      "id": "ops-rollout-capacity",
+      "group": "infra",
+      "level": "Middle",
+      "title": "Rolling update đứng giữa chừng vì không có chỗ cho surge",
+      "coverage": [
+        "context/invariant",
+        "assumptions and units",
+        "assess arithmetic and predicates",
+        "strategy/recommended tradeoffs",
+        "review lines and expected bugs",
+        "estimate arithmetic"
+      ],
+      "result": "no_material_mismatch_found",
+      "findings": [],
+      "lessonReferences": [
+        {
+          "title": "Kubernetes Deployment rolling updates",
+          "url": "https://kubernetes.io/docs/concepts/workloads/controllers/deployment/"
+        }
+      ]
+    },
+    {
+      "id": "ops-secret-rotation",
+      "group": "infra",
+      "level": "Senior",
+      "title": "Secret đã đổi nhưng connection pool vẫn dùng mật khẩu cũ",
+      "coverage": [
+        "context/invariant",
+        "assumptions and units",
+        "assess arithmetic and predicates",
+        "strategy/recommended tradeoffs",
+        "review lines and expected bugs",
+        "estimate arithmetic"
+      ],
+      "result": "findings_reported",
+      "findings": [
+        "Abort rollout ở phút 20 không tự kết thúc overlap ngay khi runtime đã mix v1/v2; cần rollback budget, dual support hoặc hợp đồng overlap cho abort."
+      ],
+      "lessonReferences": [
+        {
+          "title": "Kubernetes Secrets: env and volume updates",
+          "url": "https://kubernetes.io/docs/concepts/configuration/secret/"
+        }
+      ]
+    },
+    {
+      "id": "ops-snat-exhaustion",
+      "group": "infra",
+      "level": "Senior",
+      "title": "Scale thêm pod nhưng gọi đối tác càng timeout: cạn SNAT",
+      "coverage": [
+        "context/invariant",
+        "assumptions and units",
+        "assess arithmetic and predicates",
+        "strategy/recommended tradeoffs",
+        "review lines and expected bugs",
+        "estimate arithmetic"
+      ],
+      "result": "findings_reported",
+      "findings": [
+        "Invariant còn yêu cầu đủ request capacity nhưng assess chỉ tính NAT mappings; giới hạn invariant hoặc thêm latency/concurrency capacity."
+      ],
+      "lessonReferences": []
+    },
+    {
+      "id": "ops-startup-probe-loop",
+      "group": "infra",
+      "level": "Middle",
+      "title": "Pod khởi động 75 giây nhưng bị restart ở giây 30",
+      "coverage": [
+        "context/invariant",
+        "assumptions and units",
+        "assess arithmetic and predicates",
+        "strategy/recommended tradeoffs",
+        "review lines and expected bugs",
+        "estimate arithmetic"
+      ],
+      "result": "findings_reported",
+      "findings": [
+        "Initial delay 120 giây còn thêm failureThreshold x period sau đó, không phải tổng restart budget 120 giây.",
+        "Restart count trong 10 phút bỏ qua CrashLoopBackOff và termination; cần ghi giới hạn mô hình hoặc tính timing thực."
+      ],
+      "lessonReferences": [
+        {
+          "title": "Kubernetes probes lifecycle",
+          "url": "https://kubernetes.io/docs/tasks/configure-pod-container/configure-liveness-readiness-startup-probes/"
+        }
+      ]
+    },
+    {
+      "id": "ops-topology-skew",
+      "group": "infra",
+      "level": "Senior",
+      "title": "Chín pod nhưng bảy pod cùng một zone",
+      "coverage": [
+        "context/invariant",
+        "assumptions and units",
+        "assess arithmetic and predicates",
+        "strategy/recommended tradeoffs",
+        "review lines and expected bugs",
+        "estimate arithmetic"
+      ],
+      "result": "no_material_mismatch_found",
+      "findings": [],
+      "lessonReferences": []
+    },
+    {
+      "id": "ops-trace-sampling",
+      "group": "infra",
+      "level": "Senior",
+      "title": "Giữ trace lỗi mà collector không trở thành nút nghẽn",
+      "coverage": [
+        "context/invariant",
+        "assumptions and units",
+        "assess arithmetic and predicates",
+        "strategy/recommended tradeoffs",
+        "review lines and expected bugs",
+        "estimate arithmetic"
+      ],
+      "result": "findings_reported",
+      "findings": [
+        "Wording tăng 60 giây nên là tăng lên 60 giây để khớp model 30 -> 60."
+      ],
+      "lessonReferences": [
+        {
+          "title": "OpenTelemetry sampling concepts",
+          "url": "https://opentelemetry.io/docs/concepts/sampling/"
+        },
+        {
+          "title": "OpenTelemetry Collector configuration",
+          "url": "https://opentelemetry.io/docs/collector/configuration/"
+        }
+      ]
+    },
+    {
+      "id": "ops-workload-token",
+      "group": "infra",
+      "level": "Senior",
+      "title": "Token service account hết hạn nhưng ứng dụng vẫn cache bản cũ",
+      "coverage": [
+        "context/invariant",
+        "assumptions and units",
+        "assess arithmetic and predicates",
+        "strategy/recommended tradeoffs",
+        "review lines and expected bugs",
+        "estimate arithmetic"
+      ],
+      "result": "no_material_mismatch_found",
+      "findings": [],
+      "lessonReferences": [
+        {
+          "title": "Kubernetes service account projected tokens",
+          "url": "https://kubernetes.io/docs/tasks/configure-pod-container/configure-service-account/"
+        }
+      ]
+    },
+    {
+      "id": "ops-zonal-partition",
+      "group": "infra",
+      "level": "Senior",
+      "title": "Pod vẫn Running nhưng một zone không gọi được dependency",
+      "coverage": [
+        "context/invariant",
+        "assumptions and units",
+        "assess arithmetic and predicates",
+        "strategy/recommended tradeoffs",
+        "review lines and expected bugs",
+        "estimate arithmetic"
+      ],
+      "result": "findings_reported",
+      "findings": [
+        "Strategy retry giữ quảng bá A và vẫn PASS, trái clause invariant không route vào nhóm mất dependency; cần đồng bộ hợp đồng.",
+        "Ngưỡng gateway 1.500 attempts/s trong assess chưa được nêu trong assumptions."
+      ],
+      "lessonReferences": [
+        {
+          "title": "Kubernetes NetworkPolicy behavior",
+          "url": "https://kubernetes.io/docs/concepts/services-networking/network-policies/"
+        },
+        {
+          "title": "Kubernetes readiness probes",
+          "url": "https://kubernetes.io/docs/tasks/configure-pod-container/configure-liveness-readiness-startup-probes/"
+        }
+      ]
+    }
+  ]
+}

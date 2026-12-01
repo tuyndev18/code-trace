@@ -232,7 +232,7 @@ DATA stream=1 | DATA stream=3 | DATA stream=5 | ...   (xen kẽ)
 # HTTP/3: QUIC chạy trên UDP, mỗi stream tự sắp xếp byte của riêng nó
 QUIC Initial = bắt tay transport + TLS 1.3 cùng lúc (1 RTT)
 STREAM id=0 GET /style.css | STREAM id=4 GET /app.js | ...
-# Mất gói chứa dữ liệu stream 0 → chỉ stream 0 chờ, stream khác đi tiếp
+# Ví dụ này: gói mất chỉ chứa stream 0 → stream không thiếu byte vẫn đi tiếp
 `;
 
 const SRC: Record<string, string> = { 'index.html': PAGE, 'wire.txt': WIRE };
@@ -484,11 +484,12 @@ function build(inputs: Record<string, unknown>) {
                 <code>app.js</code>, <code>logo.png</code>, <code>data.json</code> hoàn tất đúng hạn.
               </p>
               <p>
-                Chỉ stream của <code>style.css</code> phải chờ gói gửi lại. Mất gói chỉ ảnh hưởng đúng stream chứa nó.
+                Trong ví dụ, gói mất chỉ chứa <code>style.css</code>, nên chỉ stream đó chờ byte gửi lại. Gói QUIC thật có thể mang nhiều
+                stream; congestion control vẫn dùng chung nên các stream khác cũng có thể chậm đi.
               </p>
             </>,
           );
-          code = at('wire.txt', 'Mất gói chứa');
+          code = at('wire.txt', 'Ví dụ này:');
         } else {
           paras.push(
             <p>
@@ -676,7 +677,7 @@ function View({ frame, inputs }: ViewProps<S>) {
             QUIC: mỗi stream tự sắp xếp,
           </Label>
           <Label x={34} y={236} size={13} tone="muted">
-            gói mất chỉ chặn stream của nó
+            stream không thiếu byte vẫn nhận tiếp
           </Label>
         </>
       )}
@@ -809,7 +810,7 @@ function Explain() {
             <td>HTTP/3 (QUIC)</td>
             <td>Nhiều stream trên 1 kết nối QUIC</td>
             <td>Không</td>
-            <td>Không: chỉ stream bị mất gói phải chờ</td>
+            <td>Không bắt mọi stream chờ cùng một lỗ hổng byte</td>
           </tr>
         </tbody>
       </table>
@@ -828,7 +829,8 @@ function Explain() {
       <h2>HTTP/3: QUIC trên UDP</h2>
       <ul>
         <li>
-          <b>Stream độc lập</b> ở tầng truyền tải: mất gói chỉ chặn stream chứa nó.
+          <b>Stream giữ thứ tự riêng</b>: stream không thiếu byte vẫn có thể giao dữ liệu. Một gói có thể chứa nhiều stream, và chúng vẫn
+          chia sẻ congestion control; ở tầng HTTP/3 còn có thể chờ trạng thái nén header QPACK.
         </li>
         <li>
           <b>Bắt tay 1 RTT</b> cho cả kết nối lẫn mã hoá (TLS 1.3 nằm trong QUIC), 0-RTT khi kết nối lại.
@@ -917,7 +919,8 @@ nghttp -nv https://example.com/`}</code>
         </li>
         <li>
           HTTP/3 cần mở <b>UDP 443</b> trên firewall/security group và quảng cáo bằng <code>Alt-Svc</code> (hoặc bản ghi DNS{' '}
-          <code>HTTPS</code>). Lần đầu trình duyệt vẫn đi HTTP/2, lần sau mới thử HTTP/3.
+          <code>HTTPS</code>). Nếu chỉ biết HTTP/3 qua Alt-Svc thì thường kết nối trước bằng HTTP/2; bản ghi HTTPS/SVCB hoặc thông tin đã
+          cache có thể giúp client thử HTTP/3 ngay.
         </li>
         <li>
           QUIC mã hoá gần hết header truyền tải (kể cả số thứ tự gói, ACK): middlebox không "nhìn trộm" được, nhưng công cụ như tcpdump

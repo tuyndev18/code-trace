@@ -1,4 +1,4 @@
-import type { Lesson, Tone, ViewProps } from '../engine/types';
+import type { CodeFile, Lesson, Tone, ViewProps } from '../engine/types';
 import { recorder, log } from '../engine/recorder';
 import { Box, Label, Stage } from '../viz/primitives';
 
@@ -32,41 +32,169 @@ interface S {
   marks: { a: boolean; b: boolean; sum: boolean };
 }
 
-const CODE = `#include <stdint.h>
-#include <stdio.h>
+const ADD: CodeFile['variants'] = {
+  go: {
+    file: 'add.go',
+    source: `// add.go: mạch cộng 8 bit, từng bit một
+package main
 
-int8_t negate(int8_t x) {
-    return ~x + 1;              // đảo mọi bit rồi cộng 1
+import "fmt"
+
+func negate(x int8) int8 { «negate»
+	return ^x + 1 // đảo mọi bit (Go viết ^x) rồi cộng 1 «invert»
 }
 
-int8_t add8(int8_t a, int8_t b, int *overflow) {
-    uint8_t ua = a, ub = b, sum = 0, carry = 0, c_msb = 0;
-    for (int i = 0; i < 8; i++) {            // cột phải → trái
-        int x = (ua >> i) & 1, y = (ub >> i) & 1;
-        sum |= (x ^ y ^ carry) << i;          // bit tổng
-        if (i == 7) c_msb = carry;            // nhớ VÀO bit dấu
-        carry = (x & y) | (carry & (x ^ y));  // nhớ sang cột sau
+func add8(a, b int8) (int8, bool) {
+	ua, ub := uint8(a), uint8(b) // cùng 8 bit, đọc như số không dấu «widen»
+	var sum, carry, cMsb uint8 «widen»
+	for i := 0; i < 8; i++ { // cột phải → trái «widen»
+		x, y := (ua>>i)&1, (ub>>i)&1 «bit»
+		sum |= (x ^ y ^ carry) << i // bit tổng «bit»
+		if i == 7 { «bit»
+			cMsb = carry // nhớ VÀO bit dấu «bit»
+		} «bit»
+		carry = (x & y) | (carry & (x ^ y)) // nhớ sang cột sau «bit»
+	}
+	// carry ra khỏi bit 7 bị bỏ đi (thanh ghi chỉ có 8 bit) «drop»
+	overflow := cMsb != carry // tràn: nhớ vào ≠ nhớ ra «ovf»
+	return int8(sum), overflow «ret»
+}
+
+func main() {
+	var a, b int8 = A, B // chọn ở tab Inputs «input»
+	s, ovf := add8(a, b)
+	fmt.Printf("%d + %d = %d (overflow=%v)\\n", a, b, s, ovf) «print»
+	fmt.Println(a + b) // Go: int8 quay vòng im lặng, không báo lỗi «print»
+}`,
+  },
+  node: {
+    file: 'add.ts',
+    source: `// add.ts: mạch cộng 8 bit, từng bit một
+// number của JS là float64: 100 + 50 = 150, không bao giờ "tràn 8 bit".
+// Muốn số nguyên cố định phải tự ép: Int8Array, x | 0 (32 bit), BigInt.asIntN(n, x)
+const toInt8 = (n: number) => (n << 24) >> 24; // giữ 8 bit thấp, đọc như số có dấu
+
+function negate(x: number): number { «negate»
+  return toInt8(~x + 1); // đảo mọi bit rồi cộng 1 «invert»
+}
+
+function add8(a: number, b: number): [number, boolean] {
+  const ua = a & 0xff, ub = b & 0xff; // cùng 8 bit, đọc như số không dấu «widen»
+  let sum = 0, carry = 0, cMsb = 0; «widen»
+  for (let i = 0; i < 8; i++) {       // cột phải → trái «widen»
+    const x = (ua >> i) & 1, y = (ub >> i) & 1; «bit»
+    sum |= (x ^ y ^ carry) << i;         // bit tổng «bit»
+    if (i === 7) cMsb = carry;           // nhớ VÀO bit dấu «bit»
+    carry = (x & y) | (carry & (x ^ y)); // nhớ sang cột sau «bit»
+  }
+  // carry ra khỏi bit 7 bị bỏ đi (chỉ giữ 8 bit) «drop»
+  const overflow = cMsb !== carry;    // tràn: nhớ vào ≠ nhớ ra «ovf»
+  return [toInt8(sum), overflow]; «ret»
+}
+
+const a = A, b = B;                   // chọn ở tab Inputs «input»
+const [s, ovf] = add8(a, b);
+console.log(\`\${a} + \${b} = \${s} (overflow=\${ovf})\`); «print»
+console.log(a + b, Int8Array.of(a + b)[0]); // 100 + 50 → 150 và -106 «print»
+console.log((2 ** 31 - 1 + 1) | 0);         // |0 ép về int32: -2147483648 «print»`,
+  },
+  java: {
+    file: 'Add8.java',
+    source: `// Add8.java: mạch cộng 8 bit, từng bit một
+public class Add8 {
+  static byte negate(byte x) { «negate»
+    return (byte) (~x + 1); // đảo mọi bit rồi cộng 1 (tính ở int, ép về byte) «invert»
+  }
+
+  static byte add8(byte a, byte b, boolean[] overflow) {
+    int ua = a & 0xFF, ub = b & 0xFF; // byte có dấu → & 0xFF để đọc không dấu «widen»
+    int sum = 0, carry = 0, cMsb = 0; «widen»
+    for (int i = 0; i < 8; i++) {             // cột phải → trái «widen»
+      int x = (ua >> i) & 1, y = (ub >> i) & 1; «bit»
+      sum |= (x ^ y ^ carry) << i;            // bit tổng «bit»
+      if (i == 7) cMsb = carry;               // nhớ VÀO bit dấu «bit»
+      carry = (x & y) | (carry & (x ^ y));    // nhớ sang cột sau «bit»
     }
-    // carry ra khỏi bit 7 bị bỏ đi (thanh ghi chỉ có 8 bit)
-    *overflow = (c_msb != carry);  // tràn: nhớ vào ≠ nhớ ra
-    return (int8_t)sum;
+    // carry ra khỏi bit 7 bị bỏ đi (thanh ghi chỉ có 8 bit) «drop»
+    overflow[0] = cMsb != carry;  // tràn: nhớ vào ≠ nhớ ra «ovf»
+    return (byte) sum; «ret»
+  }
+
+  public static void main(String[] args) {
+    byte a = A, b = B;            // chọn ở tab Inputs «input»
+    boolean[] ovf = new boolean[1];
+    byte s = add8(a, b, ovf);
+    System.out.printf("%d + %d = %d (overflow=%b)%n", a, b, s, ovf[0]); «print»
+    System.out.println((byte) (a + b)); // byte + byte ra int; ép về byte thì quay vòng im lặng «print»
+    // int/long cũng quay vòng im lặng; Math.addExact(x, y) thì ném ArithmeticException
+  }
+}`,
+  },
+  csharp: {
+    file: 'Add8.cs',
+    source: `// Add8.cs: mạch cộng 8 bit, từng bit một
+static class Add8
+{
+    static sbyte Negate(sbyte x) «negate»
+        => unchecked((sbyte)(~x + 1)); // đảo mọi bit rồi cộng 1 «invert»
+
+    static sbyte Add(sbyte a, sbyte b, out bool overflow)
+    {
+        int ua = a & 0xFF, ub = b & 0xFF; // cùng 8 bit, đọc như số không dấu «widen»
+        int sum = 0, carry = 0, cMsb = 0; «widen»
+        for (int i = 0; i < 8; i++)       // cột phải → trái «widen»
+        {
+            int x = (ua >> i) & 1, y = (ub >> i) & 1; «bit»
+            sum |= (x ^ y ^ carry) << i;          // bit tổng «bit»
+            if (i == 7) cMsb = carry;             // nhớ VÀO bit dấu «bit»
+            carry = (x & y) | (carry & (x ^ y));  // nhớ sang cột sau «bit»
+        }
+        // carry ra khỏi bit 7 bị bỏ đi (thanh ghi chỉ có 8 bit) «drop»
+        overflow = cMsb != carry;  // tràn: nhớ vào ≠ nhớ ra «ovf»
+        return unchecked((sbyte)sum); «ret»
+    }
+
+    public static void Main()
+    {
+        sbyte a = A, b = B;        // chọn ở tab Inputs «input»
+        sbyte s = Add(a, b, out bool ovf);
+        Console.WriteLine($"{a} + {b} = {s} (overflow={ovf})"); «print»
+        Console.WriteLine(unchecked((sbyte)(a + b))); // mặc định: quay vòng im lặng «print»
+        Console.WriteLine(checked((sbyte)(a + b)));   // checked: tràn thì ném OverflowException «print»
+    }
+}`,
+  },
+  rust: {
+    file: 'add8.rs',
+    source: `// add8.rs: mạch cộng 8 bit, từng bit một
+fn negate(x: i8) -> i8 { «negate»
+    (!x).wrapping_add(1) // đảo mọi bit (Rust viết !x) rồi cộng 1 «invert»
 }
 
-int main(void) {
-    int8_t a = A, b = B;           // chọn ở tab Inputs
-    int ovf;
-    int8_t s = add8(a, b, &ovf);
-    printf("%d + %d = %d (overflow=%d)\\n", a, b, s, ovf);
+fn add8(a: i8, b: i8) -> (i8, bool) {
+    let (ua, ub) = (a as u8, b as u8); // cùng 8 bit, đọc như số không dấu «widen»
+    let (mut sum, mut carry, mut c_msb) = (0u8, 0u8, 0u8); «widen»
+    for i in 0..8 {                     // cột phải → trái «widen»
+        let (x, y) = ((ua >> i) & 1, (ub >> i) & 1); «bit»
+        sum |= (x ^ y ^ carry) << i;         // bit tổng «bit»
+        if i == 7 { c_msb = carry; }         // nhớ VÀO bit dấu «bit»
+        carry = (x & y) | (carry & (x ^ y)); // nhớ sang cột sau «bit»
+    }
+    // carry ra khỏi bit 7 bị bỏ đi (thanh ghi chỉ có 8 bit) «drop»
+    let overflow = c_msb != carry; // tràn: nhớ vào ≠ nhớ ra «ovf»
+    (sum as i8, overflow) «ret»
 }
-`;
 
-const lineOf = (src: string) => (needle: string) => {
-  const i = src.split('\n').findIndex((l) => l.includes(needle));
-  if (i < 0) throw new Error(`Không tìm thấy dòng: ${needle}`);
-  return i + 1;
+fn main() {
+    let (a, b): (i8, i8) = (A, B); // chọn ở tab Inputs «input»
+    let (s, ovf) = add8(a, b);
+    println!("{a} + {b} = {s} (overflow={ovf})"); «print»
+    println!("{:?}", a.overflowing_add(b)); // giống add8: (kết quả quay vòng, cờ tràn) «print»
+    // a + b: build debug thì panic "attempt to add with overflow", release thì quay vòng.
+    // a.wrapping_add(b) luôn quay vòng; a.checked_add(b) trả None khi tràn
+}`,
+  },
 };
-const L = lineOf(CODE);
-const F = 'add.c';
 
 const bits8 = (v: number) => ((v + 256) & 255).toString(2).padStart(8, '0');
 const invert = (s: string) =>
@@ -119,7 +247,7 @@ function build(inputs: Record<string, unknown>) {
           </p>
         </>
       ),
-      log: log.app(`a = ${A}, b = ${B} (int8_t)`),
+      log: log.app(`a = ${A}, b = ${B} (int8)`),
     },
     () => {
       s.workTitle = 'Không dấu (unsigned)';
@@ -197,7 +325,7 @@ function build(inputs: Record<string, unknown>) {
               <a href="#/lesson/binary-numbers">Số nhị phân</a>.)
             </p>
           ),
-          code: `${F}:${L('int8_t a = A')}`,
+          code: 'add:@input',
           log: log.app(`${name} = ${v} = ${full}`),
         },
         () => {
@@ -223,7 +351,7 @@ function build(inputs: Record<string, unknown>) {
             {mag === 128 ? ' (128 không vừa trong int8 có dấu, nhưng mẫu bit vẫn viết được.)' : ''}
           </p>
         ),
-        code: `${F}:${L('int8_t negate')}`,
+        code: 'add:@negate',
         log: log.app(`|${name}| = ${mag} = ${magBits}`),
       },
       () => {
@@ -237,14 +365,14 @@ function build(inputs: Record<string, unknown>) {
         note: (
           <>
             <p>
-              Đổi 0 thành 1 và 1 thành 0: <code>{inv}</code>. Thao tác này gọi là bù một (<code>~x</code> trong C/JS).
+              Đổi 0 thành 1 và 1 thành 0: <code>{inv}</code>. Thao tác này gọi là bù một (<code>~x</code> trong C, JS, Java, C#; <code>^x</code> trong Go; <code>!x</code> trong Rust).
             </p>
             <p className="muted">
               Vì sao? x + ~x luôn là <code>11111111</code>, mà trong bù hai <code>11111111</code> = −1. Vậy ~x = −1 − x.
             </p>
           </>
         ),
-        code: `${F}:${L('return ~x + 1')}`,
+        code: 'add:@invert',
         log: log.app(`~${magBits} = ${inv}`),
       },
       () => {
@@ -263,7 +391,7 @@ function build(inputs: Record<string, unknown>) {
             {mag === 128 && <p>Riêng −128: đảo rồi cộng 1 lại ra chính nó, vì +128 không tồn tại trong 8 bit có dấu.</p>}
           </>
         ),
-        code: `${F}:${L('return ~x + 1')}`,
+        code: 'add:@invert',
         log: log.ok(`${name} = ${v} = ${full}`),
       },
       () => {
@@ -293,7 +421,7 @@ function build(inputs: Record<string, unknown>) {
           <p>Bit nhớ vào cột đầu tiên là 0.</p>
         </>
       ),
-      code: `${F}:${L('uint8_t ua')}-${L('for (int i')}`,
+      code: 'add:@widen',
       log: log.app(`add8(${aBits}, ${bBits})`),
     },
     () => {
@@ -327,7 +455,7 @@ function build(inputs: Record<string, unknown>) {
             {i === 7 ? ' Đây là cột bit dấu, nhưng mạch cộng xử lý nó y như mọi cột khác.' : ''}
           </p>
         ),
-        code: `${F}:${L('int x = (ua')}-${L('carry = (x & y)')}`,
+        code: 'add:@bit',
         log: log.app(`bit${i}: ${x}+${y}+${cin} → ${bit}, carry ${cout}`),
       },
       () => {
@@ -359,7 +487,7 @@ function build(inputs: Record<string, unknown>) {
       ) : (
         <p>Cột 7 không sinh bit nhớ. Kết quả 8 bit nằm trọn trong thanh ghi.</p>
       ),
-      code: `${F}:${L('carry ra khỏi bit 7')}`,
+      code: 'add:@drop',
       log: carry ? log.os('carry out = 1 → bỏ') : log.os('carry out = 0'),
     },
     () => {
@@ -389,7 +517,7 @@ function build(inputs: Record<string, unknown>) {
           {overflow && <p>Nhưng {A} + ({B}) phải bằng {trueSum}, không phải {res}. Có gì đó sai…</p>}
         </>
       ),
-      code: `${F}:${L('return (int8_t)sum')}`,
+      code: 'add:@ret',
       log: overflow ? log.warn(`kết quả = ${res}, đúng ra = ${trueSum}`) : log.ok(`${A} + (${B}) = ${res}`),
     },
     () => {
@@ -412,7 +540,7 @@ function build(inputs: Record<string, unknown>) {
             khác: cộng hai số cùng dấu mà ra kết quả khác dấu. CPU bật cờ <code>OF</code> (overflow flag) để chương trình biết.
           </p>
           <p>
-            Nhưng phần lớn ngôn ngữ <b>không</b> nhìn cờ này: Java, Go quay vòng im lặng, C coi là undefined behavior. Bộ đếm, số dư
+            Nhưng phần lớn ngôn ngữ <b>không</b> nhìn cờ này: Go, Java, C# quay vòng im lặng; Rust bản release cũng vậy (bản debug thì panic); C coi là undefined behavior. Bộ đếm, số dư
             hay ID có thể âm mà không ai báo lỗi.
           </p>
         </>
@@ -427,7 +555,7 @@ function build(inputs: Record<string, unknown>) {
           </p>
         </>
       ),
-      code: `${F}:${L('*overflow')}`,
+      code: 'add:@ovf',
       log: overflow ? log.warn(`OVERFLOW: nhớ vào ${cMsb} ≠ nhớ ra ${carry}`) : log.ok(`không tràn (nhớ vào ${cMsb} = nhớ ra ${carry})`),
     },
     () => {
@@ -460,7 +588,7 @@ function build(inputs: Record<string, unknown>) {
           </p>
         </>
       ),
-      code: `${F}:${L('printf')}`,
+      code: 'add:@print',
       log: log.ok(`${A} + (${B}) → ${res}${overflow ? ' (overflow)' : ''}`),
     },
     () => {
@@ -582,7 +710,7 @@ function View({ frame }: ViewProps<S>) {
   return (
     <Stage label="Cộng hai số bù hai 8 bit">
       <Label x={20} y={30} size={18} weight={700}>
-        int8_t: 8 bit có dấu
+        int8: 8 bit có dấu
       </Label>
 
       {/* trọng số */}
@@ -861,7 +989,7 @@ const lesson: Lesson<S> = {
   title: 'Số âm: bù hai (two’s complement)',
   short: 'Bù hai',
   summary: 'Biểu diễn số âm sao cho phép cộng vẫn dùng chung mạch. Xem tràn số (overflow) xảy ra thế nào.',
-  code: [{ name: 'add.c', lang: 'c', source: CODE, caption: 'Mạch cộng 8 bit viết bằng C, từng bit một' }],
+  code: [{ name: 'add', lang: 'go', source: '', variants: ADD, caption: 'Mạch cộng 8 bit, từng bit một' }],
   inputs: [
     { key: 'a', label: 'a (−128 … 127)', type: 'range', min: -128, max: 127 },
     { key: 'b', label: 'b (−128 … 127)', type: 'range', min: -128, max: 127, hint: 'Thử a=100, b=50 để thấy overflow' },

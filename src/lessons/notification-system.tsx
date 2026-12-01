@@ -25,6 +25,29 @@ templates(type, channel, locale, title, body)     -- order_shipped/push/vi
 notification_log(id, user_id, type, channel, status, attempts,
                  provider_msg_id, created_at)     -- chia theo ngày, TTL 90 ngày
 -- status: queued → sent → delivered → opened  |  retrying → failed (DLQ)
+
+-- SQL triển khai inbox/outbox (PostgreSQL); event_id do producer cấp, ổn định khi retry.
+CREATE TABLE notification_inbox (
+  event_id text, user_id text, payload jsonb NOT NULL,
+  status text NOT NULL DEFAULT 'pending', run_at timestamptz NOT NULL DEFAULT now(),
+  PRIMARY KEY (event_id, user_id)
+);
+CREATE TABLE notification_outbox (
+  job_id text PRIMARY KEY, topic text NOT NULL, payload jsonb NOT NULL, published_at timestamptz
+);
+-- inboxSQL / INBOX_SQL: autocommit xong trước khi commit offset Kafka
+INSERT INTO notification_inbox(event_id,user_id,payload) VALUES ($1,$2,$3)
+ON CONFLICT (event_id,user_id) DO NOTHING;
+-- pickPendingInbox: chạy bên trong transaction router
+SELECT * FROM notification_inbox WHERE status='pending' AND run_at<=now()
+ORDER BY run_at LIMIT 1 FOR UPDATE SKIP LOCKED;
+-- insertLogAndOutbox: notification_log.id là job_id tất định; thêm device ID khi cần
+INSERT INTO notification_log(id,user_id,type,channel,status,attempts)
+VALUES ($1,$2,$3,$4,'queued',0) ON CONFLICT (id) DO NOTHING;
+INSERT INTO notification_outbox(job_id,topic,payload) VALUES ($1,$2,$3)
+ON CONFLICT (job_id) DO NOTHING;
+-- markInboxRouted cùng transaction với log/outbox và bộ đếm quota
+UPDATE notification_inbox SET status='routed' WHERE event_id=$1 AND user_id=$2;
 `;
 
 const EST: CodeFile['variants'] = {
@@ -50,7 +73,7 @@ func main() {
 
 	logPerDay := perDay * 500                 // 500 B/bản ghi ≈ 25 GB/ngày «cost»
 	log90d := logPerDay * 90                  // ≈ 2.3 TB, TTL 90 ngày «cost»
-	dedupeRAM := perDay * 100                 // key chống trùng sống 24h ≈ 5 GB «cost»
+	dedupeRAM := perDay * 100                 // metadata inbox ≈ 5 GB/ngày, chưa tính index/payload «cost»
 	fmt.Println(avgQPS, push, email, workers, smsCost, log90d, dedupeRAM)
 }
 `,
@@ -72,7 +95,7 @@ const smsCost = smsPerDay * 0.01;           // ≈ $10,000/ngày → chỉ cho O
 
 const logPerDay = perDay * 500;             // 500 B/bản ghi ≈ 25 GB/ngày «cost»
 const log90d = logPerDay * 90;              // ≈ 2.3 TB, TTL 90 ngày «cost»
-const dedupeRam = perDay * 100;             // key chống trùng sống 24h ≈ 5 GB «cost»
+const dedupeRam = perDay * 100;             // metadata inbox ≈ 5 GB/ngày, chưa tính index/payload «cost»
 console.log({ avgQps, push, email, workers, smsCost, log90d, dedupeRam });
 `,
   },
@@ -95,7 +118,7 @@ public class Estimate {
 
     double logPerDay = perDay * 500;          // 500 B/bản ghi ≈ 25 GB/ngày «cost»
     double log90d = logPerDay * 90;           // ≈ 2.3 TB, TTL 90 ngày «cost»
-    double dedupeRam = perDay * 100;          // key chống trùng sống 24h ≈ 5 GB «cost»
+    double dedupeRam = perDay * 100;          // metadata inbox ≈ 5 GB/ngày, chưa tính index/payload «cost»
     System.out.printf("%.0f/s %.0f worker $%.0f %.1e %.1e%n", avgQps, workers, smsCost, log90d, dedupeRam);
   }
 }
@@ -118,7 +141,7 @@ double smsCost = smsPerDay * 0.01;          // ≈ $10,000/ngày → chỉ cho O
 
 double logPerDay = perDay * 500;            // 500 B/bản ghi ≈ 25 GB/ngày «cost»
 double log90d = logPerDay * 90;             // ≈ 2.3 TB, TTL 90 ngày «cost»
-double dedupeRam = perDay * 100;            // key chống trùng sống 24h ≈ 5 GB «cost»
+double dedupeRam = perDay * 100;            // metadata inbox ≈ 5 GB/ngày, chưa tính index/payload «cost»
 Console.WriteLine($"{avgQps:N0}/s, push {push:P0}, {workers:N0} worker, {smsCost:C0}, {log90d:E1} B, {dedupeRam:E1} B");
 `,
   },
@@ -140,7 +163,7 @@ fn main() {
 
     let log_per_day = per_day * 500.0;        // 500 B/bản ghi ≈ 25 GB/ngày «cost»
     let log_90d = log_per_day * 90.0;         // ≈ 2.3 TB, TTL 90 ngày «cost»
-    let dedupe_ram = per_day * 100.0;         // key chống trùng sống 24h ≈ 5 GB «cost»
+    let dedupe_ram = per_day * 100.0;         // metadata inbox ≈ 5 GB/ngày, chưa tính index/payload «cost»
     println!("{avg_qps:.0}/s {push} {email} {workers:.0} {sms_cost:.0} {log_90d:.1e} {dedupe_ram:.1e}");
 }
 `,
@@ -150,38 +173,31 @@ fn main() {
 const NOTIFY: CodeFile['variants'] = {
   go: {
     file: 'notify.go',
-    source: `// notify.go: Notification service, đọc topic "events" (kafka-go + go-redis)
-func (s *Svc) Run(ctx context.Context) {
-	for { «consume»
-		m, _ := s.events.FetchMessage(ctx)          // đọc, CHƯA commit offset «consume»
-		ev := decode(m)
-		key := ev.Type + ":" + ev.EntityID           // order.shipped:8812 «dedupe»
-		fresh, _ := s.rdb.SetNX(ctx, "dd:"+key, 1, 24*time.Hour).Result() «dedupe,setnx»
-		if !fresh {                                  // trùng → bỏ, vẫn commit «dup»
-			s.events.CommitMessages(ctx, m) «dup»
-			continue
-		}
-
-		prefs, _ := s.userDB.Prefs(ctx, ev.UserID)   // kênh nào được bật? «prefs,pref»
-		channels := filter(route(ev.Type), func(c string) bool { return prefs[c].Enabled }) «pref»
-		if inQuietHours(prefs) && ev.Priority != "high" { «pref»
-			s.delay(ctx, ev)
-			continue
-		}
-
-		n, _ := s.rdb.Incr(ctx, "rl:"+ev.UserID+":"+today()).Result() «limit»
-		if n > limits[ev.Category] {                 // vượt hạn mức → không gửi «limit»
-			channels = nil
-		}
-
-		for _, ch := range channels { «fan»
-			msg := render(s.templates.Get(ev.Type, ch, prefs.Locale), ev.Data) «fan»
-			id, _ := s.log.Insert(ctx, ev.UserID, ch, "queued") «fan»
-			s.produce(ctx, ch+"-queue", Job{ID: id, To: ev.UserID, Msg: msg}) «fan,enqueue»
-		}
-		s.events.CommitMessages(ctx, m)              // commit SAU khi đã xếp hàng «fan»
-	}
+    source: `// notify.go: inbox durable trước commit Kafka; router chạy độc lập, pgx
+func (s *Svc) Accept(ctx context.Context, m kafka.Message) error { «consume»
+  ev := decode(m) // event_id ổn định do producer cấp, scope theo người nhận
+  _, err := s.db.Exec(ctx, inboxSQL, ev.ID, ev.UserID, ev) // INSERT ... ON CONFLICT DO NOTHING «dedupe,setnx,dup»
+  if err != nil { return err } // chưa lưu: KHÔNG commit Kafka
+  return s.events.CommitMessages(ctx, m) // crash sau INSERT: bản giao lại vẫn có inbox pending
 }
+
+// Gọi lặp trong background; transaction giữ lock chỉ lúc dựng job, không gọi provider.
+func (s *Svc) RouteNext(ctx context.Context) error {
+  return pgx.BeginFunc(ctx, s.db, func(tx pgx.Tx) error {
+    ev, err := pickPendingInbox(ctx, tx) // SELECT ... FOR UPDATE SKIP LOCKED, run_at <= now()
+    if errors.Is(err, pgx.ErrNoRows) { return nil }; if err != nil { return err }
+    prefs, err := prefsInTx(ctx, tx, ev.UserID); if err != nil { return err } «prefs,pref»
+    if inQuietHours(prefs) && ev.Priority != "high" { return deferInbox(ctx, tx, ev, nextAllowed(prefs)) } «pref»
+    allowed, err := takeQuotaInTx(ctx, tx, ev); if err != nil { return err } // bộ đếm cùng transaction «limit»
+    if allowed { for _, ch := range enabledChannels(ev, prefs) { «fan»
+      id := ev.ID + ":" + ev.UserID + ":" + ch // thêm device ID nếu fan-out nhiều thiết bị «fan»
+      job := renderJob(id, ev, ch, prefs)
+      if err := insertLogAndOutbox(ctx, tx, job); err != nil { return err } // UNIQUE job_id, hai INSERT cùng tx «fan,enqueue»
+    } }
+    return markInboxRouted(ctx, tx, ev) // cùng COMMIT với log/outbox/quota; lỗi -> rollback toàn bộ
+  })
+}
+// Relay outbox: publish có broker confirm rồi mark published; có thể publish trùng.
 
 // push-worker (email-worker, sms-worker cùng khuôn) «workerhead»
 func (w *PushWorker) Run(ctx context.Context) {
@@ -208,29 +224,28 @@ func (w *PushWorker) Run(ctx context.Context) {
   },
   node: {
     file: 'notify.ts',
-    source: `// notify.ts: Notification service, đọc topic "events" (kafkajs + ioredis)
+    source: `// notify.ts: KafkaJS + pg-promise; accept và router là hai vòng lặp độc lập
 await consumer.run({ autoCommit: false, eachMessage: async ({ topic, partition, message }) => { «consume»
   const ev: Event = JSON.parse(message.value!.toString());
-  const commit = () => consumer.commitOffsets([{ topic, partition, offset: String(BigInt(message.offset) + 1n) }]);
-  const key = ev.type + ":" + ev.entityId;              // order.shipped:8812 «dedupe»
-  const fresh = await redis.set("dd:" + key, 1, "EX", 86400, "NX"); «dedupe,setnx»
-  if (!fresh) return commit();                          // trùng → bỏ, vẫn commit «dup»
+  await db.none(INBOX_SQL, [ev.id, ev.userId, ev]); // INSERT ... ON CONFLICT DO NOTHING «dedupe,setnx,dup»
+  await consumer.commitOffsets([{ topic, partition, offset: String(BigInt(message.offset) + 1n) }]);
+} }); // DB lỗi -> throw; offset chưa commit, event sẽ được giao lại
 
-  const prefs = await userDb.prefs(ev.userId);          // kênh nào được bật? «prefs,pref»
-  let channels = route(ev.type).filter((c) => prefs[c].enabled); «pref»
-  if (inQuietHours(prefs) && ev.priority !== "high") return delay(ev); «pref»
-
-  const n = await redis.incr("rl:" + ev.userId + ":" + today()); «limit»
-  if (n > LIMIT[ev.category]) channels = [];            // vượt hạn mức → không gửi «limit»
-
-  for (const ch of channels) { «fan»
-    const msg = render(templates.get(ev.type, ch, prefs.locale), ev.data); «fan»
-    const id = await log.insert({ user: ev.userId, ch, status: "queued" }); «fan»
-    const job = { id, to: ev.userId, msg, attempts: 0 }; «fan»
-    await producer.send({ topic: ch + "-queue", messages: [{ value: JSON.stringify(job) }] }); «fan,enqueue»
-  }
-  await commit();                                       // commit SAU khi đã xếp hàng «fan»
-} });
+async function routeNext() {
+  await db.tx(async tx => {
+    const ev = await pickPendingInbox(tx); // SELECT ... FOR UPDATE SKIP LOCKED, run_at <= now()
+    if (!ev) return;
+    const prefs = await prefsInTx(tx, ev.userId); «prefs,pref»
+    if (inQuietHours(prefs) && ev.priority !== "high") return deferInbox(tx, ev, nextAllowed(prefs)); «pref»
+    const allowed = await takeQuotaInTx(tx, ev); // bộ đếm cùng transaction, retry không tính lại «limit»
+    if (allowed) for (const ch of enabledChannels(ev, prefs)) { «fan»
+      const id = [ev.id, ev.userId, ch].join(":"); // thêm device ID nếu có nhiều thiết bị «fan»
+      await insertLogAndOutbox(tx, renderJob(id, ev, ch, prefs)); // UNIQUE job_id; không publish ở đây «fan,enqueue»
+    }
+    await markInboxRouted(tx, ev); // COMMIT inbox/log/outbox/quota cùng nhau
+  });
+}
+// Relay outbox publish có broker confirm, sau đó mark published; consumer phải chịu trùng.
 
 // push-worker.ts (email-worker, sms-worker cùng khuôn) «workerhead»
 await pushConsumer.run({ eachMessage: async ({ message }) => { «pull»
@@ -251,27 +266,28 @@ await pushConsumer.run({ eachMessage: async ({ message }) => { «pull»
   },
   java: {
     file: 'NotificationService.java',
-    source: `// NotificationService.java: đọc topic "events" (spring-kafka, ack thủ công)
+    source: `// NotificationService.java: Spring Kafka MANUAL ack + JdbcTemplate
 @KafkaListener(topics = "events") «consume»
-void onEvent(Event ev, Acknowledgment ack) { «consume»
-  String key = ev.type() + ":" + ev.entityId();          // order.shipped:8812 «dedupe»
-  Boolean fresh = redis.opsForValue().setIfAbsent("dd:" + key, "1", Duration.ofDays(1)); «dedupe,setnx»
-  if (!Boolean.TRUE.equals(fresh)) { ack.acknowledge(); return; } // trùng → bỏ, vẫn commit «dup»
-
-  Prefs prefs = userDb.prefs(ev.userId());               // kênh nào được bật? «prefs,pref»
-  List<String> channels = route(ev.type()).stream().filter(prefs::enabled).toList(); «pref»
-  if (inQuietHours(prefs) && !"high".equals(ev.priority())) { delay(ev); return; } «pref»
-
-  long n = redis.opsForValue().increment("rl:" + ev.userId() + ":" + today()); «limit»
-  if (n > LIMIT.get(ev.category())) channels = List.of(); // vượt hạn mức → không gửi «limit»
-
-  for (String ch : channels) { «fan»
-    String msg = render(templates.get(ev.type(), ch, prefs.locale()), ev.data()); «fan»
-    long id = notificationLog.insert(ev.userId(), ch, "queued"); «fan»
-    kafka.send(ch + "-queue", new Job(id, ev.userId(), msg, 0)); «fan,enqueue»
-  }
-  ack.acknowledge();                                     // commit SAU khi đã xếp hàng «fan»
+void onEvent(Event ev, Acknowledgment ack) {
+  jdbc.update(INBOX_SQL, ev.id(), ev.userId(), toJson(ev)); // INSERT ... ON CONFLICT DO NOTHING «dedupe,setnx,dup»
+  ack.acknowledge(); // chỉ sau autocommit inbox; DB lỗi thì listener ném exception
 }
+
+// Method được gọi qua Spring proxy bởi scheduler riêng; không self-invocation.
+@Transactional
+public void routeNext() {
+  Event ev = pickPendingInbox(); // FOR UPDATE SKIP LOCKED, run_at <= now(), cùng transaction
+  if (ev == null) return;
+  Prefs prefs = prefsInTx(ev.userId()); «prefs,pref»
+  if (inQuietHours(prefs) && !"high".equals(ev.priority())) { deferInbox(ev, nextAllowed(prefs)); return; } «pref»
+  boolean allowed = takeQuotaInTx(ev); // bộ đếm cùng transaction «limit»
+  if (allowed) for (String ch : enabledChannels(ev, prefs)) { «fan»
+    String id = ev.id() + ":" + ev.userId() + ":" + ch; // thêm device ID khi cần «fan»
+    insertLogAndOutbox(renderJob(id, ev, ch, prefs)); // UNIQUE job_id; cùng transaction «fan,enqueue»
+  }
+  markInboxRouted(ev); // rollback log/outbox/quota nếu bất kỳ bước nào lỗi
+}
+// Relay outbox chờ broker confirm trước khi mark published; không dựa vào Redis dedup.
 
 // PushWorker.java (EmailWorker, SmsWorker cùng khuôn) «workerhead»
 @KafkaListener(topics = "push-queue") «pull»
@@ -292,30 +308,29 @@ void onJob(Job job) {
   },
   csharp: {
     file: 'NotificationService.cs',
-    source: `// NotificationService.cs: đọc topic "events" (Confluent.Kafka, EnableAutoCommit = false)
-while (!ct.IsCancellationRequested) «consume»
-{
-    var cr = consumer.Consume(ct);                       // đọc, CHƯA commit offset «consume»
+    source: `// NotificationService.cs: Confluent.Kafka EnableAutoCommit=false; Npgsql/Dapper
+while (!ct.IsCancellationRequested) { «consume»
+    var cr = consumer.Consume(ct);
     var ev = cr.Message.Value;
-    var key = $"{ev.Type}:{ev.EntityId}";                // order.shipped:8812 «dedupe»
-    var fresh = await db.StringSetAsync($"dd:{key}", 1, TimeSpan.FromDays(1), When.NotExists); «dedupe,setnx»
-    if (!fresh) { consumer.Commit(cr); continue; }       // trùng → bỏ, vẫn commit «dup»
-
-    var prefs = await userDb.PrefsAsync(ev.UserId);      // kênh nào được bật? «prefs,pref»
-    var channels = Route(ev.Type).Where(c => prefs[c].Enabled).ToList(); «pref»
-    if (InQuietHours(prefs) && ev.Priority != "high") { await DelayAsync(ev); continue; } «pref»
-
-    var n = await db.StringIncrementAsync($"rl:{ev.UserId}:{Today()}"); «limit»
-    if (n > Limit[ev.Category]) channels.Clear();       // vượt hạn mức → không gửi «limit»
-
-    foreach (var ch in channels) «fan»
-    {
-        var msg = Render(templates.Get(ev.Type, ch, prefs.Locale), ev.Data); «fan»
-        var id = await log.InsertAsync(ev.UserId, ch, "queued"); «fan»
-        await producer.ProduceAsync(ch + "-queue", new() { Value = new Job(id, ev.UserId, msg, 0) }); «fan,enqueue»
-    }
-    consumer.Commit(cr);                                 // commit SAU khi đã xếp hàng «fan»
+    await sql.ExecuteAsync(InboxSql, new { ev.Id, ev.UserId, Payload = JsonSerializer.Serialize(ev) }); // autocommit «dedupe,setnx,dup»
+    consumer.Commit(cr); // chỉ sau inbox durable; lỗi -> dừng/retry, không commit offset cao hơn
 }
+
+async Task RouteNext(NpgsqlConnection sql) {
+    await using var tx = await sql.BeginTransactionAsync();
+    var ev = await PickPendingInbox(sql, tx); // FOR UPDATE SKIP LOCKED, run_at <= now()
+    if (ev is null) return;
+    var prefs = await PrefsInTx(sql, tx, ev.UserId); «prefs,pref»
+    if (InQuietHours(prefs) && ev.Priority != "high") { await DeferInbox(sql, tx, ev, NextAllowed(prefs)); await tx.CommitAsync(); return; } «pref»
+    var allowed = await TakeQuotaInTx(sql, tx, ev); // cùng transaction «limit»
+    if (allowed) foreach (var ch in EnabledChannels(ev, prefs)) { «fan»
+        var id = $"{ev.Id}:{ev.UserId}:{ch}"; // thêm device ID khi fan-out nhiều thiết bị «fan»
+        await InsertLogAndOutbox(sql, tx, RenderJob(id, ev, ch, prefs)); // UNIQUE job_id «fan,enqueue»
+    }
+    await MarkInboxRouted(sql, tx, ev);
+    await tx.CommitAsync(); // inbox/log/outbox/quota cùng commit
+}
+// Relay outbox publish có broker confirm rồi mark published; có thể publish trùng.
 
 // PushWorker.cs (EmailWorker, SmsWorker cùng khuôn) «workerhead»
 while (!ct.IsCancellationRequested) «pull»
@@ -338,30 +353,30 @@ while (!ct.IsCancellationRequested) «pull»
   },
   rust: {
     file: 'notify.rs',
-    source: `// notify.rs: Notification service, đọc topic "events" (rdkafka + redis-rs)
+    source: `// notify.rs: rdkafka auto commit tắt + sqlx
 loop { «consume»
-    let m = consumer.recv().await?;                      // đọc, CHƯA commit offset «consume»
+    let m = consumer.recv().await?;
     let ev: Event = serde_json::from_slice(m.payload().unwrap_or_default())?;
-    let key = format!("{}:{}", ev.kind, ev.entity_id);   // order.shipped:8812 «dedupe»
-    let fresh: Option<String> = redis::cmd("SET").arg(format!("dd:{key}")).arg(1) «dedupe,setnx»
-        .arg("NX").arg("EX").arg(86400).query_async(&mut con).await?; «dedupe,setnx»
-    if fresh.is_none() { consumer.commit_message(&m, CommitMode::Async)?; continue; } // trùng → bỏ, vẫn commit «dup»
-
-    let prefs = user_db.prefs(&ev.user_id).await?;       // kênh nào được bật? «prefs,pref»
-    let mut channels: Vec<_> = route(&ev.kind).into_iter().filter(|c| prefs[c].enabled).collect(); «pref»
-    if in_quiet_hours(&prefs) && ev.priority != "high" { delay(&ev).await?; continue; } «pref»
-
-    let n: u32 = con.incr(format!("rl:{}:{}", ev.user_id, today()), 1).await?; «limit»
-    if n > limit(&ev.category) { channels.clear(); }     // vượt hạn mức → không gửi «limit»
-
-    for ch in channels { «fan»
-        let msg = render(templates.get(&ev.kind, ch, &prefs.locale), &ev.data); «fan»
-        let id = log.insert(&ev.user_id, ch, "queued").await?; «fan»
-        let job = Job { id, to: ev.user_id.clone(), msg, attempts: 0 }; «fan»
-        produce(&producer, &format!("{ch}-queue"), &job).await?; «fan,enqueue»
-    }
-    consumer.commit_message(&m, CommitMode::Async)?;     // commit SAU khi đã xếp hàng «fan»
+    sqlx::query(INBOX_SQL).bind(&ev.id).bind(&ev.user_id).bind(sqlx::types::Json(&ev)).execute(&db).await?; «dedupe,setnx,dup»
+    consumer.commit_message(&m, CommitMode::Sync)?; // chỉ sau inbox durable
 }
+
+async fn route_next(db: &PgPool) -> anyhow::Result<()> {
+    let mut tx = db.begin().await?;
+    let Some(ev) = pick_pending_inbox(&mut tx).await? else { return Ok(()) }; // FOR UPDATE SKIP LOCKED, run_at <= now()
+    let prefs = prefs_in_tx(&mut tx, &ev.user_id).await?; «prefs,pref»
+    if in_quiet_hours(&prefs) && ev.priority != "high" { «pref»
+        defer_inbox(&mut tx, &ev, next_allowed(&prefs)).await?; tx.commit().await?; return Ok(());
+    }
+    let allowed = take_quota_in_tx(&mut tx, &ev).await?; // bộ đếm cùng transaction «limit»
+    if allowed { for ch in enabled_channels(&ev, &prefs) { «fan»
+        let id = format!("{}:{}:{}", ev.id, ev.user_id, ch); // thêm device ID khi cần «fan»
+        insert_log_and_outbox(&mut tx, render_job(id, &ev, ch, &prefs)).await?; // UNIQUE job_id «fan,enqueue»
+    } }
+    mark_inbox_routed(&mut tx, &ev).await?;
+    tx.commit().await?; Ok(()) // log/outbox/quota/inbox cùng transaction
+}
+// Relay outbox chờ broker confirm rồi mark published; publish lại có thể trùng.
 
 // push_worker.rs (email_worker, sms_worker cùng khuôn) «workerhead»
 while let Ok(m) = push_consumer.recv().await { «pull»
@@ -423,7 +438,7 @@ const EST_ROWS = [
   { what: 'Đợt campaign', calc: '20 triệu push / 600 s', val: `≈ ${qps(E.camp)}/s (×${Math.round(E.camp / E.avg)})`, so: `Queue hấp thụ đỉnh; ~${E.workers} worker; tin giao dịch không được chờ sau` },
   { what: 'Chi phí SMS', calc: '1 triệu × $0.01', val: `≈ $${Math.round(E.smsCost).toLocaleString('en-US')}/ngày`, so: 'SMS chỉ cho OTP/bảo mật; rate limit chặt' },
   { what: 'Log 90 ngày', calc: '50 triệu × 500 B × 90', val: `≈ ${(E.log90 / 1e12).toFixed(1)} TB`, so: 'Kho ghi nhiều (Cassandra), chia theo ngày, TTL' },
-  { what: 'Key chống trùng', calc: '50 triệu × 100 B, sống 24h', val: `≈ ${Math.round(E.dedupe / 1e9)} GB RAM`, so: 'Vừa Redis; hết hạn tự dọn' },
+  { what: 'Metadata inbox', calc: '50 triệu × 100 B/ngày, chưa tính payload/index', val: `≈ ${Math.round(E.dedupe / 1e9)} GB/ngày`, so: 'Lưu DB; retention theo cửa sổ replay' },
 ];
 
 /* ---------------- Mô hình ---------------- */
@@ -637,7 +652,7 @@ function build(inputs: Record<string, unknown>) {
         <p>
           1 triệu SMS × ~$0.01 = <b>~${Math.round(E.smsCost).toLocaleString('en-US')}/ngày</b>: SMS chỉ dành cho OTP và cảnh báo bảo mật, và
           một bug gửi trùng ở kênh này tốn tiền thật. Log trạng thái ~{(E.log90 / 1e12).toFixed(1)} TB cho 90 ngày, ghi nhiều đọc ít: hợp với
-          Cassandra hoặc bảng chia theo ngày. Key chống trùng sống 24 giờ chỉ ~{Math.round(E.dedupe / 1e9)} GB Redis.
+          Cassandra hoặc bảng chia theo ngày. Metadata inbox giả định 100 B/sự kiện thêm khoảng {Math.round(E.dedupe / 1e9)} GB/ngày, chưa tính payload và index. Dọn theo cửa sổ replay đã công bố; không xoá dòng pending theo TTL mù quáng.
         </p>
       ),
       code: 'estimate:@cost',
@@ -718,16 +733,14 @@ function build(inputs: Record<string, unknown>) {
 
   r.step(
     {
-      title: 'Thêm Redis (chống trùng, rate limit) và User DB',
+      title: 'Thêm inbox, outbox, quota và User DB',
       note: (
         <p>
-          Redis giữ hai thứ cần nhanh và có hạn: key chống trùng (TTL 24h) và bộ đếm rate limit theo người dùng/ngày (bài{' '}
-          <a href="#/lesson/rate-limiting">Rate limiting</a>). User DB giữ tuỳ chọn, token thiết bị và template, được cache vì đọc ở mọi thông
-          báo.
+          Inbox giữ sự kiện chưa định tuyến; router ghi notification_log, outbox và quota trong một transaction. User DB giữ tuỳ chọn, token thiết bị và template. Redis có thể hỗ trợ cache hoặc giới hạn tải sơ bộ, nhưng không thay thế bản ghi công việc bền vững. Quota theo loại/ngày được tính đúng một lần khi router commit.
         </p>
       ),
       code: 'notify:@setnx,@prefs',
-      log: log.app('+ Redis (dd:*, rl:*) + User DB'),
+      log: log.app('+ DB inbox/outbox/quota + User DB'),
     },
     () => {
       s.shown.push('redis', 'prefs');
@@ -785,7 +798,7 @@ function build(inputs: Record<string, unknown>) {
       title: 'Đơn #8812 được giao cho đơn vị vận chuyển',
       note: (
         <p>
-          Order service cập nhật đơn và phát sự kiện <code>{'{type: "order.shipped", entityId: 8812, userId: "lan"}'}</code> vào topic{' '}
+          Order service cập nhật đơn và phát sự kiện <code>{'{id: "evt-8812-shipped-1", type: "order.shipped", entityId: 8812, userId: "lan"}'}</code> qua transactional outbox vào topic{' '}
           <code>events</code>. Việc của nó kết thúc ở đây, kể cả khi APNs đang sập.
         </p>
       ),
@@ -802,31 +815,29 @@ function build(inputs: Record<string, unknown>) {
 
   r.step(
     {
-      title: 'Chống trùng: SET dd:order.shipped:8812 NX',
+      title: 'Ghi inbox bền vững trước khi commit Kafka',
       note: (
         <>
           <p>
-            Notification service dựng key từ <b>sự kiện</b>: <code>order.shipped:8812</code>. Lệnh <code>SET … NX EX 86400</code> chỉ thành
-            công nếu key chưa tồn tại, và là thao tác <b>nguyên tử</b>: hai consumer chạy song song cũng chỉ một người thắng. Lần đầu: thành
-            công, đi tiếp.
+            Producer cấp event_id ổn định, ví dụ <code>evt-8812-shipped-1</code>. Consumer INSERT inbox với khoá chính <code>(event_id,user_id)</code> rồi mới commit Kafka. Bản giao lại không tạo thêm inbox; nếu router chưa xong, dòng pending vẫn còn để xử lý. Không dùng type + entityId cho mọi lần cập nhật vì có thể gộp nhầm các sự kiện khác nhau.
           </p>
           <p className="muted">
-            Đừng dùng "GET xem có chưa rồi SET": khoảng hở giữa hai lệnh đủ để hai bản trùng cùng lọt qua.
+            Redis SET NX rồi enqueue là hai hệ thống khác nhau: crash sau SET sẽ khiến lần giao lại bị bỏ qua dù chưa có job nào. Inbox bền vững giữ được việc chưa hoàn tất.
           </p>
         </>
       ),
       code: 'notify:@dedupe',
-      log: log.ok('SET dd:order.shipped:8812 1 NX EX 86400 → OK (lần đầu)'),
+      log: log.ok('INSERT inbox(evt-8812-shipped-1, lan, pending) → COMMIT; commit Kafka offset'),
     },
     () => {
       s.hl = ['events', 'notif', 'redis'];
       s.events = [];
       s.stats.recv = 1;
       s.stage = 0;
-      s.detail = 'key order.shipped:8812 → mới';
-      s.redis = ['dd:order.shipped:8812 ✓', ...s.redis];
+      s.detail = 'inbox evt-8812-shipped-1 → pending';
+      s.redis = ['inbox evt-8812…: pending', ...s.redis];
       s.redisHl = 0;
-      go('redis', 'ev', [{ text: 'SET NX', tone: 'kernel' }, { text: 'OK', tone: 'ok' }]);
+      go('redis', 'ev', [{ text: 'INSERT inbox', tone: 'kernel' }, { text: 'COMMIT', tone: 'ok' }]);
     },
   );
 
@@ -841,13 +852,12 @@ function build(inputs: Record<string, unknown>) {
               trước khi commit offset nên đọc lại; service đơn hàng retry sau timeout. Kafka chỉ hứa at-least-once.
             </p>
             <p>
-              Lần này <code>SET … NX</code> trả <code>nil</code>: key đã có. Service <b>bỏ qua nhưng vẫn commit offset</b> (nếu không commit, nó
-              sẽ đọc lại mãi). Lan chỉ nhận một thông báo. Không có lớp này, cô ấy nhận hai push và hai email giống hệt nhau.
+              Lần này INSERT đụng PRIMARY KEY và không tạo thêm dòng. Consumer được commit offset vì inbox đã tồn tại bền vững. Router độc lập tiếp tục dòng pending hoặc bỏ qua dòng routed; không bỏ mất công việc mới làm nửa chừng.
             </p>
           </>
         ),
         code: 'notify:@dup',
-        log: [log.warn('events: order.shipped 8812 (bản trùng)'), log.ok('SET dd:order.shipped:8812 NX → nil → bỏ qua, commit')],
+        log: [log.warn('events: evt-8812-shipped-1 (bản giao lại)'), log.ok('INSERT inbox ON CONFLICT → 0; pending vẫn được router xử lý')],
       },
       () => {
         s.stats.recv = 2;
@@ -857,7 +867,7 @@ function build(inputs: Record<string, unknown>) {
         s.detail = 'bản trùng → bỏ qua';
         s.redisHl = 0;
         s.hl = ['events', 'notif', 'redis'];
-        go('redis', 'dup', [{ text: 'SET NX', tone: 'kernel' }, { text: 'nil', tone: 'danger' }], 'bản trùng: bỏ');
+        go('redis', 'dup', [{ text: 'UNIQUE inbox', tone: 'kernel' }, { text: 'đã có', tone: 'ok' }], 'không thêm dòng');
         st('Bản trùng bị chặn ở cửa: chỉ một thông báo đi tiếp', 'ok');
       },
     );
@@ -894,14 +904,14 @@ function build(inputs: Record<string, unknown>) {
       note: (
         <>
           <p>
-            <code>INCR rl:lan:12-12</code> → 3. Hạn mức của loại "đơn hàng" là 10/ngày, marketing chỉ 2/ngày. Đây là lớp bảo vệ người dùng khỏi
+            Router tăng bộ đếm <code>(lan, order, ngày địa phương)</code> trong cùng transaction định tuyến → 3. Hạn mức loại "đơn hàng" là 10/ngày, marketing 2/ngày. Retry transaction không tính quota hai lần. Đây là lớp bảo vệ người dùng khỏi
             chính hệ thống của mình: một bug vòng lặp ở service khác cũng không thể bắn 500 push vào máy Lan.
           </p>
           <p className="muted">Vượt hạn mức thì không gửi (hoặc gộp thành một tin tóm tắt "Bạn có 5 cập nhật mới").</p>
         </>
       ),
       code: 'notify:@limit',
-      log: log.ok('INCR rl:lan:12-12 → 3 ≤ 10'),
+      log: log.ok('quota transaction (lan, order, local-day): 3 ≤ 10'),
     },
     () => {
       s.stage = 2;
@@ -909,7 +919,7 @@ function build(inputs: Record<string, unknown>) {
       s.redis = s.redis.map((x) => (x.startsWith('rl:') ? 'rl:lan:12-12 = 3' : x));
       s.redisHl = 1;
       s.hl = ['notif', 'redis'];
-      go('redis', 'ev', [{ text: 'INCR', tone: 'kernel' }, { text: '3/10', tone: 'ok' }]);
+      go('redis', 'ev', [{ text: 'quota tx', tone: 'kernel' }, { text: '3/10', tone: 'ok' }]);
     },
   );
 
@@ -924,9 +934,7 @@ function build(inputs: Record<string, unknown>) {
             vào queue tương ứng.
           </p>
           <p>
-            Chỉ sau đó mới <b>commit offset</b> của sự kiện. Nếu service chết giữa chừng, sự kiện được đọc lại, nhưng key chống trùng đã có…
-            nên thứ tự đúng ở hệ thống thật là: ghi key chống trùng <i>cùng lúc</i> với việc xếp hàng, hoặc để worker tự chống trùng theo{' '}
-            <code>notification_id</code> (bước sau).
+            Offset đã commit sau khi lưu inbox. Router khoá dòng pending, ghi log và outbox có notification_id tất định rồi đổi inbox sang routed trong <b>cùng transaction</b>. Crash trước commit thì rollback và chạy lại toàn bộ; crash sau commit thì job vẫn ở outbox. Relay chỉ đánh dấu published sau broker confirm; publish lại có thể trùng nhưng không mất job giữa DB và broker. Job giờ yên lặng vẫn pending với run_at ở thời điểm cho phép.
           </p>
         </>
       ),
@@ -957,7 +965,7 @@ function build(inputs: Record<string, unknown>) {
         <p>
           Trước khi gọi APNs, worker xem <code>n_501</code> đã ở trạng thái <code>sent</code> chưa. Đây là lớp chống trùng thứ hai: nếu lần
           trước worker gửi thành công nhưng chết trước khi ack message, message được giao lại và lần này sẽ bị bỏ qua. Vẫn còn một khe nhỏ
-          (gửi xong, chết trước khi ghi log), nên APNs/FCM còn hỗ trợ <code>apns-collapse-id</code> để máy gộp các bản trùng.
+          (provider nhận rồi, worker chết trước khi ghi log). Collapse key chỉ thay thế thông báo còn chờ phù hợp, không xoá thông báo đã giao và không bảo đảm đúng một lần. Dùng provider idempotency nếu có; với push cần chấp nhận khả năng trùng hoặc app dedup theo notification_id.
         </p>
       ),
       code: 'notify:@pull,@idem',
@@ -1601,7 +1609,7 @@ function View({ frame }: ViewProps<S>) {
               </div>
             </Html>,
           )}
-          {box('redis', 'Redis', 'dedupe · rate limit', 'kernel', lines(s.redis, 139, 100, s.redisHl))}
+          {box('redis', 'DB', 'inbox · quota', 'kernel', lines(s.redis, 139, 100, s.redisHl))}
           {box('pushq', 'push queue', undefined, 'app', slots(s.qs.push, 'app'))}
           {box('emailq', 'email queue', undefined, 'app', slots(s.qs.email, 'app'))}
           {box('smsq', 'sms queue', undefined, 'app', slots(s.qs.sms, 'app'), true)}
@@ -1751,7 +1759,7 @@ user_prefs · devices · templates · notification_log (chia theo ngày, TTL 90 
           <tr>
             <td>Kafka giao lại (producer retry, consumer chết trước commit)</td>
             <td>
-              <code>SET dd:&lt;key&gt; NX EX 86400</code> nguyên tử ở Notification service
+              Inbox PRIMARY KEY (event_id,user_id); chỉ commit offset sau khi INSERT bền vững; router ghi outbox và routed cùng transaction
             </td>
           </tr>
           <tr>
@@ -1763,7 +1771,7 @@ user_prefs · devices · templates · notification_log (chia theo ngày, TTL 90 
           <tr>
             <td>Khe nhỏ còn lại (gửi xong, chết trước khi ghi log)</td>
             <td>
-              <code>apns-collapse-id</code> / collapse key của FCM để máy gộp bản trùng
+              Provider idempotency nếu hỗ trợ, hoặc client dedup notification_id; collapse key chỉ gộp thông báo còn chờ, không chống trùng đã giao
             </td>
           </tr>
         </tbody>
@@ -1826,9 +1834,9 @@ user_prefs · devices · templates · notification_log (chia theo ngày, TTL 90 
 
       <h2>Tự quan sát</h2>
       <pre>
-        <code>{`# Chống trùng nguyên tử bằng Redis
-redis-cli SET dd:order.shipped:8812 1 NX EX 86400   # OK
-redis-cli SET dd:order.shipped:8812 1 NX EX 86400   # (nil) → bản trùng
+        <code>{`-- Kiểm tra inbox và công việc chưa publish (PostgreSQL)
+SELECT event_id,user_id,status,run_at FROM notification_inbox WHERE status='pending';
+SELECT job_id,topic FROM notification_outbox WHERE published_at IS NULL;
 
 # Rate limit theo ngày
 redis-cli INCR rl:lan:2026-12-12 && redis-cli EXPIRE rl:lan:2026-12-12 86400
@@ -1868,7 +1876,7 @@ const lesson: Lesson<S> = {
   legend: [
     { tone: 'app', label: 'Service / queue theo kênh' },
     { tone: 'dns', label: 'Kafka / worker / bước hiện tại' },
-    { tone: 'kernel', label: 'Redis / retry' },
+    { tone: 'kernel', label: 'DB inbox, quota / retry' },
     { tone: 'net', label: 'Provider bên ngoài / User DB' },
     { tone: 'ok', label: 'Gửi thành công' },
     { tone: 'danger', label: 'Lỗi / trùng / DLQ' },

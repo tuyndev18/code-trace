@@ -1,4 +1,4 @@
-import type { Lesson, Tone, ViewProps } from '../engine/types';
+import type { CodeFile, Lesson, Tone, ViewProps } from '../engine/types';
 import { recorder, log } from '../engine/recorder';
 import { Box, Html, Label, MiniTable, Mover, Packet, Pill, Slots, Stage, Wire, type PacketLayer } from '../viz/primitives';
 
@@ -32,18 +32,85 @@ const AT: Record<Place, [number, number]> = {
   nic: [440, 484],
 };
 
-const SERVER_C = `// server.c: đọc request từ một kết nối đã accept()
-#include <unistd.h>
-
-void serve(int fd) {                 // fd = 4
-    char buf[4096];
-    ssize_t n = read(fd, buf, sizeof buf);
-    if (n > 0)
-        handle_request(buf, n);
-    else if (n == 0)
-        close(fd);                   // client đã đóng
+const SERVER: CodeFile['variants'] = {
+  go: {
+    file: 'server.go',
+    source: `// server.go: đọc request từ một kết nối đã Accept() (fd 4)
+func serve(conn net.Conn) { «serve»
+	buf := make([]byte, 4096) «serve»
+	// runtime Go tự gọi syscall read(fd, buf, 4096), không qua libc.
+	// Socket để non-blocking: EAGAIN → goroutine ngủ, netpoller (epoll) đánh thức
+	n, err := conn.Read(buf) «read»
+	if n > 0 { «handle»
+		handleRequest(buf[:n]) «handle»
+	} else if err == io.EOF { // read() = 0: client đã đóng
+		conn.Close()
+	}
 }
-`;
+`,
+  },
+  node: {
+    file: 'server.ts',
+    source: `// server.ts: đọc request từ một kết nối đã accept (fd 4)
+import net from "node:net";
+
+net.createServer((sock) => { «serve»
+  // libuv: epoll báo socket đọc được → gọi read(fd, buf, 64KB) → phát 'data'
+  sock.on("data", (buf: Buffer) => { «read»
+    handleRequest(buf); // buf.length = số byte read() trả về «handle»
+  }); «handle»
+  sock.on("end", () => sock.destroy()); // read() = 0: client đã đóng
+}).listen(8080);
+`,
+  },
+  java: {
+    file: 'Server.java',
+    source: `// Server.java: đọc request từ một kết nối đã accept() (fd 4)
+void serve(Socket sock) throws IOException { «serve»
+    InputStream in = sock.getInputStream();
+    byte[] buf = new byte[4096]; «serve»
+    // JDK (native) gọi read(fd, buf, 4096); thread thường ngủ ngay trong kernel.
+    // Virtual thread: socket non-blocking, thread park, poller (epoll) đánh thức
+    int n = in.read(buf); «read»
+    if (n > 0) «handle»
+        handleRequest(buf, n); «handle»
+    else if (n == -1)             // read() = 0: client đã đóng
+        sock.close();
+}
+`,
+  },
+  csharp: {
+    file: 'Server.cs',
+    source: `// Server.cs: đọc request từ một kết nối đã Accept() (fd 4)
+void Serve(Socket sock) «serve»
+{
+    var buf = new byte[4096]; «serve»
+    // .NET (System.Native) gọi recv(fd, buf, 4096, 0) ≈ read; thread chặn trong kernel.
+    // Bản ReceiveAsync thì non-blocking + epoll (Linux) / IOCP (Windows)
+    int n = sock.Receive(buf); «read»
+    if (n > 0) «handle»
+        HandleRequest(buf.AsSpan(0, n)); «handle»
+    else                          // n == 0: client đã đóng
+        sock.Close();
+}
+`,
+  },
+  rust: {
+    file: 'server.rs',
+    source: `// server.rs: đọc request từ một kết nối đã accept() (fd 4)
+fn serve(mut sock: TcpStream) -> io::Result<()> { «serve»
+    let mut buf = [0u8; 4096]; «serve»
+    // std::net gọi libc recv(fd, buf, 4096, 0) ≈ read; thread chặn trong kernel.
+    // tokio thì non-blocking + mio (epoll)
+    let n = sock.read(&mut buf)?; «read»
+    if n > 0 { «handle»
+        handle_request(&buf[..n]); «handle»
+    } // n == 0: client đã đóng; sock bị drop → close(fd)
+    Ok(())
+}
+`,
+  },
+};
 
 const LIBC_S = `# read() trong glibc (x86-64, rút gọn)
 read:
@@ -121,19 +188,24 @@ function build(inputs: Record<string, unknown>) {
     note: (
       <>
         <p>
-          Tiến trình <b>P1</b> là một server viết bằng C. Nó vừa <code>accept()</code> một kết nối (fd 4) và muốn đọc request của
-          client. {hasP2 ? 'Bên cạnh đó có P2 (gzip) đang đứng trong hàng đợi Ready, chờ tới lượt dùng CPU.' : 'Máy chỉ có một tiến trình đáng kể là P1.'}
+          Tiến trình <b>P1</b> là server của bạn. Nó vừa <code>accept()</code> một kết nối (kernel cấp cho nó fd 4) và muốn đọc request
+          của client. {hasP2 ? 'Bên cạnh đó có P2 (gzip) đang đứng trong hàng đợi Ready, chờ tới lượt dùng CPU.' : 'Máy chỉ có một tiến trình đáng kể là P1.'}
         </p>
         <p>
           {ready
             ? 'Ở kịch bản này, request của client đã tới từ trước và đang nằm sẵn trong recv buffer của socket (trong kernel).'
             : 'Ở kịch bản này, client chưa gửi gì: recv buffer của socket đang trống.'}{' '}
-          Hãy theo dõi cái gì xảy ra bên dưới một dòng <code>read()</code> tưởng như rất bình thường.
+          Hãy theo dõi cái gì xảy ra bên dưới một dòng đọc socket tưởng như rất bình thường.
+        </p>
+        <p className="muted">
+          Ngôn ngữ nào thì lời gọi đọc cũng kết thúc bằng một syscall: Go và Node (libuv) gọi <code>read</code>; JDK, .NET và Rust std
+          gọi <code>recv</code> (strace hiện <code>recvfrom</code>), một cửa khác nhưng đi cùng đường trong kernel. Mô phỏng theo{' '}
+          <code>read</code>.
         </p>
       </>
     ),
-    code: 'server.c:4-6',
-    log: log.app('serve(fd=4): read(4, buf, 4096)'),
+    code: 'server:@serve,@read',
+    log: log.app('serve(conn fd 4): đọc tối đa 4096 byte'),
   });
 
   r.step({
@@ -151,7 +223,7 @@ function build(inputs: Record<string, unknown>) {
         </p>
       </>
     ),
-    code: 'server.c:6',
+    code: 'server:@read',
   });
 
   r.step(
@@ -160,7 +232,8 @@ function build(inputs: Record<string, unknown>) {
       note: (
         <>
           <p>
-            Hàm <code>read()</code> bạn gọi thực ra là một hàm nhỏ trong <b>libc</b>. Nó không đọc gì cả, chỉ chuẩn bị "phiếu yêu cầu"
+            Lời gọi đọc của bạn đi qua vài lớp runtime rồi tới một hàm vỏ nhỏ: <code>read()</code> trong <b>libc</b> (runtime Go tự viết
+            hàm vỏ tương đương, không dùng libc). Nó không đọc gì cả, chỉ chuẩn bị "phiếu yêu cầu"
             cho kernel theo đúng quy ước (ABI) của Linux x86-64: số hiệu syscall vào <code>rax</code> (read là <b>0</b>), ba tham số
             vào <code>rdi</code>, <code>rsi</code>, <code>rdx</code>.
           </p>
@@ -305,6 +378,11 @@ function build(inputs: Record<string, unknown>) {
               <code>TASK_INTERRUPTIBLE</code>, <code>ps</code> hiện chữ <code>S</code>).
             </p>
             <p>Tiến trình Blocked bị loại khỏi danh sách được lập lịch: bộ lập lịch sẽ không bao giờ chọn nó, cho tới khi có ai đánh thức.</p>
+            <p className="muted">
+              Đúng y như vậy với socket blocking (Java thread thường, C# <code>Receive</code>, Rust std). Go, Node, tokio, virtual thread
+              đặt socket non-blocking: <code>read</code> trả <code>EAGAIN</code> ngay, và thread ngủ ở <code>epoll_wait</code> thay vì ở
+              đây, nhưng vẫn bằng đúng cơ chế wait queue này.
+            </p>
           </>
         ),
         code: 'kernel.c:12-13',
@@ -652,8 +730,9 @@ function build(inputs: Record<string, unknown>) {
       note: (
         <p>
           Quy ước của kernel: giá trị từ −4095 tới −1 là <b>mã lỗi</b> (ví dụ −11 là <code>EAGAIN</code>, −104 là{' '}
-          <code>ECONNRESET</code>). libc chuyển nó thành <code>-1</code> và đặt biến <code>errno</code>. Ở đây 78 là số dương nên{' '}
-          <code>read()</code> trả 78 về cho code của bạn.
+          <code>ECONNRESET</code>). libc chuyển nó thành <code>-1</code> và đặt biến <code>errno</code>; runtime của ngôn ngữ đổi tiếp
+          thành error/exception (Go <code>err</code>, Java <code>IOException</code>, C# <code>SocketException</code>, Rust{' '}
+          <code>io::Error</code>). Ở đây 78 là số dương nên lời gọi đọc trả 78 byte về cho code của bạn.
         </p>
       ),
       code: 'libc.s:6-8',
@@ -668,17 +747,17 @@ function build(inputs: Record<string, unknown>) {
       title: 'P1 xử lý request',
       note: ready ? (
         <p>
-          <code>n = 78 &gt; 0</code>, P1 gọi <code>handle_request</code>. Toàn bộ chuyến đi user → kernel → user chỉ mất cỡ{' '}
+          Có 78 byte, P1 gọi <code>handleRequest</code>. Toàn bộ chuyến đi user → kernel → user chỉ mất cỡ{' '}
           <b>vài trăm nano giây</b>, và P1 chưa từng rời trạng thái Running.
         </p>
       ) : (
         <p>
-          <code>n = 78 &gt; 0</code>, P1 gọi <code>handle_request</code>. Từ góc nhìn của code, <code>read()</code> chỉ đơn giản là{' '}
+          Có 78 byte, P1 gọi <code>handleRequest</code>. Từ góc nhìn của code, lời gọi đọc chỉ đơn giản là{' '}
           <b>"mất 2 ms"</b>. Nó không biết mình đã bị gỡ khỏi CPU, ngủ trong wait queue, được ngắt đánh thức rồi xếp hàng chờ lại.
         </p>
       ),
-      code: 'server.c:7-8',
-      log: log.app('handle_request(buf, 78)'),
+      code: 'server:@handle',
+      log: log.app('handleRequest(78 byte)'),
     },
     () => {
       s.pkt = null;
@@ -704,7 +783,7 @@ function build(inputs: Record<string, unknown>) {
           </p>
         </>
       ),
-      code: 'server.c:6',
+      code: 'server:@read',
       log: log.os(`strace: read(4, …) = 78 <${ready ? '0.000004' : '0.002013'}>`),
     },
   );
@@ -1067,7 +1146,7 @@ function Explain() {
         </li>
       </ul>
 
-      <h2>Trả lời câu hỏi tự kiểm tra</h2>
+      <h2>Trả lời câu hỏi luyện tập</h2>
       <h3>Gọi read() trên socket chưa có dữ liệu thì sao?</h3>
       <table>
         <thead>
@@ -1188,7 +1267,7 @@ const lesson: Lesson<S> = {
   summary:
     'Code của bạn không tự gửi được dữ liệu: nó phải nhờ kernel qua system call. Xem CPU chuyển user mode và kernel mode, tiến trình bị chặn khi chờ I/O.',
   code: [
-    { name: 'server.c', lang: 'c', source: SERVER_C, caption: 'Code của bạn: một lệnh read()' },
+    { name: 'server', lang: 'go', source: '', variants: SERVER, caption: 'Code của bạn: một lần đọc socket' },
     { name: 'libc.s', lang: 'text', source: LIBC_S, caption: 'Vỏ read() trong libc: nạp thanh ghi rồi syscall' },
     { name: 'kernel.c', lang: 'c', source: KERNEL_C, caption: 'Kernel làm gì (rút gọn)' },
   ],

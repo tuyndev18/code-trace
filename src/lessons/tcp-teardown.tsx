@@ -1,5 +1,5 @@
 import type { ReactNode } from 'react';
-import type { InputValues, Lesson, LogEntry, Tone, ViewProps } from '../engine/types';
+import type { CodeFile, InputValues, Lesson, LogEntry, Tone, ViewProps } from '../engine/types';
 import { recorder, log } from '../engine/recorder';
 import { Box, Html, Label, Pill, Stage, Wire } from '../viz/primitives';
 
@@ -53,19 +53,137 @@ const PASSIVE_T = ['nhận FIN / gửi ACK', 'close() / gửi FIN', 'nhận ACK'
 const SIMUL = ['ESTABLISHED', 'FIN_WAIT_1', 'CLOSING', 'TIME_WAIT', 'CLOSED'];
 const SIMUL_T = ['close() / gửi FIN', 'nhận FIN / gửi ACK', 'nhận ACK', 'chờ 2MSL'];
 
-const CLOSE_C = `// Bên đóng trước (active close)
-send(fd, req, len, 0);
-shutdown(fd, SHUT_WR);        // gửi FIN: "tôi gửi xong rồi"
-while ((n = read(fd, buf, sizeof buf)) > 0)   // vẫn đọc được (half-close)
-    handle(buf, n);
-close(fd);                    // read() trả 0: bên kia cũng đã FIN
+const CLOSE: CodeFile['variants'] = {
+  go: {
+    file: 'close.go',
+    source: `// Bên đóng trước (active close)
+func activeClose(c *net.TCPConn, req []byte) {
+	c.Write(req) «send»
+	c.CloseWrite() // shutdown(fd, SHUT_WR): gửi FIN, "tôi gửi xong rồi" «shutdown»
+	buf := make([]byte, 4096)
+	for {
+		n, err := c.Read(buf) // vẫn đọc được (half-close) «drain»
+		if err != nil { // io.EOF = read() trả 0 «drain»
+			break «drain»
+		}
+		handle(buf[:n]) «drain»
+	}
+	c.Close() // bên kia cũng đã FIN → close(fd) «close»
+}
 
 // Bên đóng sau (passive close)
-while ((n = read(fd, buf, sizeof buf)) > 0)
-    handle(buf, n);           // n == 0: đã nhận FIN, tức EOF
-write(fd, rest, rest_len);    // vẫn gửi được khi đang CLOSE_WAIT
-close(fd);                    // gửi FIN → LAST_ACK. Quên dòng này = kẹt CLOSE_WAIT
-`;
+func passiveClose(c *net.TCPConn) {
+	data, _ := io.ReadAll(c) // đọc tới io.EOF: đã nhận FIN «eof»
+	handle(data) «eof»
+	c.Write(rest) // vẫn gửi được khi đang CLOSE_WAIT «pwrite»
+	c.Close()     // gửi FIN → LAST_ACK. Quên dòng này = kẹt CLOSE_WAIT «pclose»
+}
+
+// Đóng thô bạo: c.SetLinger(0) rồi c.Close() → SO_LINGER = 0, gửi RST «rst»
+`,
+  },
+  node: {
+    file: 'close.ts',
+    source: `// Bên đóng trước (active close)
+sock.write(req); «send»
+sock.end(); // shutdown(fd, SHUT_WR): gửi FIN, "tôi gửi xong rồi" «shutdown»
+sock.on("data", (buf) => handle(buf)); // vẫn đọc được (half-close) «drain»
+sock.on("end", () => sock.destroy()); // read() trả 0: bên kia cũng đã FIN → close(fd) «close»
+
+// Bên đóng sau (passive close). allowHalfOpen: nếu không,
+// Node tự end() ngay khi nhận FIN và không gửi thêm được gì
+net.createServer({ allowHalfOpen: true }, (sock) => {
+  sock.on("data", (buf) => handle(buf)); «eof»
+  sock.on("end", () => { // read() trả 0: đã nhận FIN, tức EOF «eof»
+    sock.write(rest);    // vẫn gửi được khi đang CLOSE_WAIT «pwrite»
+    sock.end();          // gửi FIN → LAST_ACK. Quên dòng này = kẹt CLOSE_WAIT «pclose»
+  });
+});
+
+// Đóng thô bạo: sock.resetAndDestroy() → SO_LINGER = 0 + close(), gửi RST «rst»
+`,
+  },
+  java: {
+    file: 'Close.java',
+    source: `// Bên đóng trước (active close)
+void activeClose(Socket s, byte[] req) throws IOException {
+  s.getOutputStream().write(req); «send»
+  s.shutdownOutput(); // shutdown(fd, SHUT_WR): gửi FIN, "tôi gửi xong rồi" «shutdown»
+  var in = s.getInputStream();
+  byte[] buf = new byte[4096];
+  for (int n; (n = in.read(buf)) != -1; ) // vẫn đọc được (half-close) «drain»
+    handle(buf, n); «drain»
+  s.close(); // read() = -1 (kernel trả 0): bên kia cũng đã FIN «close»
+}
+
+// Bên đóng sau (passive close)
+void passiveClose(Socket s) throws IOException {
+  byte[] all = s.getInputStream().readAllBytes(); // đọc tới -1: đã nhận FIN, tức EOF «eof»
+  handle(all, all.length); «eof»
+  s.getOutputStream().write(rest); // vẫn gửi được khi đang CLOSE_WAIT «pwrite»
+  s.close(); // gửi FIN → LAST_ACK. Quên dòng này = kẹt CLOSE_WAIT «pclose»
+}
+
+// Đóng thô bạo: s.setSoLinger(true, 0); s.close(); → gửi RST «rst»
+`,
+  },
+  csharp: {
+    file: 'Close.cs',
+    source: `// Bên đóng trước (active close)
+void ActiveClose(Socket s, byte[] req) {
+    s.Send(req); «send»
+    s.Shutdown(SocketShutdown.Send); // shutdown(fd, SHUT_WR): gửi FIN «shutdown»
+    var buf = new byte[4096];
+    int n;
+    while ((n = s.Receive(buf)) > 0) // vẫn đọc được (half-close) «drain»
+        Handle(buf, n); «drain»
+    s.Close(); // Receive() trả 0: bên kia cũng đã FIN «close»
+}
+
+// Bên đóng sau (passive close)
+void PassiveClose(Socket s) {
+    var buf = new byte[4096];
+    int n;
+    while ((n = s.Receive(buf)) > 0) «eof»
+        Handle(buf, n); // n == 0: đã nhận FIN, tức EOF «eof»
+    s.Send(rest);  // vẫn gửi được khi đang CLOSE_WAIT «pwrite»
+    s.Close();     // gửi FIN → LAST_ACK. Quên dòng này = kẹt CLOSE_WAIT «pclose»
+}
+
+// Đóng thô bạo: s.LingerState = new LingerOption(true, 0); s.Close(); → gửi RST «rst»
+`,
+  },
+  rust: {
+    file: 'close.rs',
+    source: `// Bên đóng trước (active close)
+fn active_close(mut s: TcpStream, req: &[u8]) -> io::Result<()> {
+    s.write_all(req)?; «send»
+    s.shutdown(Shutdown::Write)?; // shutdown(fd, SHUT_WR): gửi FIN «shutdown»
+    let mut buf = [0u8; 4096];
+    loop {
+        let n = s.read(&mut buf)?; // vẫn đọc được (half-close) «drain»
+        if n == 0 { «drain»
+            break; «drain»
+        }
+        handle(&buf[..n]); «drain»
+    }
+    Ok(())
+} // read() trả 0: bên kia cũng đã FIN; s bị drop → close(fd) «close»
+
+// Bên đóng sau (passive close)
+fn passive_close(mut s: TcpStream) -> io::Result<()> {
+    let mut data = Vec::new();
+    s.read_to_end(&mut data)?; // đọc tới khi read() trả 0: đã nhận FIN «eof»
+    handle(&data); «eof»
+    s.write_all(REST)?; // vẫn gửi được khi đang CLOSE_WAIT «pwrite»
+    drop(s); // close(): gửi FIN → LAST_ACK. Giữ s mãi = kẹt CLOSE_WAIT «pclose»
+    Ok(())
+}
+
+// Đóng thô bạo: SockRef::from(&s).set_linger(Some(Duration::ZERO)) (socket2) rồi drop → RST «rst»
+`,
+  },
+};
 
 const SS_TXT = `$ ss -tan state time-wait | head -3
 Recv-Q Send-Q  Local Address:Port    Peer Address:Port
@@ -151,7 +269,7 @@ function build(inputs: InputValues) {
         </p>
       </>
     ),
-    code: 'close.c:2',
+    code: 'close:@send',
   });
 
   // tính trục thời gian sau; ghi lại thời điểm sự kiện
@@ -189,7 +307,7 @@ function build(inputs: InputValues) {
             </p>
           </>
         ),
-        code: 'close.c:3',
+        code: 'close:@shutdown',
         log: log.os(`${NAME[A].toLowerCase()}: FIN seq=${u} → FIN_WAIT_1`),
       },
       (st) => {
@@ -215,7 +333,7 @@ function build(inputs: InputValues) {
             </p>
           </>
         ),
-        code: 'close.c:9-10',
+        code: 'close:@eof',
         log: [log.net(`${NAME[P].toLowerCase()} → ACK ack=${u + 1}`), log.os(`${NAME[P].toLowerCase()}: CLOSE_WAIT, read() = 0`)],
       },
       (st) => {
@@ -242,7 +360,7 @@ function build(inputs: InputValues) {
               </p>
             </>
           ),
-          code: 'close.c:11',
+          code: 'close:@pwrite',
           log: log.net(`server → seq=${w} len=200`),
         },
         (st) => {
@@ -286,7 +404,7 @@ function build(inputs: InputValues) {
               ack={w + 200}. Chỉ hướng gửi của client là đóng.
             </p>
           ),
-          code: 'close.c:4-5',
+          code: 'close:@drain',
           log: [log.os('client: read() = 200'), log.net(`client → ACK ack=${w + 200}`)],
         },
         (st) => {
@@ -312,7 +430,7 @@ function build(inputs: InputValues) {
               </p>
             </>
           ),
-          code: 'close.c:12',
+          code: 'close:@pclose',
           log: log.warn('client: CLOSE_WAIT chờ app close()'),
         },
         (st) => {
@@ -332,7 +450,7 @@ function build(inputs: InputValues) {
             cuối cùng. Kernel bật bộ hẹn giờ gửi lại cho FIN này, như với mọi dữ liệu.
           </p>
         ),
-        code: 'close.c:12',
+        code: 'close:@pclose',
         log: log.os(`${NAME[P].toLowerCase()}: FIN → LAST_ACK`),
       },
       (st) => {
@@ -360,7 +478,7 @@ function build(inputs: InputValues) {
             </p>
           </>
         ),
-        code: 'close.c:6',
+        code: 'close:@close',
         log: [log.net(`${NAME[A].toLowerCase()} → ACK ack=${finAck}`), log.os(`${NAME[A].toLowerCase()}: TIME_WAIT 60 s`)],
       },
       (st) => {
@@ -402,7 +520,7 @@ function build(inputs: InputValues) {
               {NAME[P].toLowerCase()} sẽ báo lỗi "connection reset" cho một kết nối vốn đóng bình thường.
             </p>
           ),
-          code: 'close.c:12',
+          code: 'close:@pclose',
           log: log.warn(`${NAME[P].toLowerCase()}: RTO → gửi lại FIN`),
         },
         (st) => {
@@ -421,7 +539,7 @@ function build(inputs: InputValues) {
               Kết nối được đóng sạch ở cả hai phía.
             </p>
           ),
-          code: 'close.c:6',
+          code: 'close:@close',
           log: [log.net(`${NAME[A].toLowerCase()} → ACK ack=${finAck} (lại)`), log.os('TIME_WAIT: đếm lại 60 s')],
         },
         (st) => {
@@ -466,7 +584,7 @@ function build(inputs: InputValues) {
             sang <code>FIN_WAIT_1</code>. Hai FIN bắt chéo nhau trên đường.
           </p>
         ),
-        code: 'close.c:3',
+        code: 'close:@shutdown',
         log: [log.os('client: FIN → FIN_WAIT_1'), log.os('server: FIN → FIN_WAIT_1')],
       },
       (st) => {
@@ -491,7 +609,7 @@ function build(inputs: InputValues) {
             <p className="muted">CLOSING là trạng thái hiếm gặp; bạn gần như chỉ thấy nó khi hai bên đóng cùng lúc.</p>
           </>
         ),
-        code: 'close.c:6',
+        code: 'close:@close',
         log: log.os(`client: CLOSING, → ACK ack=${SEQ.s + 1}`),
       },
       (st) => {
@@ -726,7 +844,7 @@ function build(inputs: InputValues) {
           </p>
         </>
       ),
-      code: 'close.c:12',
+      code: 'close:@rst',
     },
   );
   r.step(
@@ -744,7 +862,7 @@ function build(inputs: InputValues) {
           </p>
         </>
       ),
-      code: 'close.c:6,12',
+      code: 'close:@close,@pclose',
     },
     (st) => {
       st.hl = { c: [], s: [] };
@@ -1109,7 +1227,7 @@ const lesson: Lesson<S> = {
   short: 'Đóng kết nối TCP',
   summary: 'FIN/ACK bốn bước, half-close, và vì sao bên đóng trước phải chờ TIME_WAIT.',
   code: [
-    { name: 'close.c', lang: 'c', source: CLOSE_C, caption: 'shutdown, read() = 0, close() ở hai phía' },
+    { name: 'close', lang: 'go', source: '', variants: CLOSE, caption: 'shutdown, read() = 0, close() ở hai phía' },
     { name: 'ss.txt', lang: 'shell', source: SS_TXT, caption: 'Quan sát TIME_WAIT và CLOSE_WAIT' },
   ],
   inputs: [

@@ -27,6 +27,8 @@ payment_events(payment_id, from_status, to_status, source, at)
 ledger_entries(id, txn_id, account, debit BIGINT, credit BIGINT, at)
   -- chỉ INSERT; mỗi txn: SUM(debit) = SUM(credit)
 outbox(id, topic, payload, sent_at)      -- sự kiện cho order service
+payment_webhook_inbox(event_id PRIMARY KEY, payload, processed_at)
+  -- worker xử lý cùng transaction trạng thái + ledger + outbox; chỉ sau đó đánh dấu processed
 `;
 
 const EST: CodeFile['variants'] = {
@@ -46,11 +48,11 @@ func main() {
 	const entries = 3 + 3                       // bút toán khi capture + khi quyết toán «ledger»
 	ledgerRowsYear := ordersPerDay * 365 * entries // ≈ 4.4 tỉ dòng/năm «ledger»
 	const rowBytes = 200 «ledger»
-	ledgerYear := ledgerRowsYear * rowBytes     // ≈ 0.9 TB/năm, phải giữ ≥ 10 năm «ledger»
+	ledgerYear := ledgerRowsYear * rowBytes     // ≈ 0.9 TB/năm, thời hạn lưu theo loại chứng từ và quy định áp dụng «ledger»
 
 	const avgAmount = 450_000                   // VND mỗi đơn «risk»
 	gmvDay := ordersPerDay * avgAmount          // ≈ 900 tỉ VND/ngày «risk»
-	const timeoutRate = 0.001                   // 0.1% lời gọi PSP không có trả lời «risk»
+	const timeoutRate = 0.001                   // 0.1% lần authorize không có trả lời «risk»
 	unknownDay := ordersPerDay * timeoutRate    // ≈ 2,000 giao dịch "treo"/ngày «risk»
 	atRisk := unknownDay * avgAmount            // ≈ 900 triệu VND/ngày cần làm rõ «risk»
 	fmt.Println(peakTPS, pspCalls, ledgerYear, gmvDay, atRisk)
@@ -68,11 +70,11 @@ const pspCalls = 2;                           // authorize + capture mỗi đơn
 const entries = 3 + 3;                        // bút toán khi capture + khi quyết toán «ledger»
 const ledgerRowsYear = ordersPerDay * 365 * entries; // ≈ 4.4 tỉ dòng/năm «ledger»
 const rowBytes = 200; «ledger»
-const ledgerYear = ledgerRowsYear * rowBytes; // ≈ 0.9 TB/năm, phải giữ ≥ 10 năm «ledger»
+const ledgerYear = ledgerRowsYear * rowBytes; // ≈ 0.9 TB/năm, thời hạn lưu theo loại chứng từ và quy định áp dụng «ledger»
 
 const avgAmount = 450_000;                    // VND mỗi đơn «risk»
 const gmvDay = ordersPerDay * avgAmount;      // ≈ 900 tỉ VND/ngày «risk»
-const timeoutRate = 0.001;                    // 0.1% lời gọi PSP không có trả lời «risk»
+const timeoutRate = 0.001;                    // 0.1% lần authorize không có trả lời «risk»
 const unknownDay = ordersPerDay * timeoutRate; // ≈ 2,000 giao dịch "treo"/ngày «risk»
 const atRisk = unknownDay * avgAmount;        // ≈ 900 triệu VND/ngày cần làm rõ «risk»
 console.log({ peakTps, pspCalls, ledgerYear, gmvDay, atRisk });
@@ -91,11 +93,11 @@ public class Estimate {
     int entries = 3 + 3;                        // bút toán khi capture + khi quyết toán «ledger»
     double ledgerRowsYear = ordersPerDay * 365 * entries; // ≈ 4.4 tỉ dòng/năm «ledger»
     int rowBytes = 200; «ledger»
-    double ledgerYear = ledgerRowsYear * rowBytes; // ≈ 0.9 TB/năm, phải giữ ≥ 10 năm «ledger»
+    double ledgerYear = ledgerRowsYear * rowBytes; // ≈ 0.9 TB/năm, thời hạn lưu theo loại chứng từ và quy định áp dụng «ledger»
 
     double avgAmount = 450_000;                 // VND mỗi đơn «risk»
     double gmvDay = ordersPerDay * avgAmount;   // ≈ 900 tỉ VND/ngày «risk»
-    double timeoutRate = 0.001;                 // 0.1% lời gọi PSP không có trả lời «risk»
+    double timeoutRate = 0.001;                 // 0.1% lần authorize không có trả lời «risk»
     double unknownDay = ordersPerDay * timeoutRate; // ≈ 2,000 giao dịch "treo"/ngày «risk»
     double atRisk = unknownDay * avgAmount;     // ≈ 900 triệu VND/ngày cần làm rõ «risk»
     System.out.printf("%.0f TPS, %d lời gọi, %.1e B, %.1e VND, %.1e VND%n", peakTps, pspCalls, ledgerYear, gmvDay, atRisk);
@@ -114,11 +116,11 @@ int pspCalls = 2;                             // authorize + capture mỗi đơn
 int entries = 3 + 3;                          // bút toán khi capture + khi quyết toán «ledger»
 double ledgerRowsYear = ordersPerDay * 365 * entries; // ≈ 4.4 tỉ dòng/năm «ledger»
 int rowBytes = 200; «ledger»
-double ledgerYear = ledgerRowsYear * rowBytes; // ≈ 0.9 TB/năm, phải giữ ≥ 10 năm «ledger»
+double ledgerYear = ledgerRowsYear * rowBytes; // ≈ 0.9 TB/năm, thời hạn lưu theo loại chứng từ và quy định áp dụng «ledger»
 
 double avgAmount = 450_000;                   // VND mỗi đơn «risk»
 double gmvDay = ordersPerDay * avgAmount;     // ≈ 900 tỉ VND/ngày «risk»
-double timeoutRate = 0.001;                   // 0.1% lời gọi PSP không có trả lời «risk»
+double timeoutRate = 0.001;                   // 0.1% lần authorize không có trả lời «risk»
 double unknownDay = ordersPerDay * timeoutRate; // ≈ 2,000 giao dịch "treo"/ngày «risk»
 double atRisk = unknownDay * avgAmount;       // ≈ 900 triệu VND/ngày cần làm rõ «risk»
 Console.WriteLine($"{peakTps:N0} TPS, {pspCalls} lời gọi, {ledgerYear:E1} B, {gmvDay:E1} VND, {atRisk:E1} VND");
@@ -136,11 +138,11 @@ fn main() {
     let entries = 3.0 + 3.0;                    // bút toán khi capture + khi quyết toán «ledger»
     let ledger_rows_year = orders_per_day * 365.0 * entries; // ≈ 4.4 tỉ dòng/năm «ledger»
     let row_bytes = 200.0; «ledger»
-    let ledger_year = ledger_rows_year * row_bytes; // ≈ 0.9 TB/năm, phải giữ ≥ 10 năm «ledger»
+    let ledger_year = ledger_rows_year * row_bytes; // ≈ 0.9 TB/năm, thời hạn lưu theo loại chứng từ và quy định áp dụng «ledger»
 
     let avg_amount = 450_000.0;                 // VND mỗi đơn «risk»
     let gmv_day = orders_per_day * avg_amount;  // ≈ 900 tỉ VND/ngày «risk»
-    let timeout_rate = 0.001;                   // 0.1% lời gọi PSP không có trả lời «risk»
+    let timeout_rate = 0.001;                   // 0.1% lần authorize không có trả lời «risk»
     let unknown_day = orders_per_day * timeout_rate; // ≈ 2,000 giao dịch "treo"/ngày «risk»
     let at_risk = unknown_day * avg_amount;     // ≈ 900 triệu VND/ngày cần làm rõ «risk»
     println!("{peak_tps:.0} TPS, {psp_calls} lời gọi, {ledger_year:.1e} B, {gmv_day:.1e} VND, {at_risk:.1e} VND");
@@ -190,9 +192,11 @@ func (s *Svc) transition(ctx context.Context, q DBTX, p *Payment, to string) err
 	if !slices.Contains(allowed[p.Status], to) { «transition»
 		return fmt.Errorf("%s → %s", p.Status, to) «transition»
 	}
-	_, err := q.Exec(ctx, "UPDATE payments SET status=$1, version=version+1 "+ «transition»
+	tag, err := q.Exec(ctx, "UPDATE payments SET status=$1, version=version+1 "+ «transition»
 		"WHERE id=$2 AND status=$3", to, p.ID, p.Status) // CAS «transition»
-	return err
+	if err != nil { return err }
+	if tag.RowsAffected() != 1 { return errors.New("payment changed: reload before retry") } «transition»
+	return nil
 }
 
 var allowed = map[string][]string{"CREATED": {"AUTHORIZED", "FAILED", "PENDING"},
@@ -224,12 +228,10 @@ func (s *Svc) OnWebhook(w http.ResponseWriter, r *http.Request) { // POST /webho
 		return
 	}
 	var ev PSPEvent «webhook»
-	json.Unmarshal(raw, &ev)                     // có thể trùng, trễ, sai thứ tự «webhook»
-	p, _ := s.repo.FindByPSPRef(r.Context(), ev.PSPRef) «webhook»
-	if to := toStatus(ev); p.Status != to {      // đã đúng → bỏ qua «webhook»
-		s.transition(r.Context(), s.db, p, to) «webhook»
-	}
-	w.WriteHeader(http.StatusOK)                 // 200 để PSP thôi gửi lại «webhook»
+	if json.Unmarshal(raw, &ev) != nil { http.Error(w, "bad event", 400); return } «webhook»
+	_, err := s.db.Exec(r.Context(), "INSERT INTO payment_webhook_inbox(event_id,payload) VALUES ($1,$2) ON CONFLICT DO NOTHING", ev.ID, raw) «webhook»
+	if err != nil { http.Error(w, "retry later", 503); return } «webhook»
+	w.WriteHeader(http.StatusOK) // đã ghi bền; worker dùng chung luồng ledger/outbox, không chỉ UPDATE status «webhook»
 }
 
 // recon (cron mỗi đêm): so báo cáo quyết toán của PSP với dữ liệu của mình «reconhead,recon»
@@ -281,8 +283,9 @@ async function checkPending(id: string) {                     // worker, backoff
 
 async function transition(p: Payment, to: Status, db: Queryable = pool) { // máy trạng thái «transition»
   if (!ALLOWED[p.status].includes(to)) throw new Error(p.status + " → " + to); «transition»
-  await db.query("UPDATE payments SET status=$1, version=version+1 " + «transition»
+  const changed = await db.query("UPDATE payments SET status=$1, version=version+1 " + «transition»
                  "WHERE id=$2 AND status=$3", [to, p.id, p.status]);  // CAS «transition»
+  if (changed.rowCount !== 1) throw new Error("payment changed: reload before retry"); «transition»
 }
 const ALLOWED = { CREATED: ["AUTHORIZED", "FAILED", "PENDING"],
                   PENDING: ["AUTHORIZED", "FAILED"], AUTHORIZED: ["CAPTURED", "VOIDED"] };
@@ -302,10 +305,9 @@ async function capture(p: Payment) { «capture»
 
 export async function onWebhook(req: Request, res: Response) { // POST /webhooks/psp «webhook»
   if (!verifyHmac(req.rawBody, req.header("PSP-Signature"))) return res.sendStatus(401); «webhook»
-  const ev = req.body;                                        // có thể trùng, trễ, sai thứ tự «webhook»
-  const p = await payments.findByPspRef(ev.pspRef); «webhook»
-  if (p.status !== toStatus(ev)) await transition(p, toStatus(ev)); // đã đúng → bỏ qua «webhook»
-  res.sendStatus(200);                                        // 200 để PSP thôi gửi lại «webhook»
+  const ev = JSON.parse(req.rawBody.toString()); // có thể trùng, trễ, sai thứ tự «webhook»
+  await pool.query("INSERT INTO payment_webhook_inbox(event_id,payload) VALUES ($1,$2) ON CONFLICT DO NOTHING", [ev.id, ev]); «webhook»
+  res.sendStatus(200); // lỗi DB phải trả 5xx; worker dùng chung transaction ledger/outbox «webhook»
 }
 
 // recon.ts (mỗi đêm): so báo cáo quyết toán của PSP với dữ liệu của mình «reconhead,recon»
@@ -349,8 +351,9 @@ void checkPending(long id) {                                     // worker, back
 
 void transition(Payment p, String to) {                          // máy trạng thái «transition»
   if (!ALLOWED.get(p.status()).contains(to)) throw new IllegalStateException(p.status() + " → " + to); «transition»
-  jdbc.update("UPDATE payments SET status=?, version=version+1 " + «transition»
+  int changed = jdbc.update("UPDATE payments SET status=?, version=version+1 " + «transition»
               "WHERE id=? AND status=?", to, p.id(), p.status());  // CAS «transition»
+  if (changed != 1) throw new IllegalStateException("payment changed: reload before retry"); «transition»
 }
 static final Map<String, List<String>> ALLOWED = Map.of("CREATED", List.of("AUTHORIZED", "FAILED", "PENDING"),
     "PENDING", List.of("AUTHORIZED", "FAILED"), "AUTHORIZED", List.of("CAPTURED", "VOIDED"));
@@ -372,9 +375,8 @@ void capture(Payment p) { «capture»
 ResponseEntity<Void> onWebhook(@RequestBody byte[] raw, @RequestHeader("PSP-Signature") String sig) throws IOException { «webhook»
   if (!verifyHmac(raw, sig)) return ResponseEntity.status(401).build(); «webhook»
   PspEvent ev = json.readValue(raw, PspEvent.class);              // có thể trùng, trễ, sai thứ tự «webhook»
-  Payment p = payments.findByPspRef(ev.pspRef()).orElseThrow(); «webhook»
-  if (!p.status().equals(toStatus(ev))) transition(p, toStatus(ev)); // đã đúng → bỏ qua «webhook»
-  return ResponseEntity.ok().build();                             // 200 để PSP thôi gửi lại «webhook»
+  jdbc.update("INSERT INTO payment_webhook_inbox(event_id,payload) VALUES (?,?::jsonb) ON CONFLICT DO NOTHING", ev.id(), new String(raw, StandardCharsets.UTF_8)); «webhook»
+  return ResponseEntity.ok().build(); // DB lỗi → 5xx; worker xử lý cùng transaction ledger/outbox «webhook»
 }
 
 // Recon (mỗi đêm): so báo cáo quyết toán của PSP với dữ liệu của mình «reconhead,recon»
@@ -426,8 +428,9 @@ async Task CheckPendingAsync(long id)                             // worker, bac
 async Task TransitionAsync(Payment p, string to, IDbTransaction? tx = null) // máy trạng thái «transition»
 {
     if (!Allowed[p.Status].Contains(to)) throw new InvalidOperationException($"{p.Status} → {to}"); «transition»
-    await db.ExecuteAsync("UPDATE payments SET status=@to, version=version+1 " + «transition»
+    var changed = await db.ExecuteAsync("UPDATE payments SET status=@to, version=version+1 " + «transition»
                           "WHERE id=@Id AND status=@Status", new { to, p.Id, p.Status }, tx); // CAS «transition»
+    if (changed != 1) throw new InvalidOperationException("payment changed: reload before retry"); «transition»
 }
 var Allowed = new Dictionary<string, string[]> { ["CREATED"] = ["AUTHORIZED", "FAILED", "PENDING"],
     ["PENDING"] = ["AUTHORIZED", "FAILED"], ["AUTHORIZED"] = ["CAPTURED", "VOIDED"] };
@@ -450,9 +453,8 @@ app.MapPost("/webhooks/psp", async (HttpRequest req) => «webhook»
     var raw = await new StreamReader(req.Body).ReadToEndAsync(); «webhook»
     if (!VerifyHmac(raw, req.Headers["PSP-Signature"])) return Results.Unauthorized(); «webhook»
     var ev = JsonSerializer.Deserialize<PspEvent>(raw)!;          // có thể trùng, trễ, sai thứ tự «webhook»
-    var p = await payments.FindByPspRefAsync(ev.PspRef); «webhook»
-    if (p!.Status != ToStatus(ev)) await TransitionAsync(p, ToStatus(ev)); // đã đúng → bỏ qua «webhook»
-    return Results.Ok();                                          // 200 để PSP thôi gửi lại «webhook»
+    await db.ExecuteAsync("INSERT INTO payment_webhook_inbox(event_id,payload) VALUES (@Id,@raw::jsonb) ON CONFLICT DO NOTHING", new { ev.Id, raw }); «webhook»
+    return Results.Ok(); // DB lỗi → 5xx; worker dùng chung transaction ledger/outbox «webhook»
 });
 
 // Recon (job mỗi đêm): so báo cáo quyết toán của PSP với dữ liệu của mình «reconhead,recon»
@@ -501,8 +503,9 @@ async fn check_pending(s: &Svc, id: i64) -> anyhow::Result<()> { // worker, back
 
 async fn transition<'e>(db: impl PgExecutor<'e>, p: &Payment, to: &str) -> anyhow::Result<()> { // máy trạng thái «transition»
     anyhow::ensure!(allowed(&p.status).contains(&to), "{} → {}", p.status, to); «transition»
-    sqlx::query("UPDATE payments SET status=$1, version=version+1 WHERE id=$2 AND status=$3") «transition»
+    let changed = sqlx::query("UPDATE payments SET status=$1, version=version+1 WHERE id=$2 AND status=$3") «transition»
         .bind(to).bind(p.id).bind(&p.status).execute(db).await?; // CAS «transition»
+    anyhow::ensure!(changed.rows_affected() == 1, "payment changed: reload before retry"); «transition»
     Ok(())
 }
 fn allowed(s: &str) -> &'static [&'static str] {
@@ -526,10 +529,11 @@ async fn capture(s: &Svc, p: &Payment) -> anyhow::Result<()> { «capture»
 
 async fn on_webhook(State(s): State<Svc>, headers: HeaderMap, raw: Bytes) -> StatusCode { // POST /webhooks/psp «webhook»
     if !verify_hmac(&raw, &headers["psp-signature"]) { return StatusCode::UNAUTHORIZED; } «webhook»
-    let ev: PspEvent = serde_json::from_slice(&raw).unwrap();     // có thể trùng, trễ, sai thứ tự «webhook»
-    let p = s.payments.find_by_psp_ref(&ev.psp_ref).await.unwrap(); «webhook»
-    if p.status != to_status(&ev) { transition(&s.db, &p, to_status(&ev)).await.ok(); } // đã đúng → bỏ qua «webhook»
-    StatusCode::OK                                                // 200 để PSP thôi gửi lại «webhook»
+    let Ok(ev) = serde_json::from_slice::<PspEvent>(&raw) else { return StatusCode::BAD_REQUEST; }; «webhook»
+    let stored = sqlx::query("INSERT INTO payment_webhook_inbox(event_id,payload) VALUES ($1,$2) ON CONFLICT DO NOTHING") «webhook»
+        .bind(&ev.id).bind(serde_json::to_value(&ev).unwrap()).execute(&s.db).await; «webhook»
+    if stored.is_err() { return StatusCode::SERVICE_UNAVAILABLE; } «webhook»
+    StatusCode::OK // đã ghi bền; worker dùng chung transaction ledger/outbox «webhook»
 }
 
 // recon (cron mỗi đêm): so báo cáo quyết toán của PSP với dữ liệu của mình «reconhead,recon»
@@ -581,9 +585,9 @@ const vnd = (n: number) => String(Math.round(n)).replace(/\B(?=(\d{3})+(?!\d))/g
 const EST_ROWS = [
   { what: 'TPS', calc: '2 triệu đơn / 86 400 s', val: `≈ ${Math.round(E.avg)}/s, đỉnh ~${Math.round(E.peak)}/s`, so: 'Không lớn: một cụm SQL chịu được. Cái khó là ĐÚNG, không phải nhanh' },
   { what: 'Lời gọi PSP', calc: '2 lời gọi / đơn (authorize + capture)', val: `≈ ${Math.round(E.peak * 2)}/s lúc đỉnh`, so: 'PSP chậm 1–3 s: gọi bất đồng bộ, timeout rõ ràng, pool kết nối riêng' },
-  { what: 'Sổ cái', calc: '2 triệu × 365 × 6 bút toán × 200 B', val: `≈ ${(E.rowsYear / 1e9).toFixed(1)} tỉ dòng, ${(E.ledgerYear / 1e12).toFixed(1)} TB/năm`, so: 'Append-only, partition theo tháng, giữ ≥ 10 năm (luật kế toán)' },
+  { what: 'Sổ cái', calc: '2 triệu × 365 × 6 bút toán × 200 B', val: `≈ ${(E.rowsYear / 1e9).toFixed(1)} tỉ dòng, ${(E.ledgerYear / 1e12).toFixed(1)} TB/năm`, so: 'Append-only, partition theo tháng, thời hạn lưu là yêu cầu riêng cần xác định' },
   { what: 'Dòng tiền', calc: '2 triệu × 450.000 VND', val: `≈ ${Math.round(E.gmv / 1e9)} tỉ VND/ngày`, so: 'Sai 0.01% = 90 triệu/ngày: phải đối soát tới từng đồng' },
-  { what: 'Giao dịch treo', calc: '0.1% lời gọi PSP timeout', val: `≈ ${vnd(E.unknown)} giao dịch/ngày`, so: 'Không thể xử lý tay: cần worker hỏi lại + job đối soát tự động' },
+  { what: 'Giao dịch treo', calc: '0.1% lần authorize timeout', val: `≈ ${vnd(E.unknown)} giao dịch/ngày`, so: 'Không thể xử lý tay: cần worker hỏi lại + job đối soát tự động' },
   { what: 'Tiền chưa rõ', calc: `${vnd(E.unknown)} × 450.000`, val: `≈ ${Math.round(E.atRisk / 1e6)} triệu VND/ngày`, so: 'Mỗi đồng phải về đúng trạng thái trong vòng 24 h' },
 ];
 
@@ -787,7 +791,7 @@ function build(inputs: Record<string, unknown>) {
       note: (
         <>
           <p>
-            Nếu chỉ 0.1% lời gọi PSP không có trả lời, mỗi ngày có ~{vnd(E.unknown)} giao dịch mà ta <b>không biết</b> khách đã bị trừ tiền
+            Nếu chỉ 0.1% lần authorize không có trả lời, mỗi ngày có ~{vnd(E.unknown)} giao dịch mà ta <b>không biết</b> khách đã bị trừ tiền
             hay chưa, tương đương ~{Math.round(E.atRisk / 1e6)} triệu VND. Con số này quá lớn để xử lý tay.
           </p>
           <p>Kết luận: cần cơ chế tự động đưa mọi giao dịch về trạng thái chắc chắn: hỏi lại PSP, nhận webhook, và đối soát hằng đêm.</p>
@@ -837,7 +841,7 @@ function build(inputs: Record<string, unknown>) {
           <p>
             Bảng <code>payments</code> có <code>idem_key UNIQUE</code>: hai request trùng chạy song song thì DB chỉ cho một cái INSERT thành
             công. Cột <code>status</code> chỉ đổi theo các mũi tên của máy trạng thái, bằng <code>UPDATE … WHERE status = &lt;cũ&gt;</code>{' '}
-            (compare-and-set): hai tiến trình cùng đổi thì chỉ một cái thắng.
+            (compare-and-set): hai tiến trình cùng đổi thì chỉ một cái thắng. Phải kiểm số dòng cập nhật bằng 1; 0 dòng phải dừng và đọc lại, không tiếp tục ghi ledger/outbox.
           </p>
           <p>
             Tiền lưu bằng <b>số nguyên</b> theo đơn vị nhỏ nhất (VND, hoặc cent), không bao giờ dùng float. Mỗi lần đổi trạng thái ghi thêm một
@@ -1591,7 +1595,7 @@ function EstView({ n }: { n: number }) {
     <Html x={15} y={52} w={930} h={408}>
       <div style={{ ...card('dns'), padding: '6px 10px' }}>
         <div style={{ marginBottom: 4 }}>
-          <b>Giả định:</b> 2 triệu đơn trả online/ngày · đơn trung bình 450.000đ · đỉnh = 20 × trung bình · 0.1% lời gọi PSP timeout
+          <b>Giả định:</b> 2 triệu đơn trả online/ngày · đơn trung bình 450.000đ · đỉnh = 20 × trung bình · 0.1% lần authorize timeout
         </div>
         <table style={{ width: '100%', borderCollapse: 'collapse', fontSize: 14 }}>
           <thead>

@@ -1254,8 +1254,8 @@ Sec-WebSocket-Accept: base64(sha1(key + "258EAFA5-E914-47DA-95CA-C5AB0DC85B11"))
         </li>
         <li>Không có logic kết nối lại (kèm backoff) ở client: mất mạng một lần là "chết" vĩnh viễn.</li>
         <li>
-          Nhiều instance server: tin cho người dùng X phải tới đúng instance đang giữ socket của X, cần pub/sub (Redis, NATS) hoặc sticky
-          session.
+          Nhiều instance server: tin cho người dùng X phải tới đúng instance đang giữ socket của X, cần pub/sub (Redis, NATS) hoặc cơ chế định tuyến tới đúng instance. Sticky
+          session chỉ giữ các request của một client ở cùng nơi, không tự chuyển tin từ instance của người gửi sang người nhận.
         </li>
         <li>Quên kiểm tra header Origin khi bắt tay: trang web lạ có thể mở WebSocket tới server bạn bằng cookie của người dùng.</li>
         <li>Deploy lại server làm rớt toàn bộ kết nối cùng lúc, và mọi client cùng kết nối lại một lúc: thêm jitter vào backoff.</li>

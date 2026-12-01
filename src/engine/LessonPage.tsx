@@ -27,6 +27,8 @@ import { COURSES, courseLessons, courseOf, minutesOf, modulesOf } from '../lesso
 import { phaseOfLesson } from '../lessons/track';
 import { BookmarkButton, NotesButton } from './LessonExtras';
 import { LessonPractice } from './LessonPractice';
+import { lessonItems } from '../practice';
+import { useMastered } from './mastery';
 import { useStudyTimer } from './studyTimer';
 import { AccountButton } from './AccountButton';
 import { ThemeButton } from './SiteChrome';
@@ -87,6 +89,7 @@ function Rail({ current }: { current: string }) {
  */
 function LessonPicker({ lesson }: { lesson: Lesson }) {
   const done = useProgress();
+  const mastered = useMastered();
   const course = courseOf(lesson.section);
   const mods = modulesOf(lesson.section);
   const list = courseLessons(lesson.section);
@@ -154,7 +157,7 @@ function LessonPicker({ lesson }: { lesson: Lesson }) {
             <span>
               <b>{course.title}</b>
               <small>
-                {doneCount}/{list.length} bài đã học · xem bản đồ chủ đề →
+                {doneCount}/{list.length} bài đã xem · xem bản đồ chủ đề →
               </small>
             </span>
           </a>
@@ -178,7 +181,7 @@ function LessonPicker({ lesson }: { lesson: Lesson }) {
                         title={l.title}
                       >
                         <span className="lp-title">{l.short}</span>
-                        {done.has(l.id) ? <span className="lp-done">✓</span> : l.draft ? <span className="lp-soon">soạn</span> : null}
+                        {mastered.has(l.id) ? <span className="lp-done is-mastered" title="Đã nắm: làm đúng mọi câu luyện tập">★</span> : done.has(l.id) ? <span className="lp-done" title="Đã xem hết mô phỏng">✓</span> : l.draft ? <span className="lp-soon">soạn</span> : null}
                       </a>
                     </li>
                   ))}
@@ -199,6 +202,7 @@ function LessonPicker({ lesson }: { lesson: Lesson }) {
  */
 export function LessonPage({ lesson }: { lesson: Lesson }) {
   const done = useProgress();
+  const mastered = useMastered();
   const course = courseOf(lesson.section);
   const mods = modulesOf(lesson.section);
   const list = courseLessons(lesson.section);
@@ -209,6 +213,7 @@ export function LessonPage({ lesson }: { lesson: Lesson }) {
   const phase = phaseOfLesson(lesson.id);
   const [part, setPart] = useState<Part>('overview');
   const [simVisited, setSimVisited] = useState(false);
+  const [simulationFrames, setSimulationFrames] = useState<Frame<unknown>[] | null>(null);
   const partIdx = PARTS.findIndex((p) => p.key === part);
 
   useEffect(() => markVisited(lesson.id), [lesson.id]);
@@ -232,11 +237,15 @@ export function LessonPage({ lesson }: { lesson: Lesson }) {
       )}
       <span className="sep">›</span>
       <h1 className="crumb-title">{lesson.title}</h1>
-      {done.has(lesson.id) && (
-        <span className="badge-done" title="Đã hoàn thành">
-          ✓
+      {mastered.has(lesson.id) ? (
+        <span className="badge-done is-mastered" title="Đã nắm: làm đúng mọi câu luyện tập của bài">
+          ★ đã nắm
         </span>
-      )}
+      ) : done.has(lesson.id) ? (
+        <span className="badge-done" title="Đã xem hết mô phỏng. Làm đúng các câu luyện tập cuối bài để thành “đã nắm”.">
+          ✓ đã xem
+        </span>
+      ) : null}
     </nav>
   );
 
@@ -304,11 +313,11 @@ export function LessonPage({ lesson }: { lesson: Lesson }) {
       {/* Giữ mô phỏng sống khi chuyển phần để không mất bước đang xem */}
       {simVisited && (
         <div hidden={part !== 'sim'}>
-          <Simulation lesson={lesson} onFinish={() => go('lecture')} active={part === 'sim'} />
+          <Simulation lesson={lesson} onFinish={() => go('lecture')} active={part === 'sim'} onFramesChange={setSimulationFrames} />
         </div>
       )}
       {part === 'lecture' && <Lecture lesson={lesson} />}
-      {part === 'summary' && <Summary lesson={lesson} frames={defaultFrames} phase={phase} nextLesson={nextLesson} done={done.has(lesson.id)} />}
+      {part === 'summary' && <Summary lesson={lesson} frames={simulationFrames ?? defaultFrames} phase={phase} nextLesson={nextLesson} done={done.has(lesson.id)} />}
     </div>,
     partIdx > 0 ? (
       <button className="btn" onClick={() => go(PARTS[partIdx - 1].key)}>
@@ -371,13 +380,15 @@ function Overview({
             ))}
           </ol>
         </div>
-        {phase && (
+        {lessonItems(lesson.id).length > 0 && (
           <div className="ov-block">
-            <h3>Sau chặng này, bạn trả lời được</h3>
+            <h3>Sau bài này, bạn trả lời được</h3>
             <ul className="ov-questions">
-              {phase.checkpoint.slice(0, 3).map((q) => (
-                <li key={q}>{q}</li>
-              ))}
+              {lessonItems(lesson.id)
+                .slice(0, 3)
+                .map((it) => (
+                  <li key={it.id}>{it.prompt.split('\n')[0]}</li>
+                ))}
             </ul>
           </div>
         )}
@@ -486,7 +497,7 @@ function Lecture({ lesson }: { lesson: Lesson }) {
   );
 }
 
-/** Tổng kết: bước tổng kết của mô phỏng + câu hỏi tự kiểm tra + hoàn thành. */
+/** Tổng kết: bước tổng kết của mô phỏng + câu hỏi luyện tập + hoàn thành. */
 function Summary({
   lesson,
   frames,
@@ -516,11 +527,11 @@ function Summary({
       <section className="sum-card sum-finish">
         {done ? (
           <p>
-            <span className="badge-done">✓ Đã hoàn thành</span> Bạn đã hoàn thành bài này.
+            <span className="badge-done">✓ Đã xem</span> Bạn đã xem hết bài này. Làm đúng các câu luyện tập để thành ★ đã nắm.
           </p>
         ) : (
           <button className="btn is-lg" onClick={() => markDone(lesson.id)}>
-            ✓ Đánh dấu đã hoàn thành
+            ✓ Đánh dấu đã xem
           </button>
         )}
         {nextLesson && (
@@ -552,10 +563,16 @@ const writeNum = (k: string, v: number) => {
   }
 };
 
-function Simulation({ lesson, onFinish, active }: { lesson: Lesson; onFinish: () => void; active: boolean }) {
+function Simulation({ lesson, onFinish, active, onFramesChange }: {
+  lesson: Lesson;
+  onFinish: () => void;
+  active: boolean;
+  onFramesChange: (frames: Frame<unknown>[]) => void;
+}) {
   const [side, setSide] = useState<SideTab>('code');
   const [inputs, setInputs] = useState<InputValues>(lesson.defaults ?? {});
   const frames = useMemo(() => lesson.build(inputs), [lesson, inputs]);
+  useEffect(() => onFramesChange(frames), [frames, onFramesChange]);
   const player = usePlayer(frames.length, frames, active);
   const frame = frames[Math.min(player.index, frames.length - 1)];
   const { View } = lesson;

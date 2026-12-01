@@ -25,26 +25,38 @@ CodeTrace là trang học Backend bằng tiếng Việt. Mỗi bài là một **
 
 ### Nội dung
 
-149 bài mô phỏng trong 10 khoá, theo một lộ trình Backend từ nền tảng tới senior:
+302 bài mô phỏng trong 15 khoá, theo một lộ trình Backend 35 chặng từ nền tảng tới senior:
 
 | Khoá | Số bài | Chủ đề chính |
 |---|---:|---|
-| Networking cho Backend Developer | 29 | LAN, IP, TCP/UDP, socket, network I/O, HTTP, TLS, WebSocket, realtime |
-| Hệ điều hành | 14 | System call, tiến trình, lập lịch CPU, thread, bộ nhớ ảo, file system |
-| Kiến trúc máy tính | 8 | Số nhị phân, CPU pipeline, cache, branch prediction |
-| API & bảo mật | 11 | REST, session/JWT/OAuth2, SQL injection/XSS/CSRF, rate limiting, idempotency |
-| Database | 20 | JOIN, index, B+ tree, LSM tree, transaction, isolation, deadlock, replication |
+| Networking cho Backend Developer | 30 | LAN, IP, TCP/UDP, socket, network I/O, HTTP, TLS, WebSocket, SSE, realtime |
+| Hệ điều hành | 15 | Shell & quyền file, system call, tiến trình, lập lịch CPU, thread, bộ nhớ ảo, file system |
+| Runtime & ngôn ngữ lập trình | 6 | Biên dịch/JIT, call stack, async/await, serialization, goroutine & M:N, memory model |
+| Cấu trúc dữ liệu & giải thuật | 6 | Big-O, hash table, heap & top-K, LRU cache, skip list, Bloom filter & HyperLogLog |
+| Kỹ thuật phần mềm | 6 | Git, unit test, integration test, phân tầng & DI, feature flag, tách monolith |
+| API & bảo mật | 15 | REST, versioning, session/JWT/OAuth2, phân quyền & IDOR, CORS, mật mã, SQLi/XSS/CSRF, rate limiting |
+| Database | 26 | Schema, ACID, JOIN, index, B+ tree, LSM tree, isolation, khoá lạc quan, múi giờ, partition, backup/PITR, replication |
 | Hạ tầng & DevOps | 18 | Nginx, Docker, Kubernetes, CI/CD, Terraform, Prometheus/Grafana, Kafka, RabbitMQ |
-| Mở rộng & độ tin cậy | 10 | Cache, CDN, scale ngang, retry/backoff, circuit breaker, backpressure |
-| Hệ phân tán | 11 | CAP, consistent hashing, đồng hồ & thứ tự sự kiện, distributed lock, CDC |
-| System design | 8 | URL shortener, news feed, notification, payment, proximity service |
-| Tổng hợp & bài toán thực chiến | 20 | Flash sale, đặt vé, ví điện tử, bảng xếp hạng, OTP, job định kỳ |
+| Mở rộng & độ tin cậy | 14 | Redis, job queue, cache, CDN, load test, tail latency, retry/backoff, circuit breaker |
+| Hệ phân tán | 13 | CAP, quorum, Raft, sinh ID phân tán, consistent hashing, đồng hồ logic, distributed lock, CDC |
+| Dữ liệu lớn & phân tích | 3 | Column store/OLAP, MapReduce & data skew, stream processing & watermark |
+| System design | 9 | Ước lượng tải, URL shortener, news feed, notification, payment, proximity service |
+| Kiến trúc máy tính | 9 | Số nhị phân, Unicode/UTF-8, CPU pipeline, cache, branch prediction |
+| Tổng hợp & bài toán thực chiến | 32 | Flash sale, ví điện tử, đối soát, import dữ liệu lớn, sự cố OOM & retry storm, multi-tenant, CRDT, di chuyển dữ liệu live |
+| Thực chiến Middle & Senior | 100 | 50 bài Middle và 50 bài Senior: vận hành dữ liệu, bảo mật & tích hợp, hạ tầng, kiến trúc phân tán; có bằng chứng, runbook, thử tải, tiêm lỗi và tiêu chí quay lui |
+
+Mỗi bài có câu luyện tập gắn với tình huống. Riêng 100 bài thực chiến nâng cao có thêm **600 câu**: chọn phương án, chọn nhiều nhận định, sắp mốc thực hiện, ước lượng, review code và bảo vệ thiết kế.
+
+Đợt rà soát ngày 30/11/2026 đã kiểm tra 202 bài trước đó và sửa 73 bài. Phạm vi, phát hiện, nguồn đối chiếu và giới hạn kiểm chứng được ghi trong [báo cáo rà soát](docs/lesson-review-2026-11-30.json).
 
 ### Tính năng
 
 - **Player từng bước**: tiến/lùi/tua, phím tắt, đổi tham số để thử các kịch bản khác nhau.
 - **Luyện tập & ôn tập ngắt quãng**: câu trắc nghiệm, câu tự luận kiểu phỏng vấn; lịch ôn tự giãn theo kết quả.
+- **Phòng luyện riêng tại `/practice`**: quiz 10/20/40 câu, lọc chủ đề/cấp độ/dạng, luyện câu sai và đến hạn, tạm dừng/tiếp tục, lịch sử phiên. Có 13 dạng tương tác; bổ sung 7.192 mục (36 mô hình × 64 bộ dữ kiện × 3 mục tiêu, cùng 40 ca sự cố × 7 góc luyện). Chưa đăng nhập vẫn lưu kết quả trên trình duyệt. Xem [thiết kế ngân hàng và cách kiểm tra](docs/PRACTICE.md).
 - **Hồ sơ học tập**: tiến độ, streak, lịch học, bookmark, ghi chú, thời gian học thực tế.
+- **Lộ trình thử thách**: roadmap theo chặng, mở bài đang học và thu gọn các chặng khác; vận dụng từng bài bằng mô phỏng và code gốc, lưu hiện trạng, thử cấu hình, giải câu kiểm chứng và viết kết luận. Có thêm 24 ca tối ưu theo luồng nhận sự cố → chẩn đoán → khắc phục → kiểm chứng, so sánh trước/sau cùng trade-off. Xem [hướng dẫn thử thách](docs/CHALLENGES.md).
+- **Phòng điều tra sự cố**: tám ca có log, metrics, trace và replay; tự thu thập bằng chứng trước khi chẩn đoán, thử cách sửa và lưu báo cáo riêng vào tài khoản. Xem [hướng dẫn điều tra](docs/INCIDENTS.md).
 - **Đăng nhập GitHub / Google** để đồng bộ tiến độ giữa các thiết bị. Không đăng nhập vẫn học được, tiến độ lưu trong trình duyệt.
 - **Tìm bài nhanh** bằng `Ctrl K` hoặc `/`, giao diện sáng/tối.
 - **SEO**: meta theo từng trang được chèn sẵn ở server, `sitemap.xml`, `robots.txt`, Open Graph, PWA manifest.
@@ -93,6 +105,9 @@ Cách tạo OAuth App và mô tả đầy đủ biến môi trường: xem [docs
 | `npm run check:code` | Kiểm tra code mẫu của bài: đủ 5 ngôn ngữ, neo dòng hợp lệ |
 | `npm run check:track` | Kiểm tra cấu trúc lộ trình và khoá học |
 | `npm run check:practice` | Kiểm tra nội dung câu luyện tập |
+| `npm run check:simulations` | Thử các tổ hợp control, render mọi frame và kiểm tra liên kết bài; range lấy mặc định, min, mid và max |
+| `npm run check:applied` | Kiểm tra đủ 100 ca thực chiến, 50 Middle/50 Senior, mô hình định lượng và 600 câu luyện tập |
+| `npm run test:applied:ui` | Kiểm tra khoá 100 bài, bộ lọc cấp độ, control, tổng kết theo cấu hình và giao diện mobile (cần dev server) |
 | `npm run audit` | Duyệt từng bước mọi bài trên trình duyệt thật, báo lỗi JS và chữ tràn/đè (cần dev server) |
 | `node scripts/gen-icons.mjs` | Sinh lại favicon, icon PWA và ảnh chia sẻ từ `public/favicon.svg` |
 
@@ -108,6 +123,7 @@ Cách tạo OAuth App và mô tả đầy đủ biến môi trường: xem [docs
 │   ├── engine/             Player, khung bài học, code panel, tiến độ, đăng nhập, theme
 │   ├── viz/                Thành phần vẽ dùng chung: Stage, Box, Wire, Packet, MiniTable…
 │   ├── lessons/            Mỗi bài một file <id>.tsx; courses.ts xếp bài thành khoá và chương
+│   │   └── applied/        100 ca thực chiến khai báo theo schema; factory dựng player và phần giải thích dùng chung
 │   ├── practice/           Câu luyện tập và câu hỏi phỏng vấn
 │   └── pages/              Trang chủ, lộ trình, khoá học, hồ sơ, luyện tập
 ├── server/                 Express: OAuth, API tiến độ, SQLite, tự build, chèn meta SEO

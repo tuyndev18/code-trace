@@ -788,8 +788,9 @@ function build(inputs: Record<string, unknown>) {
             {staleReads ? ', nên cấu hình này không cho strong consistency.' : '.'}
           </p>
           <p>
-            Cần: R + W &gt; N, W là đa số, và CP khi partition. Quorum thuần vẫn có kẽ hở (ghi thất bại một phần, đồng hồ lệch), nên hệ thống cần
-            linearizable thật thường dùng đồng thuận như <a href="#/lesson/raft">Raft</a> (etcd, Spanner, CockroachDB).
+            R + W &gt; N chỉ bảo đảm tập đọc giao tập ghi trong mô hình replica cố định. W là đa số cũng chưa đủ để có linearizability:
+            còn cần quy tắc cấp version, xử lý ghi dở và đọc phù hợp. Hệ thống như etcd/CockroachDB dùng <a href="#/lesson/raft">Raft</a>;
+            Spanner dùng Paxos. Không có lần đọc cũ trong một kịch bản chưa chứng minh một cấu hình là CP.
           </p>
         </>
       ),
@@ -911,8 +912,10 @@ function build(inputs: Record<string, unknown>) {
             nhất.
           </p>
           <p>
-            Cassandra/DynamoDB mặc định PA/EL (nhanh, sẵn sàng), nhưng cho chỉnh theo từng truy vấn (<code>CONSISTENCY QUORUM</code>). Spanner,
-            etcd là PC/EC. Postgres một primary + replica async: đọc từ primary là C, từ replica là "nhanh nhưng có thể cũ".
+            Cassandra cho chọn consistency level như <code>ONE</code>, <code>LOCAL_QUORUM</code> theo từng truy vấn; driver và ứng dụng quyết
+            định mặc định. DynamoDB có API và cơ chế riêng: đọc strong có thể chọn trên bảng/LSI trong vùng, còn GSI chỉ đọc eventual.
+            Không suy ra hành vi partition chỉ từ tên sản phẩm. Postgres một primary + replica async: đọc replica có thể cũ, còn primary
+            mới sau failover có thể thiếu ghi đã xác nhận nếu không có cơ chế đồng bộ và fencing phù hợp.
           </p>
         </>
       ),
@@ -932,8 +935,8 @@ function build(inputs: Record<string, unknown>) {
         <>
           <p>
             Với {mode}, W={W}, R={R}: {staleReads} lần đọc cũ, Bob {bobOk ? 'ghi được' : 'bị từ chối'} ở phía thiểu số
-            {conflict ? ', và một bản ghi đã xác nhận bị mất khi hoà giải' : ''}. Quy tắc nhớ: <b>R + W &gt; N</b> để đọc thấy bản mới nhất,{' '}
-            <b>W &gt; N/2</b> để hai phía không cùng ghi được.
+            {conflict ? ', và một bản ghi đã xác nhận bị mất khi hoà giải' : ''}. Quy tắc nhớ: <b>R + W &gt; N</b> tạo giao giữa tập đọc và tập
+            ghi trên cùng N replica; <b>W &gt; N/2</b> ngăn hai phía rời nhau cùng đủ ack. Các điều kiện này chưa tự tạo linearizability.
           </p>
           <p>
             Thử đổi Inputs: AP với W=2 R=2 (sẵn sàng nhưng mất ghi khi hoà giải), CP với W=1 R=1 (tưởng CP nhưng không phải), CP với W=3 (không
@@ -1130,8 +1133,8 @@ function Explain() {
           <b>A</b> (availability): mọi request tới một node còn sống đều nhận được câu trả lời không phải lỗi.
         </li>
         <li>
-          <b>P</b>: mạng có thể mất gói, chia cắt tuỳ ý. Trong hệ phân tán thật, P không phải thứ bạn bỏ được, nên "chọn CA" thực chất là chạy
-          trên một máy.
+          <b>P</b>: mạng có thể mất gói, chia cắt tuỳ ý. Khi có partition, hệ thống sao chép dữ liệu không thể đồng thời giữ cả C và A theo
+          định nghĩa CAP. Nói "CA" là đang giả định không có partition, không có nghĩa chỉ một máy mới có C và A trong điều kiện mạng tốt.
         </li>
         <li>CAP chỉ nói về lúc partition. Lúc bình thường, đánh đổi là latency với consistency (PACELC).</li>
       </ul>
@@ -1174,14 +1177,20 @@ function Explain() {
         </tbody>
       </table>
 
-      <h2>Các mô hình nhất quán (mạnh → yếu)</h2>
+      <p className="muted">Bảng quorum giả định replica cố định, không sloppy quorum, ghi không chồng lấn và version tăng theo thứ tự ghi. Giao tập không bảo đảm chọn đúng lần ghi mới nhất nếu LWW dùng đồng hồ lệch.</p>
+
+      <h2>Các mô hình nhất quán</h2>
       <ul>
         <li>
-          <b>Linearizable (strong)</b>: như một bản duy nhất. Cần đồng thuận hoặc quorum chặt. Dùng cho khoá, leader election, số dư.
+          <b>Linearizable (strong)</b>: mọi thao tác có một thứ tự toàn phần phù hợp với thứ tự thời gian thực. Đọc bắt đầu sau một ghi đã
+          xong phải thấy ghi đó hoặc ghi mới hơn. Giao tập quorum đơn thuần chưa đủ.
         </li>
         <li>
-          <b>Sequential / causal</b>: mọi người thấy các thao tác có quan hệ nhân quả theo cùng thứ tự (trả lời comment luôn hiện sau comment
-          gốc).
+          <b>Sequential</b>: mọi người quan sát cùng một thứ tự toàn phần, giữ thứ tự thao tác của từng tiến trình, nhưng không bắt buộc
+          theo thời gian thực giữa các tiến trình.
+        </li>
+        <li>
+          <b>Causal</b>: giữ thứ tự nhân quả (trả lời comment sau comment gốc); các thao tác đồng thời có thể được thấy theo thứ tự khác nhau.
         </li>
         <li>
           <b>Session guarantees</b>: read-your-writes, monotonic reads (không bao giờ đọc ra bản cũ hơn lần trước), monotonic writes.
@@ -1194,15 +1203,16 @@ function Explain() {
       <h2>Hiểu nhầm hay gặp</h2>
       <ul>
         <li>
-          <b>"Hệ thống của tôi là CA."</b> Chỉ đúng nếu chạy một máy. Có mạng là có P.
+          <b>"Hệ thống của tôi luôn có cả C và A."</b> Phải nói rõ giả định lỗi mạng. Một cụm có thể giữ cả hai khi liên lạc tốt, nhưng khi
+          partition thì phải quyết định chờ/từ chối hay tiếp tục với dữ liệu có thể lệch.
         </li>
         <li>
           <b>"MongoDB/Cassandra là AP/CP."</b> Phần lớn database cho chỉnh theo từng truy vấn: Cassandra <code>CONSISTENCY ONE</code> vs{' '}
           <code>QUORUM</code>, MongoDB <code>writeConcern</code>/<code>readConcern</code>.
         </li>
         <li>
-          <b>"R+W&gt;N là linearizable."</b> Gần đúng nhưng chưa đủ: ghi thất bại một phần, sloppy quorum, đồng hồ lệch vẫn có thể cho kết quả
-          lạ.
+          <b>"R+W&gt;N là linearizable."</b> Sai: đây chỉ là điều kiện giao tập. Còn phải xử lý version, ghi thất bại một phần, đọc đồng thời
+          và read repair; sloppy quorum còn có thể phá chính điều kiện giao tập.
         </li>
         <li>
           <b>Last-write-wins an toàn.</b> Nó lặng lẽ vứt bản ghi "thua", và phụ thuộc đồng hồ các máy.
@@ -1221,8 +1231,12 @@ SELECT v FROM kv WHERE k = 'x';
 db.kv.insertOne({ _id: "x", v: 4 }, { writeConcern: { w: "majority" } })
 db.kv.find({ _id: "x" }).readConcern("majority")
 
-# Postgres: replica trễ bao nhiêu so với primary?
-SELECT now() - pg_last_xact_replay_timestamp() AS replica_lag;
+# Postgres: trên primary, đo WAL chưa được replica phát lại (byte)
+SELECT application_name, replay_lag,
+       pg_wal_lsn_diff(pg_current_wal_lsn(), replay_lsn) AS bytes_behind
+FROM pg_stat_replication;
+-- now() - pg_last_xact_replay_timestamp() là tuổi giao dịch replay cuối,
+-- vẫn tăng khi primary không ghi, nên không dùng riêng làm replication lag.
 
 # Giả lập partition giữa hai container
 docker network disconnect mynet node-c`}</code>

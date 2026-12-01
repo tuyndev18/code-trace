@@ -39,7 +39,8 @@ func RunSaga(ctx context.Context, sagaID string, order Order) error { «run,star
 	for _, step := range steps { «run,start»
 		sagaLog.Save(ctx, sagaID, step.Name, "STARTED") «run,start,started»
 		res, err := bus.Send(ctx, step.Run, Msg{SagaID: sagaID, Order: order}) // command, chờ reply «run,start,send»
-		if err != nil || !res.OK { «run,fail»
+		if err != nil { return err } // kết quả CHƯA RÕ: giữ STARTED, đối soát/retry cùng command ID; không bù vội «run,fail»
+		if !res.OK { // từ chối nghiệp vụ xác định, không phải timeout «run,fail»
 			sagaLog.Save(ctx, sagaID, step.Name, "FAILED") «run,fail»
 			return compensate(ctx, sagaID, order, done) «run,fail»
 		} «run»
@@ -1374,10 +1375,16 @@ CREATE TABLE saga_log (saga_id text, step text, status text, at timestamptz,
                        PRIMARY KEY (saga_id, step));
 SELECT * FROM saga_log WHERE status = 'STARTED' AND at < now() - interval '5 min';  -- saga treo
 
-# Temporal (workflow-as-code): saga với compensation
-saga := temporal.NewSaga()
+# Temporal Go SDK: compensation tự viết, không có temporal.NewSaga()
+ctx = workflow.WithActivityOptions(ctx, workflow.ActivityOptions{
+  StartToCloseTimeout: time.Minute,
+})
 err := workflow.ExecuteActivity(ctx, ReserveStock, order).Get(ctx, nil)
-saga.AddCompensation(ReleaseStock, order)
+if err != nil {
+  cleanup, _ := workflow.NewDisconnectedContext(ctx)
+  // ReleaseStock phải xử lý được cả trường hợp reserve chưa chạy hoặc đã chạy rồi timeout.
+  return workflow.ExecuteActivity(cleanup, ReleaseStock, order).Get(cleanup, nil)
+}
 
 # Xem sự kiện của một đơn trên Kafka
 kcat -b kafka:9092 -t order-events -C -e | grep '"orderId":1042'`}</code>

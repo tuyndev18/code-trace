@@ -1260,8 +1260,8 @@ function Explain() {
           chính mạng của mình. UDP cũng dễ bị lợi dụng để tấn công khuếch đại (amplification) vì không xác thực địa chỉ nguồn.
         </li>
         <li>
-          <b>QUIC/HTTP/3</b> chọn UDP để tự cài tin cậy trong user space: mỗi stream có thứ tự riêng nên mất một gói chỉ chặn stream đó, không
-          chặn cả kết nối như TCP.
+          <b>QUIC/HTTP/3</b> chọn UDP để tự cài tin cậy trong user space: các stream giữ thứ tự riêng, nên stream không thiếu byte có thể tiếp tục.
+          Một gói có thể chứa dữ liệu của nhiều stream; congestion control vẫn dùng chung cho kết nối.
         </li>
       </ul>
 
@@ -1277,7 +1277,8 @@ function Explain() {
         </li>
         <li>
           <b>"Gửi 1 lần send() thì nhận 1 lần recv()."</b> Sai với TCP: dữ liệu có thể bị gộp hoặc cắt. Phải tự đánh dấu ranh giới (độ dài,
-          dấu xuống dòng). Với UDP thì đúng.
+          dấu xuống dòng). UDP giữ ranh giới datagram, nhưng datagram vẫn có thể mất hoặc trùng; buffer nhận quá nhỏ còn làm mất phần đuôi
+          (trên Linux, <code>recvmsg()</code> báo <code>MSG_TRUNC</code>).
         </li>
         <li>
           <b>"UDP không có checksum."</b> Có (bắt buộc với IPv6). UDP vẫn vứt gói hỏng, chỉ là không gửi lại.

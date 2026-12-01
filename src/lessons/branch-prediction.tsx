@@ -459,7 +459,7 @@ function build(inputs: Record<string, unknown>) {
               −1, kẹt ở 0 và 3 (bão hoà).
             </p>
             <p>
-              Mấu chốt: muốn đổi ý phải <b>sai hai lần liên tiếp</b>. Một lần ngoại lệ (như lần thoát vòng lặp) không làm nó quên thói
+              Khi đang ở trạng thái tin chắc, cần <b>hai kết quả ngược liên tiếp</b> để đổi hướng dự đoán. Một lần ngoại lệ (như lần thoát vòng lặp) không làm nó quên thói
               quen. Bắt đầu ở trạng thái 2 (hơi Taken).
             </p>
           </>
@@ -852,7 +852,7 @@ function Explain() {
           </tr>
           <tr>
             <td>2-bit saturating counter</td>
-            <td>4 trạng thái 0–3, ≥ 2 thì đoán Taken; phải sai 2 lần liên tiếp mới đổi ý</td>
+            <td>4 trạng thái 0–3, ≥ 2 đoán Taken; từ trạng thái tin chắc cần 2 kết quả ngược để đổi hướng</td>
             <td>Không thấy được mẫu như T N T N</td>
           </tr>
           <tr>

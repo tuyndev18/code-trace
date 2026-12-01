@@ -3,6 +3,18 @@ import type { Section } from './types';
 
 const P = { width: 18, height: 18, viewBox: '0 0 24 24', fill: 'currentColor', 'aria-hidden': true } as const;
 
+export const IconPractice = () => (
+  <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" aria-hidden>
+    <rect x="3" y="3" width="18" height="18" rx="3"/><path d="m7 8 1 1 2-2M13 8h4M7 13h3M13 13h4M7 17h3M13 17h4"/>
+  </svg>
+);
+
+export const IconChallenge = () => (
+  <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" aria-hidden>
+    <path d="M14.5 6.5 17 9l4-4a6 6 0 0 1-7.8 7.8L5.5 20.5a2.1 2.1 0 0 1-3-3l7.7-7.7A6 6 0 0 1 18 2z" />
+  </svg>
+);
+
 export const IconPlay = () => (
   <svg {...P}>
     <path d="M8 5v14l11-7z" />
@@ -169,6 +181,13 @@ export const IconLogo = () => (
 /** Icon riêng cho từng chủ đề (dùng ở rail, menu Chủ đề, thẻ). */
 export function CourseIcon({ sec, size = 18 }: { sec: Section; size?: number }) {
   switch (sec) {
+    case 'applied':
+      return (
+        <S size={size}>
+          <rect x="4" y="5" width="16" height="16" rx="2" />
+          <path d="M9 5V3h6v2M8 10l1.5 1.5L12 9M8 16l1.5 1.5L12 15M14 11h3M14 17h3" />
+        </S>
+      );
     case 'net':
       return (
         <S size={size}>
@@ -240,6 +259,32 @@ export function CourseIcon({ sec, size = 18 }: { sec: Section; size?: number }) 
           <circle cx="5.5" cy="17.5" r="2.2" />
           <circle cx="18.5" cy="17.5" r="2.2" />
           <path d="M10.8 7.4 6.7 15.6M13.2 7.4l4.1 8.2M7.7 17.5h8.6" />
+        </S>
+      );
+    case 'dsa':
+      return (
+        <S size={size}>
+          <circle cx="12" cy="5" r="2.2" />
+          <circle cx="6.5" cy="12.5" r="2.2" />
+          <circle cx="17.5" cy="12.5" r="2.2" />
+          <circle cx="4" cy="19.5" r="1.8" />
+          <circle cx="9" cy="19.5" r="1.8" />
+          <path d="M10.6 6.8 7.9 10.7M13.4 6.8l2.7 3.9M5.8 14.6 4.6 17.8M7.2 14.6l1.2 3.2" />
+        </S>
+      );
+    case 'eng':
+      return (
+        <S size={size}>
+          <circle cx="6" cy="5.5" r="2" />
+          <circle cx="6" cy="18.5" r="2" />
+          <circle cx="18" cy="9" r="2" />
+          <path d="M6 7.5v9M18 11c0 3-3 4-6 4.5-2.4.4-4.6 1-5.6 1.8" />
+        </S>
+      );
+    case 'bigdata':
+      return (
+        <S size={size}>
+          <path d="M4 20V10M9 20V5M14 20v-8M19 20V8M3 20.5h18" />
         </S>
       );
     case 'capstone':

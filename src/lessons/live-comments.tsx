@@ -1395,7 +1395,7 @@ const WIRES: [N, N, [number, number], [number, number], Tone][] = [
   ['gw', 'viewers', [135, 125], [120, 125], 'net'],
   ['writers', 'api', [120, 355], [135, 355], 'app'],
   ['api', 'kafka', [285, 355], [300, 355], 'dns'],
-  ['kafka', 'agg', [448, 300], [462, 170], 'kernel'],
+  ['kafka', 'agg', [452, 302], [460, 172], 'kernel'],
   ['agg', 'pubsub', [460, 115], [445, 115], 'dns'],
   ['pubsub', 'gw', [300, 115], [285, 115], 'net'],
   ['agg', 'store', [537, 200], [537, 215], 'ok'],
