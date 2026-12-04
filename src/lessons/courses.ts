@@ -44,7 +44,7 @@ export const COURSES: Course[] = [
     order: 8,
     title: 'Hạ tầng & DevOps',
     tagline: 'Docker, Kubernetes, CI/CD, monitoring, message broker',
-    description: 'Đóng gói bằng Docker, chạy trên Kubernetes, deploy bằng CI/CD, quan sát bằng Prometheus/Grafana và tracing, truyền message bằng RabbitMQ và Kafka.',
+    description: 'Đóng gói và bảo mật container, chạy và gỡ lỗi trên Kubernetes, deploy bằng CI/CD và GitOps, quan sát bằng Prometheus/Grafana, tracing và pipeline log, truyền message bằng RabbitMQ và Kafka, vận hành Linux bằng systemd, chẩn đoán server chậm, sự cố đầy ổ đĩa và postmortem.',
   },
   {
     id: 'scale',
@@ -58,35 +58,35 @@ export const COURSES: Course[] = [
     order: 12,
     title: 'System design',
     tagline: 'Ghép mọi thứ thành một hệ thống thật',
-    description: 'Ước lượng tải rồi đi từ yêu cầu tới kiến trúc: URL shortener, news feed, hệ thống thông báo, thanh toán, lưu trữ file, tìm tài xế gần nhất.',
+    description: 'Ước lượng tải rồi đi từ yêu cầu tới kiến trúc: URL shortener, news feed, hệ thống thông báo, thanh toán, lưu trữ file, tìm tài xế gần nhất, video streaming, web crawler, hệ thống metrics.',
   },
   {
     id: 'runtime',
     order: 3,
     title: 'Runtime & ngôn ngữ lập trình',
     tagline: 'Code của bạn được dịch và chạy thế nào',
-    description: 'Biên dịch, thông dịch và JIT, call stack, async/await, serialization, goroutine và bộ lập lịch M:N, memory model và happens-before.',
+    description: 'Biên dịch, thông dịch và JIT, call stack, async/await, serialization, goroutine và bộ lập lịch M:N, memory model và happens-before, xử lý lỗi, huỷ và deadline lan truyền, regex và ReDoS.',
   },
   {
     id: 'dsa',
     order: 4,
     title: 'Cấu trúc dữ liệu & giải thuật',
     tagline: 'Cấu trúc dữ liệu nằm sau mọi hệ thống backend',
-    description: 'Big-O, hash table, heap và top-K, LRU cache, skip list, Bloom filter và HyperLogLog: những cấu trúc nằm bên trong Redis, database và cache.',
+    description: 'Big-O, hash table, heap và top-K, LRU cache, skip list, Bloom filter và HyperLogLog, tìm kiếm nhị phân, sắp xếp topo và Merkle tree: những cấu trúc nằm bên trong Redis, database, Git và pipeline.',
   },
   {
     id: 'eng',
     order: 5,
     title: 'Kỹ thuật phần mềm',
     tagline: 'Viết code để cả đội cùng sửa được',
-    description: 'Git, unit test và integration test, phân tầng controller–service–repository, dependency injection, feature flag và tách monolith thành service.',
+    description: 'Git, unit test và integration test, phân tầng controller–service–repository, dependency injection, feature flag, tách monolith thành service, cấu hình và secret, contract testing, refactor code cũ an toàn.',
   },
   {
     id: 'bigdata',
     order: 11,
     title: 'Dữ liệu lớn & phân tích',
     tagline: 'Khi dữ liệu không còn vừa một máy',
-    description: 'OLTP vs OLAP và column store, xử lý lô MapReduce và data skew, stream processing với window và watermark.',
+    description: 'OLTP vs OLAP và column store, xử lý lô MapReduce và data skew, stream processing với window và watermark, pipeline ETL tăng dần, data lake Parquet, phân tích cohort và funnel bằng SQL.',
   },
   {
     id: 'net',
@@ -94,7 +94,7 @@ export const COURSES: Course[] = [
     title: 'Networking cho Backend Developer',
     tagline: 'Từ hai máy tính nối với nhau tới hệ thống realtime',
     description:
-      'Lộ trình 8 giai đoạn: nền tảng mạng, hạ tầng, mô hình phân tầng, TCP/UDP, lập trình socket, network I/O, giao thức ứng dụng và các kỹ thuật cho hệ thống realtime thực tế.',
+      'Lộ trình 8 giai đoạn: nền tảng mạng, hạ tầng và mạng trên cloud, mô hình phân tầng và chẩn đoán sự cố, TCP/UDP, lập trình socket, network I/O, giao thức ứng dụng và reverse proxy, các kỹ thuật cho hệ thống realtime thực tế.',
   },
   {
     id: 'os',
@@ -129,7 +129,7 @@ export const COURSES: Course[] = [
     order: 14,
     title: 'Kiến trúc máy tính',
     tagline: 'Phần cứng thực sự chạy code thế nào',
-    description: 'Nhị phân, số âm, số thực, ký tự Unicode/UTF-8, cổng logic, chu trình lệnh, pipeline, dự đoán rẽ nhánh và cache.',
+    description: 'Nhị phân, số âm, số thực, ký tự Unicode/UTF-8, cổng logic, chu trình lệnh, pipeline, dự đoán rẽ nhánh và cache, thứ tự byte, căn lề bộ nhớ và false sharing.',
   },
 ];
 
@@ -153,6 +153,7 @@ const GROUPS: Partial<Record<Section, { title: string; ids: string[] }[]>> = {
   arch: [
     { title: 'Biểu diễn dữ liệu', ids: ['binary-numbers', 'twos-complement', 'ieee754', 'text-encoding'] },
     { title: 'Bên trong CPU', ids: ['logic-gates', 'instruction-cycle', 'cpu-pipeline', 'branch-prediction', 'cache-hierarchy'] },
+    { title: 'Phần cứng trong code backend', ids: ['endianness', 'struct-alignment', 'false-sharing'] },
   ],
   db: [
     { title: 'Thiết kế bảng & transaction', ids: ['schema-design', 'transactions-acid'] },
@@ -183,33 +184,39 @@ const GROUPS: Partial<Record<Section, { title: string; ids: string[] }[]>> = {
     { title: 'Code chạy thế nào', ids: ['compile-interpret', 'call-stack'] },
     { title: 'Bất đồng bộ & dữ liệu', ids: ['async-await', 'serialization'] },
     { title: 'Concurrency nâng cao', ids: ['green-threads', 'memory-model'] },
+    { title: 'Runtime trong sự cố thật', ids: ['error-handling', 'cancellation-deadline', 'regex-redos'] },
   ],
   dsa: [
     { title: 'Nền tảng', ids: ['big-o', 'hash-table'] },
     { title: 'Cấu trúc dữ liệu trong backend', ids: ['heap-topk', 'lru-cache'] },
     { title: 'Cấu trúc dữ liệu xác suất & nhiều tầng', ids: ['skip-list', 'bloom-hll'] },
+    { title: 'Giải thuật dùng hằng ngày', ids: ['binary-search', 'topo-sort', 'merkle-tree'] },
   ],
   eng: [
     { title: 'Làm việc nhóm với code', ids: ['git-basics'] },
     { title: 'Kiểm thử', ids: ['unit-testing', 'integration-testing'] },
     { title: 'Kiến trúc code & phát hành', ids: ['layered-architecture', 'feature-flags', 'monolith-microservices'] },
+    { title: 'Giữ hệ thống dễ sửa', ids: ['config-secrets', 'contract-testing', 'refactoring-legacy'] },
   ],
   bigdata: [
     { title: 'Lưu trữ phân tích', ids: ['olap-columnar'] },
     { title: 'Xử lý lô & luồng', ids: ['batch-mapreduce', 'stream-processing'] },
+    { title: 'Pipeline & phân tích hằng ngày', ids: ['etl-incremental', 'parquet-data-lake', 'cohort-retention'] },
   ],
   infra: [
     { title: 'Web server', ids: ['nginx'] },
-    { title: 'Docker', ids: ['docker-image', 'docker-container', 'docker-compose', 'container-networking'] },
-    { title: 'Kubernetes', ids: ['k8s-architecture', 'k8s-deployment', 'k8s-ingress-hpa', 'k8s-config-helm', 'service-mesh'] },
-    { title: 'CI/CD & hạ tầng dạng code', ids: ['cicd-deploy', 'terraform'] },
-    { title: 'Quan sát hệ thống', ids: ['prometheus-grafana', 'logging-tracing', 'slo-alerting', 'profiling'] },
+    { title: 'Docker', ids: ['docker-image', 'docker-container', 'docker-compose', 'container-networking', 'container-security'] },
+    { title: 'Kubernetes', ids: ['k8s-architecture', 'k8s-deployment', 'k8s-ingress-hpa', 'k8s-config-helm', 'service-mesh', 'k8s-troubleshooting'] },
+    { title: 'CI/CD & hạ tầng dạng code', ids: ['cicd-deploy', 'terraform', 'gitops-argocd'] },
+    { title: 'Quan sát hệ thống', ids: ['prometheus-grafana', 'logging-tracing', 'slo-alerting', 'profiling', 'log-pipeline'] },
     { title: 'Message broker', ids: ['rabbitmq', 'kafka'] },
+    { title: 'Vận hành Linux & xử lý sự cố', ids: ['systemd-service', 'linux-perf-triage', 'disk-full-incident', 'incident-postmortem'] },
   ],
   design: [
     { title: 'Phương pháp', ids: ['capacity-estimation'] },
     { title: 'Case study cơ bản', ids: ['url-shortener', 'rate-limiter-design', 'notification-system', 'search-autocomplete'] },
     { title: 'Case study nâng cao', ids: ['news-feed', 'payment-system', 'file-storage', 'proximity-service'] },
+    { title: 'Case study dữ liệu & media lớn', ids: ['video-streaming', 'web-crawler', 'metrics-tsdb'] },
   ],
 };
 

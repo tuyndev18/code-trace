@@ -17,7 +17,7 @@
 
 Thay vì chỉ đọc kết quả cuối cùng, bạn theo dõi cách hệ thống đi đến kết quả đó: đổi đầu vào, chạy từng bước, tua lại và đối chiếu **code, hình mô phỏng, log** tại cùng một thời điểm. Code mẫu có năm ngôn ngữ: Go, Node.js, Java, C# và Rust.
 
-Kho Backend hiện có **302 bài trong 15 khóa**, được sắp thành **35 chặng** từ Fresher đến Senior. Nội dung đi từ mạng, hệ điều hành, kiến trúc máy tính và runtime đến API, bảo mật, database, hạ tầng, hệ phân tán và system design. Trong đó có 100 ca thực chiến dành cho Middle và Senior.
+Kho Backend hiện có **334 bài trong 15 khóa**, được sắp thành **35 chặng** từ Fresher đến Senior. Nội dung đi từ mạng, hệ điều hành, kiến trúc máy tính và runtime đến API, bảo mật, database, hạ tầng, hệ phân tán và system design. Trong đó có 100 ca thực chiến dành cho Middle và Senior.
 
 Bạn có thể bắt đầu bằng một bài mô phỏng, làm câu luyện liên quan, rồi chuyển sang thử thách hoặc lab để kiểm chứng điều vừa học. Player hỗ trợ tiến/lùi/tua; giao diện có tìm bài nhanh bằng `Ctrl/Cmd + K` hoặc `/`, cùng chế độ sáng/tối.
 
@@ -36,7 +36,7 @@ Bạn có thể bắt đầu bằng một bài mô phỏng, làm câu luyện li
 | Không gian cá nhân | `/learn` | Bản đồ 8 nhóm kỹ năng, 3 hành trình thực chiến, tổng kết tuần và phiên quay lại học |
 | Hồ sơ học tập | `/me` | Theo dõi tiến độ, lịch học, streak, ghi chú, bookmark và quản lý tài khoản |
 
-Foundations và Algorithms là hai kho riêng bên cạnh 302 bài Backend. Trợ giảng trong bài sử dụng nội dung biên soạn, bước mô phỏng và quy tắc theo ngữ cảnh; không cần API mô hình hội thoại bên ngoài.
+Foundations và Algorithms là hai kho riêng bên cạnh 334 bài Backend. Trợ giảng trong bài sử dụng nội dung biên soạn, bước mô phỏng và quy tắc theo ngữ cảnh; không cần API mô hình hội thoại bên ngoài.
 
 ### Tài khoản và dữ liệu học tập
 

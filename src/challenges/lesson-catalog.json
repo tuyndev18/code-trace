@@ -454,6 +454,210 @@
     ]
   },
   {
+    "id": "dns-in-production",
+    "title": "DNS khi chạy production",
+    "short": "TTL, cache, ndots, failover",
+    "summary": "Đổi IP server mà client vẫn gọi IP cũ: TTL và cache nhiều tầng (OS, JVM, resolver), ndots trong Kubernetes nhân số truy vấn, DNS failover và lỗi phân giải chập chờn.",
+    "section": "net",
+    "level": "Middle",
+    "order": 126,
+    "controls": [
+      {
+        "key": "sc",
+        "label": "Kịch bản",
+        "type": "select",
+        "options": [
+          {
+            "value": "move",
+            "label": "Đổi IP database"
+          },
+          {
+            "value": "ndots",
+            "label": "Gọi API ngoài từ pod (ndots)"
+          },
+          {
+            "value": "flaky",
+            "label": "Resolver chập chờn (timeout 5s)"
+          }
+        ]
+      },
+      {
+        "key": "ttl",
+        "label": "TTL bản ghi (giây)",
+        "type": "select",
+        "options": [
+          {
+            "value": "60",
+            "label": "60"
+          },
+          {
+            "value": "300",
+            "label": "300"
+          },
+          {
+            "value": "3600",
+            "label": "3600"
+          }
+        ],
+        "hint": "Dùng ở kịch bản đổi IP."
+      },
+      {
+        "key": "fix",
+        "label": "Áp dụng cách sửa",
+        "type": "toggle",
+        "hint": "Hạ TTL + max lifetime / ndots:2 / NodeLocal DNSCache."
+      }
+    ],
+    "defaults": {
+      "sc": "move",
+      "ttl": "300",
+      "fix": false
+    },
+    "phase": "container",
+    "questions": [
+      {
+        "id": "container.dnsprod-pool-old-ip",
+        "kind": "debug",
+        "prompt": "Đổi bản ghi A của db.internal từ 10.0.1.20 sang 10.0.2.30 lúc 22:00, TTL 60s. Lúc 23:30, `dig db.internal` trên mọi node đều ra 10.0.2.30, nhưng `ss -tn dst 10.0.1.20` trên các pod Go vẫn đếm được 12 kết nối ESTABLISHED. Nguyên nhân là gì?"
+      },
+      {
+        "id": "container.dnsprod-ndots-queries",
+        "kind": "predict",
+        "prompt": "Pod trong namespace shop có resolv.conf mặc định (search shop.svc.cluster.local svc.cluster.local cluster.local, options ndots:5), image Debian (glibc). App gọi getaddrinfo(\"api.partner.com\") với AF_UNSPEC, không có cache. Có bao nhiêu gói truy vấn DNS rời pod trước khi có câu trả lời đúng?"
+      },
+      {
+        "id": "container.dnsprod-switch-time",
+        "kind": "estimate",
+        "prompt": "Ước lượng thời gian xấu nhất (phút) từ lúc đổi bản ghi A tới khi 100% kết nối của một service Java chuyển sang IP mới. Giả định: TTL bản ghi 300s và không hạ trước, CoreDNS cache 30s, JVM networkaddress.cache.ttl 30s, HikariCP maxLifetime mặc định 30 phút, không restart."
+      },
+      {
+        "id": "container.dnsprod-cutover-order",
+        "kind": "order",
+        "prompt": "Chuyển Postgres sang máy mới bằng cách đổi DNS mà không mất đơn hàng. Xếp các bước theo đúng thứ tự."
+      },
+      {
+        "id": "container.dnsprod-cache-layers",
+        "kind": "multi",
+        "prompt": "Sau khi đổi bản ghi DNS, chọn TẤT CẢ những thứ có thể khiến client tiếp tục gọi IP cũ lâu hơn TTL."
+      },
+      {
+        "id": "container.dnsprod-flaky-5s",
+        "kind": "debug",
+        "prompt": "Khoảng 0,3% request của các pod Debian chậm đúng 5,0 giây (một ít chậm 10 giây). Tracing cho thấy thời gian mất trong getaddrinfo. Đội đã tăng CoreDNS từ 2 lên 6 replica nhưng không đổi gì. `conntrack -S` trên node của pod gọi cho insert_failed tăng đều. Cách sửa tận gốc nào phù hợp nhất?"
+      },
+      {
+        "id": "container.dnsprod-review-config",
+        "kind": "review",
+        "prompt": "Review cấu hình trước đợt chuyển Postgres sang IP mới (pod gọi nhiều API bên ngoài). Đánh dấu các dòng làm việc chuyển IP chậm hoặc tốn truy vấn DNS."
+      },
+      {
+        "id": "container.dnsprod-negative-cache",
+        "kind": "multi",
+        "prompt": "Một job khởi động gọi payment-v2.shop.svc.cluster.local trước khi Service này được tạo, nhận NXDOMAIN. 10 giây sau Service được tạo, nhưng job vẫn báo \"no such host\" thêm gần 30 giây. Chọn TẤT CẢ phát biểu đúng."
+      }
+    ]
+  },
+  {
+    "id": "cloud-vpc",
+    "title": "Mạng trên cloud: VPC",
+    "short": "Subnet, security group, NAT gateway",
+    "summary": "Dựng mạng cho một ứng dụng trên cloud: VPC, subnet public/private, route table, security group vs network ACL, NAT gateway và vì sao DB không bao giờ ra Internet.",
+    "section": "net",
+    "level": "Middle",
+    "order": 127,
+    "controls": [
+      {
+        "key": "flow",
+        "label": "Luồng đi",
+        "type": "select",
+        "options": [
+          {
+            "value": "in",
+            "label": "Khách vào: Internet → ALB → app"
+          },
+          {
+            "value": "db",
+            "label": "App tới Postgres / Redis"
+          },
+          {
+            "value": "out",
+            "label": "App ra Internet và S3"
+          }
+        ]
+      },
+      {
+        "key": "fault",
+        "label": "Lỗi cấu hình",
+        "type": "select",
+        "options": [
+          {
+            "value": "none",
+            "label": "Không có"
+          },
+          {
+            "value": "sg",
+            "label": "SG của DB thiếu rule từ app"
+          },
+          {
+            "value": "nacl",
+            "label": "NACL chặn cổng ephemeral"
+          },
+          {
+            "value": "noroute",
+            "label": "Thiếu route 0.0.0.0/0 → NAT"
+          }
+        ]
+      }
+    ],
+    "defaults": {
+      "flow": "in",
+      "fault": "none"
+    },
+    "phase": "container",
+    "questions": [
+      {
+        "id": "container.vpc-nacl-ephemeral",
+        "kind": "debug",
+        "prompt": "Sau khi đội bảo mật \"siết\" NACL của subnet app (chỉ cho inbound 8080 từ dải public, outbound 5432 và 443), ALB đánh dấu mọi target unhealthy dù `curl localhost:8080/healthz` trên instance trả 200 và Security Group không đổi. Nguyên nhân?"
+      },
+      {
+        "id": "container.vpc-public-subnet",
+        "kind": "predict",
+        "prompt": "Một instance có Elastic IP nằm trong subnet có route table chỉ gồm 10.0.0.0/16 → local và 0.0.0.0/0 → nat-gateway. SG cho 22 từ 0.0.0.0/0. Bạn SSH tới Elastic IP từ laptop. Điều gì xảy ra?"
+      },
+      {
+        "id": "container.vpc-nat-cost",
+        "kind": "estimate",
+        "prompt": "Các instance private đẩy 4 TB/tháng log và ảnh lên S3 qua NAT gateway (phí xử lý $0,045/GB). Thêm gateway endpoint cho S3 tiết kiệm khoảng bao nhiêu USD mỗi tháng (chỉ tính phí theo GB)?"
+      },
+      {
+        "id": "container.vpc-outbound-order",
+        "kind": "order",
+        "prompt": "api-1 (10.0.11.17, subnet private) gọi https://api.stripe.com. Xếp các bước gói SYN đi ra theo đúng thứ tự."
+      },
+      {
+        "id": "container.vpc-sg-vs-nacl",
+        "kind": "multi",
+        "prompt": "Chọn TẤT CẢ phát biểu đúng về Security Group và Network ACL trên AWS."
+      },
+      {
+        "id": "container.vpc-review-tf",
+        "kind": "review",
+        "prompt": "Review Terraform cho Postgres của production (app chạy ở subnet 10.0.11.0/24 và 10.0.12.0/24, mang sg-app). Đánh dấu các dòng có lỗi bảo mật hoặc thiết kế."
+      },
+      {
+        "id": "container.vpc-noroute-s3",
+        "kind": "debug",
+        "prompt": "Từ 9:00, API ở subnet private gọi Stripe, SendGrid đều `i/o timeout`. Upload ảnh lên S3 vẫn chạy, kết nối DB và Redis bình thường, Flow Logs không có dòng REJECT nào. Kiểm tra gì đầu tiên?"
+      },
+      {
+        "id": "container.vpc-nat-per-az",
+        "kind": "tradeoff",
+        "prompt": "VPC có app ở 2 AZ, hiện chỉ có một NAT gateway ở AZ a cho cả hai route table private. Yêu cầu: mất một AZ thì AZ còn lại vẫn gọi được API thanh toán bên ngoài. Chọn phương án."
+      }
+    ]
+  },
+  {
     "id": "encapsulation",
     "title": "OSI, TCP/IP & đóng gói dữ liệu",
     "short": "OSI, TCP/IP & đóng gói",
@@ -498,6 +702,194 @@
         "id": "net-basics.encapsulation-overhead",
         "kind": "open",
         "prompt": "Một HTTP request 78 byte rời máy bạn qua Ethernet. Mô tả các lớp header được bọc thêm, frame cuối cùng dài bao nhiêu, và vì sao MSS thường là 1460?"
+      }
+    ]
+  },
+  {
+    "id": "network-troubleshooting",
+    "title": "Chẩn đoán sự cố mạng",
+    "short": "Đi từng tầng: ping, dig, curl, tcpdump",
+    "summary": "API báo không gọi được service khác: chẩn đoán từ dưới lên từng tầng bằng ping, dig, nc, curl -v, openssl s_client và tcpdump, đọc đúng từng thông báo lỗi.",
+    "section": "net",
+    "level": "Junior",
+    "order": 132,
+    "controls": [
+      {
+        "key": "cause",
+        "label": "Lỗi gốc",
+        "type": "select",
+        "options": [
+          {
+            "value": "dns",
+            "label": "DNS: tên không tồn tại"
+          },
+          {
+            "value": "localhost",
+            "label": "Server chỉ nghe 127.0.0.1"
+          },
+          {
+            "value": "firewall",
+            "label": "Firewall bỏ gói (SG)"
+          },
+          {
+            "value": "cert",
+            "label": "Chứng chỉ TLS hết hạn"
+          },
+          {
+            "value": "app503",
+            "label": "App trả 503"
+          }
+        ]
+      }
+    ],
+    "defaults": {
+      "cause": "firewall"
+    },
+    "phase": "net-transport",
+    "questions": [
+      {
+        "id": "net-transport.nettrouble-refused-vs-timeout",
+        "kind": "debug",
+        "prompt": "`nc -vz -w 3 10.0.12.40 8443` từ order-api báo \"Connection refused\" sau 4 ms. Trên server, `curl -k https://localhost:8443/healthz` trả 200. Nguyên nhân khả dĩ nhất?"
+      },
+      {
+        "id": "net-transport.nettrouble-error-layer",
+        "kind": "multi",
+        "prompt": "Chọn TẤT CẢ các cặp \"thông báo lỗi → tầng nghi vấn đầu tiên\" đúng."
+      },
+      {
+        "id": "net-transport.nettrouble-order",
+        "kind": "order",
+        "prompt": "Order-api báo lỗi khi gọi https://payment.internal:8443. Xếp các lệnh chẩn đoán theo thứ tự đi từ dưới lên."
+      },
+      {
+        "id": "net-transport.nettrouble-tcpdump",
+        "kind": "predict",
+        "prompt": "Client báo timeout tới 10.0.12.40:8443. Bạn chạy `tcpdump -ni eth0 tcp port 8443` trên server và thấy SYN từ client tới đều đặn, nhưng server không gửi gì trả lại. `ss -ltn` cho thấy 0.0.0.0:8443 đang LISTEN. Kết luận hợp lý nhất?"
+      },
+      {
+        "id": "net-transport.nettrouble-review-runbook",
+        "kind": "review",
+        "prompt": "Một runbook chẩn đoán \"order-api không gọi được payment\" do đồng nghiệp viết. Đánh dấu các bước có thể dẫn tới kết luận sai."
+      },
+      {
+        "id": "net-transport.nettrouble-502-503-504",
+        "kind": "debug",
+        "prompt": "curl -v qua nginx nhận `HTTP/1.1 502 Bad Gateway`, header `server: nginx`, và error.log có `connect() failed (111: Connection refused) while connecting to upstream, upstream: \"http://127.0.0.1:9000\"`. Việc tiếp theo?"
+      },
+      {
+        "id": "net-transport.nettrouble-dns-vs-getent",
+        "kind": "predict",
+        "prompt": "Trong pod, `dig +short payment` trả rỗng, nhưng `getent hosts payment` ra 10.100.4.7 và app gọi http://payment:8080 chạy bình thường. Vì sao?"
+      }
+    ]
+  },
+  {
+    "id": "mtu-fragmentation",
+    "title": "MTU & gói tin bị rơi im lặng",
+    "short": "MTU, PMTUD, overlay network",
+    "summary": "Request nhỏ chạy, response lớn treo: MTU, phân mảnh, Path MTU Discovery bị firewall chặn ICMP, và vì sao overlay network/VPN làm MTU nhỏ đi.",
+    "section": "net",
+    "level": "Middle",
+    "order": 133,
+    "controls": [
+      {
+        "key": "size",
+        "label": "Kích thước response",
+        "type": "select",
+        "options": [
+          {
+            "value": "large",
+            "label": "JSON 20 KB (/orders?limit=100)"
+          },
+          {
+            "value": "small",
+            "label": "600 B (/orders?limit=1)"
+          }
+        ]
+      },
+      {
+        "key": "path",
+        "label": "Đường đi",
+        "type": "select",
+        "options": [
+          {
+            "value": "vxlan",
+            "label": "Overlay VXLAN (MTU 1450)"
+          },
+          {
+            "value": "vpn",
+            "label": "VPN WireGuard (MTU 1420)"
+          },
+          {
+            "value": "plain",
+            "label": "Mạng thường (MTU 1500)"
+          }
+        ]
+      },
+      {
+        "key": "icmpBlocked",
+        "label": "Firewall chặn ICMP",
+        "type": "toggle",
+        "hint": "Chặn cả ICMP \"fragmentation needed\""
+      },
+      {
+        "key": "fix",
+        "label": "Cách sửa đã áp dụng",
+        "type": "select",
+        "options": [
+          {
+            "value": "none",
+            "label": "Chưa sửa"
+          },
+          {
+            "value": "clamp",
+            "label": "MSS clamping trên gateway"
+          },
+          {
+            "value": "mtu",
+            "label": "Đặt MTU đúng cho interface"
+          }
+        ]
+      }
+    ],
+    "defaults": {
+      "size": "large",
+      "path": "vxlan",
+      "icmpBlocked": true,
+      "fix": "none"
+    },
+    "phase": "api-advanced",
+    "questions": [
+      {
+        "id": "api-advanced.mtu-small-ok-large-hang",
+        "kind": "debug",
+        "prompt": "Sau khi chuyển service sang cluster Kubernetes mới (Calico VXLAN), /health và GET /orders?limit=1 trả về trong 5 ms, còn GET /orders?limit=100 (khoảng 20 KB) treo đúng 30 s rồi timeout. Gọi từ pod cùng node thì chạy. tcpdump phía server thấy cùng một seq length 1448 gửi lại nhiều lần. Nguyên nhân khả dĩ nhất?"
+      },
+      {
+        "id": "api-advanced.mtu-ping-size",
+        "kind": "estimate",
+        "prompt": "Bạn nghi đường VPN WireGuard có Path MTU 1420. Để kiểm tra đúng mốc đó bằng ping trên Linux (IPv4, ping -M do -s N), N phải là bao nhiêu byte?"
+      },
+      {
+        "id": "api-advanced.mtu-pmtud-order",
+        "kind": "order",
+        "prompt": "Path MTU Discovery hoạt động đúng (ICMP không bị chặn) khi server gửi response lớn qua đường hầm MTU 1450. Xếp các sự kiện theo thứ tự."
+      },
+      {
+        "id": "api-advanced.mtu-fixes",
+        "kind": "multi",
+        "prompt": "Nhân viên làm việc từ xa qua VPN gặp lỗi \"trang web nội bộ tải mãi không xong\" với trang lớn, trang nhỏ thì được. Chọn TẤT CẢ cách sửa có tác dụng."
+      },
+      {
+        "id": "api-advanced.mtu-review-firewall",
+        "kind": "review",
+        "prompt": "Review cấu hình node trong cluster dùng overlay VXLAN trên mạng dưới MTU 1500 (iptables + Docker + CNI). Đánh dấu các dòng gây ra lỗi \"response lớn treo\"."
+      },
+      {
+        "id": "api-advanced.mtu-df-fragment",
+        "kind": "tradeoff",
+        "prompt": "Một bạn đề xuất: \"Cho router phân mảnh gói (bỏ DF) thì gói lớn qua được đường hầm, khỏi lo MTU\". Nhận xét nào đúng nhất?"
       }
     ]
   },
@@ -789,6 +1181,108 @@
         "id": "api-advanced.nagle-delayed-ack-explain",
         "kind": "open",
         "prompt": "Vì sao gọi Redis trong cùng data center có thể mất đúng 40 ms? TCP_NODELAY làm gì, và có nên bật mọi nơi?"
+      }
+    ]
+  },
+  {
+    "id": "tcp-keepalive-timeouts",
+    "title": "Kết nối rảnh bị cắt & keepalive",
+    "short": "Idle timeout, RST, connection pool",
+    "summary": "Lỗi connection reset sau giờ nghỉ trưa: NAT, load balancer và firewall âm thầm xoá kết nối rảnh; TCP keepalive, timeout của pool và các tầng timeout phải khớp nhau.",
+    "section": "net",
+    "level": "Middle",
+    "order": 146,
+    "controls": [
+      {
+        "key": "idle",
+        "label": "Thời gian rảnh",
+        "type": "select",
+        "options": [
+          {
+            "value": "3600",
+            "label": "Nghỉ trưa 1 giờ"
+          },
+          {
+            "value": "400",
+            "label": "400 s (gần 7 phút)"
+          },
+          {
+            "value": "60",
+            "label": "60 s (giờ cao điểm)"
+          }
+        ]
+      },
+      {
+        "key": "mb",
+        "label": "Thiết bị ở giữa",
+        "type": "select",
+        "options": [
+          {
+            "value": "nat",
+            "label": "NAT Gateway (350 s, trả RST)"
+          },
+          {
+            "value": "fw",
+            "label": "Firewall/LB (240 s, vứt im lặng)"
+          }
+        ]
+      },
+      {
+        "key": "fix",
+        "label": "Cách phòng",
+        "type": "select",
+        "options": [
+          {
+            "value": "none",
+            "label": "Chưa cấu hình gì"
+          },
+          {
+            "value": "keepalive",
+            "label": "TCP keepalive 60 s"
+          },
+          {
+            "value": "pool",
+            "label": "Pool idleTimeout ≈ 0.7 × timeout"
+          }
+        ]
+      }
+    ],
+    "defaults": {
+      "idle": "3600",
+      "mb": "nat",
+      "fix": "none"
+    },
+    "phase": "api-advanced",
+    "questions": [
+      {
+        "id": "api-advanced.idle-reset-after-lunch",
+        "kind": "debug",
+        "prompt": "Service trên EC2 trong subnet private gọi PostgreSQL ở một cloud khác qua AWS NAT Gateway. Mỗi ngày lúc 13:00 có khoảng 10 request lỗi \"read: connection reset by peer\", sau đó tự hết. Pool có 10 kết nối, không cấu hình idle timeout. Nguyên nhân?"
+      },
+      {
+        "id": "api-advanced.idle-default-keepalive",
+        "kind": "estimate",
+        "prompt": "Một kết nối bật SO_KEEPALIVE nhưng dùng mặc định Linux (tcp_keepalive_time 7200 s, intvl 75 s, probes 9). Đầu bên kia bị mất điện đột ngột. Sau khoảng bao nhiêu phút kể từ gói cuối cùng thì kernel báo lỗi kết nối (nếu app không gửi gì)?"
+      },
+      {
+        "id": "api-advanced.idle-fixes",
+        "kind": "multi",
+        "prompt": "Đường từ app tới DB đi qua firewall có idle timeout 240 s (vứt gói im lặng khi hết hạn). Chọn TẤT CẢ cấu hình giúp tránh lỗi sau khoảng rảnh dài."
+      },
+      {
+        "id": "api-advanced.idle-order",
+        "kind": "order",
+        "prompt": "Xếp các sự kiện dẫn tới lỗi \"connection reset by peer\" đầu tiên sau giờ nghỉ trưa (đi qua NAT Gateway trả RST)."
+      },
+      {
+        "id": "api-advanced.idle-review-node-alb",
+        "kind": "review",
+        "prompt": "Service Node.js đứng sau AWS ALB (idle timeout 60 s), gọi PostgreSQL qua NAT Gateway (350 s) và gọi một upstream HTTP sau ALB khác (60 s). Dashboard thấy 502 lẻ tẻ và ECONNRESET sau khoảng rảnh. Đánh dấu các dòng cấu hình sai."
+      },
+      {
+        "id": "api-advanced.idle-validate-tradeoff",
+        "kind": "tradeoff",
+        "prompt": "Đường tới DB đi qua firewall vứt gói im lặng khi hết idle timeout. Đội đề xuất chỉ dựa vào \"validate khi mượn\" của HikariCP (isValid với validationTimeout 5 s) để loại kết nối chết. Đánh giá nào đúng nhất?"
       }
     ]
   },
@@ -1508,6 +2002,95 @@
         "id": "api.sse-open-compare",
         "kind": "open",
         "prompt": "So sánh short polling, long polling và Server-Sent Events. Khi chạy SSE trên production cần lưu ý gì?"
+      }
+    ]
+  },
+  {
+    "id": "proxy-headers",
+    "title": "Reverse proxy & IP thật của client",
+    "short": "X-Forwarded-For, Host, tin cậy",
+    "summary": "Sau load balancer, mọi request đều mang IP của proxy: X-Forwarded-For, X-Forwarded-Proto, PROXY protocol, cấu hình proxy tin cậy và lỗi giả mạo IP vượt rate limit.",
+    "section": "net",
+    "level": "Junior",
+    "order": 179,
+    "controls": [
+      {
+        "key": "trust",
+        "label": "App lấy IP client bằng cách",
+        "type": "select",
+        "options": [
+          {
+            "value": "none",
+            "label": "Chưa cấu hình (remoteAddr)"
+          },
+          {
+            "value": "all",
+            "label": "Tin mọi header (phần tử đầu XFF)"
+          },
+          {
+            "value": "proxies",
+            "label": "Chỉ tin proxy 10.0.0.0/16"
+          }
+        ]
+      },
+      {
+        "key": "hops",
+        "label": "Số tầng proxy",
+        "type": "select",
+        "options": [
+          {
+            "value": "2",
+            "label": "2 tầng: ALB + nginx"
+          },
+          {
+            "value": "1",
+            "label": "1 tầng: chỉ nginx"
+          }
+        ]
+      },
+      {
+        "key": "spoof",
+        "label": "Kẻ tấn công giả header",
+        "type": "toggle",
+        "hint": "Tự gửi X-Forwarded-For: 1.2.3.4"
+      }
+    ],
+    "defaults": {
+      "trust": "none",
+      "hops": "2",
+      "spoof": true
+    },
+    "phase": "api",
+    "questions": [
+      {
+        "id": "api.proxy-everyone-429",
+        "kind": "debug",
+        "prompt": "API Express có rate limit 100 request/phút theo IP. Sau khi đặt sau nginx, mọi người dùng cùng nhận 429 vào giờ cao điểm, log ghi mọi request đến từ 10.0.1.5. Sửa thế nào?"
+      },
+      {
+        "id": "api.proxy-xff-chain",
+        "kind": "predict",
+        "prompt": "Kẻ tấn công ở 198.51.100.66 gửi request kèm \"X-Forwarded-For: 1.2.3.4\" tới ALB (10.0.0.10). ALB và nginx (10.0.1.5) đều nối thêm IP vào XFF. App nhận được header X-Forwarded-For nào, và remoteAddr là gì?"
+      },
+      {
+        "id": "api.proxy-safe-practices",
+        "kind": "multi",
+        "prompt": "App đứng sau ALB và nginx trong VPC 10.0.0.0/16. Chọn TẤT CẢ cách làm an toàn để lấy IP và scheme của client."
+      },
+      {
+        "id": "api.proxy-review-aspnet",
+        "kind": "review",
+        "prompt": "Review Program.cs của API ASP.NET Core đứng sau nginx ở máy khác (10.0.1.5), có rate limit theo IP và redirect HTTPS. Đánh dấu các dòng lỗi."
+      },
+      {
+        "id": "api.proxy-l4-proxy-protocol",
+        "kind": "tradeoff",
+        "prompt": "Bạn đặt nginx sau một Network Load Balancer (tầng 4) chuyển thẳng TLS tới nginx. nginx cần IP thật của client để ghi log và rate limit. Chọn cách phù hợp."
+      },
+      {
+        "id": "api.proxy-request-order",
+        "kind": "order",
+        "prompt": "Request HTTPS từ người dùng 203.0.113.50 qua ALB và nginx tới app Express có trust proxy đúng. Xếp các bước theo thứ tự."
       }
     ]
   },
@@ -3225,6 +3808,303 @@
     ]
   },
   {
+    "id": "endianness",
+    "title": "Thứ tự byte & giao thức nhị phân",
+    "short": "Big-endian, little-endian",
+    "summary": "Đọc một gói tin nhị phân hay file ảnh: số nhiều byte được xếp thế nào, network byte order, và lỗi đọc nhầm thứ tự byte khi tự viết parser.",
+    "section": "arch",
+    "level": "Fresher",
+    "order": 310,
+    "controls": [
+      {
+        "key": "num",
+        "label": "Số cần ghi vào RAM",
+        "type": "select",
+        "options": [
+          {
+            "value": "0x0A0B0C0D",
+            "label": "0x0A0B0C0D (dễ nhìn)"
+          },
+          {
+            "value": "0x00001F90",
+            "label": "0x00001F90 (8080)"
+          },
+          {
+            "value": "0xCAFEBABE",
+            "label": "0xCAFEBABE"
+          }
+        ]
+      },
+      {
+        "key": "len",
+        "label": "Độ dài payload của frame",
+        "type": "select",
+        "options": [
+          {
+            "value": "42",
+            "label": "42 byte"
+          },
+          {
+            "value": "1024",
+            "label": "1024 byte"
+          }
+        ]
+      },
+      {
+        "key": "cpu",
+        "label": "Máy nhận",
+        "type": "select",
+        "options": [
+          {
+            "value": "little",
+            "label": "x86-64 / ARM64 (little-endian)"
+          },
+          {
+            "value": "big",
+            "label": "big-endian (s390x)"
+          }
+        ]
+      },
+      {
+        "key": "read",
+        "label": "Đọc header bằng",
+        "type": "select",
+        "options": [
+          {
+            "value": "be",
+            "label": "hàm big-endian tường minh"
+          },
+          {
+            "value": "native",
+            "label": "thứ tự của máy (native)"
+          }
+        ],
+        "hint": "native = ép con trỏ, BitConverter, NativeEndian…"
+      }
+    ],
+    "defaults": {
+      "num": "0x0A0B0C0D",
+      "len": "42",
+      "cpu": "little",
+      "read": "native"
+    },
+    "phase": "foundation",
+    "questions": [
+      {
+        "id": "foundation.endian-memory-layout",
+        "kind": "predict",
+        "prompt": "Trên một server x86-64, biến uint32 n = 0x0A0B0C0D nằm ở địa chỉ 0x1000. Byte ở địa chỉ 0x1000 là gì?"
+      },
+      {
+        "id": "foundation.endian-frame-oom",
+        "kind": "debug",
+        "prompt": "Service Go nhận frame [độ dài 4 byte][payload] từ một client Java (DataOutputStream.writeInt). Sau khi refactor, log báo \"frame too large: 704643072\" với mọi request, dù client chỉ gửi payload 42 byte. Nguyên nhân khả dĩ nhất?"
+      },
+      {
+        "id": "foundation.endian-big-endian-formats",
+        "kind": "multi",
+        "prompt": "Chọn TẤT CẢ định dạng/API ghi số nguyên nhiều byte theo big-endian (mặc định)."
+      },
+      {
+        "id": "foundation.endian-wrong-read-estimate",
+        "kind": "estimate",
+        "prompt": "Header độ dài trên dây là 00 00 04 00 (1024 byte, big-endian). Bên nhận đọc nhầm bằng little-endian. Nó sẽ chờ bao nhiêu KiB payload?"
+      },
+      {
+        "id": "foundation.endian-parse-order",
+        "kind": "order",
+        "prompt": "Sắp xếp các bước đọc an toàn một frame [độ dài 4 byte big-endian][payload] từ socket."
+      },
+      {
+        "id": "foundation.endian-hexdump-trap",
+        "kind": "debug",
+        "prompt": "File be.bin chứa 4 byte 0a 0b 0c 0d. Đồng nghiệp chạy `hexdump be.bin` thấy \"0b0a 0d0c\" và kết luận chương trình ghi sai thứ tự. Nhận xét đúng?"
+      },
+      {
+        "id": "foundation.endian-review-reader",
+        "kind": "review",
+        "prompt": "Review hàm đọc frame của một agent thu log (giao thức: độ dài 4 byte big-endian). Đánh dấu các dòng có lỗi."
+      }
+    ]
+  },
+  {
+    "id": "struct-alignment",
+    "title": "Căn lề bộ nhớ & kích thước object",
+    "short": "Padding, layout, bộ nhớ thật",
+    "summary": "Vì sao struct 13 byte chiếm 24 byte và 10 triệu object ngốn RAM gấp đôi dự tính: alignment, padding, header object và cách sắp lại field.",
+    "section": "arch",
+    "level": "Junior",
+    "order": 311,
+    "controls": [
+      {
+        "key": "layout",
+        "label": "Thứ tự field",
+        "type": "select",
+        "options": [
+          {
+            "value": "naive",
+            "label": "bool, int64, bool, int32 (ngây thơ)"
+          },
+          {
+            "value": "sorted",
+            "label": "int64, int32, bool, bool (đã xếp)"
+          }
+        ]
+      },
+      {
+        "key": "runtime",
+        "label": "Runtime",
+        "type": "select",
+        "options": [
+          {
+            "value": "go",
+            "label": "Go / C# struct / Rust repr(C)"
+          },
+          {
+            "value": "rust",
+            "label": "Rust (repr mặc định)"
+          },
+          {
+            "value": "java",
+            "label": "Java object (HotSpot 64 bit)"
+          }
+        ]
+      }
+    ],
+    "defaults": {
+      "layout": "naive",
+      "runtime": "go"
+    },
+    "phase": "craft",
+    "questions": [
+      {
+        "id": "craft.align-sizeof-go",
+        "kind": "predict",
+        "prompt": "Trên Go 64 bit, unsafe.Sizeof của struct sau là bao nhiêu?"
+      },
+      {
+        "id": "craft.align-reorder-savings",
+        "kind": "estimate",
+        "prompt": "Cache giữ 10 triệu phần tử []Order (Go). Xếp lại field từ (bool, int64, bool, int32) thành (int64, int32, bool, bool). Tiết kiệm khoảng bao nhiêu MB (MB = 10⁶ byte)?"
+      },
+      {
+        "id": "craft.align-who-reorders",
+        "kind": "multi",
+        "prompt": "Chọn TẤT CẢ trường hợp mà đổi thứ tự khai báo field trong code KHÔNG làm thay đổi kích thước object trong bộ nhớ."
+      },
+      {
+        "id": "craft.align-boxing-map",
+        "kind": "debug",
+        "prompt": "Service Java nạp 10 triệu đơn vào HashMap<Long, Order> (Order có long, int, 2 boolean). Đội ước lượng 14 byte × 10 triệu = 140 MB và đặt -Xmx512m. Pod bị OutOfMemoryError lúc khởi động. Phần lớn RAM bị tiêu vào đâu?"
+      },
+      {
+        "id": "craft.align-review-struct",
+        "kind": "review",
+        "prompt": "Review struct Go nằm trong cache 20 triệu phần tử. Đánh dấu các dòng gây lãng phí padding (giả sử muốn giữ field lớn trước)."
+      },
+      {
+        "id": "craft.align-soa-tradeoff",
+        "kind": "tradeoff",
+        "prompt": "Service Java cần giữ 30 triệu cặp (productId long → stock int) trong RAM, đọc rất nhiều, cập nhật vài nghìn lần/giây. Cách lưu nào hợp lý nhất?"
+      }
+    ]
+  },
+  {
+    "id": "false-sharing",
+    "title": "False sharing & bộ đếm đa luồng",
+    "short": "Cache line bị tranh chấp",
+    "summary": "Bộ đếm metric mỗi thread một biến mà vẫn chậm khi thêm core: cache line, giao thức coherence, padding và bộ đếm phân mảnh.",
+    "section": "arch",
+    "level": "Middle",
+    "order": 312,
+    "controls": [
+      {
+        "key": "cores",
+        "label": "Số core",
+        "type": "select",
+        "options": [
+          {
+            "value": "2",
+            "label": "2 core"
+          },
+          {
+            "value": "4",
+            "label": "4 core"
+          },
+          {
+            "value": "8",
+            "label": "8 core"
+          }
+        ]
+      },
+      {
+        "key": "counter",
+        "label": "Kiểu bộ đếm",
+        "type": "select",
+        "options": [
+          {
+            "value": "atomic",
+            "label": "một AtomicLong chung"
+          },
+          {
+            "value": "packed",
+            "label": "mảng counter[8] sát nhau"
+          },
+          {
+            "value": "padded",
+            "label": "mảng có padding 128 byte"
+          },
+          {
+            "value": "striped",
+            "label": "LongAdder / per-core, gộp khi đọc"
+          }
+        ]
+      }
+    ],
+    "defaults": {
+      "cores": "4",
+      "counter": "packed"
+    },
+    "phase": "observability",
+    "questions": [
+      {
+        "id": "observability.false-sharing-diagnose",
+        "kind": "debug",
+        "prompt": "Thư viện metric nội bộ dùng `var counters [8]atomic.Int64`, mỗi worker tăng ô của mình. Lên 8 vCPU, throughput giảm, CPU 100%. pprof chỉ thấy thời gian nằm ở dòng counters[i].Add(1). Nguyên nhân?"
+      },
+      {
+        "id": "observability.false-sharing-mesi-predict",
+        "kind": "predict",
+        "prompt": "Core 0 đang giữ một cache line ở trạng thái M. Core 1 ghi vào một biến KHÁC nằm trong cùng line đó. Điều gì xảy ra với bản của core 0?"
+      },
+      {
+        "id": "observability.false-sharing-fixes",
+        "kind": "multi",
+        "prompt": "Chọn TẤT CẢ cách thực sự loại bỏ false sharing cho bộ đếm request ghi từ nhiều thread."
+      },
+      {
+        "id": "observability.false-sharing-review",
+        "kind": "review",
+        "prompt": "Review queue SPSC (1 producer, 1 consumer) chạy trên 2 core khác nhau trong gateway. Đánh dấu các dòng gây false sharing hoặc sai."
+      },
+      {
+        "id": "observability.false-sharing-padding-memory",
+        "kind": "estimate",
+        "prompt": "Service có 20 000 time series counter. Mỗi counter được tách thành 32 shard (một shard mỗi core), mỗi shard đệm 128 byte. Tổng RAM cho phần đệm này khoảng bao nhiêu MB (10⁶ byte)?"
+      },
+      {
+        "id": "observability.false-sharing-investigate-order",
+        "kind": "order",
+        "prompt": "Sắp xếp quy trình điều tra và xử lý nghi ngờ false sharing trong một service."
+      },
+      {
+        "id": "observability.false-sharing-read-tradeoff",
+        "kind": "tradeoff",
+        "prompt": "Biến nào phù hợp với bộ đếm phân mảnh kiểu LongAdder (ghi vào cell riêng, sum() khi đọc)?"
+      }
+    ]
+  },
+  {
     "id": "compile-interpret",
     "title": "Biên dịch, thông dịch, bytecode & JIT",
     "short": "Compile & JIT",
@@ -3865,6 +4745,284 @@
         "id": "runtime-deep.memory-model-explain",
         "kind": "open",
         "prompt": "Giải thích vì sao một thread có thể đọc thấy giá trị cũ dù thread kia đã ghi xong, happens-before là gì, và vì sao code chạy ổn trên x86 có thể hỏng trên ARM."
+      }
+    ]
+  },
+  {
+    "id": "error-handling",
+    "title": "Xử lý lỗi đúng cách",
+    "short": "Exception, error value, wrap",
+    "summary": "Lỗi đi qua các tầng thế nào: exception và error value, bọc ngữ cảnh, phân loại lỗi để trả HTTP status đúng và không nuốt lỗi.",
+    "section": "runtime",
+    "level": "Junior",
+    "order": 407,
+    "controls": [
+      {
+        "key": "fault",
+        "label": "Lỗi xảy ra ở đâu",
+        "type": "select",
+        "options": [
+          {
+            "value": "validation",
+            "label": "Handler: qty = 0 (validation)"
+          },
+          {
+            "value": "notfound",
+            "label": "DB: sản phẩm không tồn tại"
+          },
+          {
+            "value": "conflict",
+            "label": "DB: trùng Idempotency-Key"
+          },
+          {
+            "value": "upstream",
+            "label": "Payment API: timeout 2s"
+          },
+          {
+            "value": "bug",
+            "label": "Service: bug, promo = null"
+          }
+        ]
+      },
+      {
+        "key": "style",
+        "label": "Cách xử lý",
+        "type": "select",
+        "options": [
+          {
+            "value": "wrap",
+            "label": "Bọc ngữ cảnh + map ở rìa"
+          },
+          {
+            "value": "logall",
+            "label": "Log khắp nơi + so chuỗi"
+          },
+          {
+            "value": "swallow",
+            "label": "Nuốt lỗi (catch rỗng)"
+          }
+        ]
+      }
+    ],
+    "defaults": {
+      "fault": "notfound",
+      "style": "wrap"
+    },
+    "phase": "craft",
+    "questions": [
+      {
+        "id": "craft.err-wrap-percent-v",
+        "kind": "predict",
+        "prompt": "Repo trả fmt.Errorf(\"get product %d: %w\", id, ErrNotFound). Một đồng nghiệp sửa service thành dòng dưới đây. Middleware ở rìa map lỗi bằng errors.Is(err, ErrNotFound) → 404, còn lại → 500. Gọi với sản phẩm không tồn tại, client nhận gì?"
+      },
+      {
+        "id": "craft.err-status-mapping",
+        "kind": "multi",
+        "prompt": "API POST /orders. Chọn TẤT CẢ cách map lỗi → HTTP status hợp lý."
+      },
+      {
+        "id": "craft.err-review-service",
+        "kind": "review",
+        "prompt": "Review đoạn Node (Express) cho POST /orders. Đánh dấu các dòng có lỗi xử lý lỗi."
+      },
+      {
+        "id": "craft.err-flow-order",
+        "kind": "order",
+        "prompt": "POST /orders với sản phẩm 42 đã bị xoá, code xử lý lỗi theo kiểu \"bọc + map ở rìa\". Xếp các sự kiện theo đúng thứ tự xảy ra."
+      },
+      {
+        "id": "craft.err-silent-double-charge",
+        "kind": "debug",
+        "prompt": "Sau một đợt mạng di động chập chờn, tổng đài nhận nhiều khiếu nại \"bị trừ tiền hai lần\". Dashboard cả tuần: tỉ lệ 5xx 0,02%, không alert nào. Log không có dòng lỗi nào cho các đơn bị khiếu nại; trong DB các request lặp đều trả 201 với {\"id\": 0}. Nguyên nhân khả dĩ nhất?"
+      },
+      {
+        "id": "craft.err-panic-for-business",
+        "kind": "tradeoff",
+        "prompt": "Trong service Go, đồng nghiệp đề xuất: \"Khi không tìm thấy sản phẩm thì panic(ErrNotFound), middleware recover() rồi map ra 404, đỡ phải viết if err != nil ở mọi tầng.\" Bạn chọn cách nào?"
+      },
+      {
+        "id": "craft.err-design-open",
+        "kind": "open",
+        "prompt": "Phỏng vấn: \"Bạn tổ chức xử lý lỗi cho một REST API nhiều tầng (controller–service–repository) thế nào để client nhận đúng status và người trực tìm được nguyên nhân?\""
+      }
+    ]
+  },
+  {
+    "id": "cancellation-deadline",
+    "title": "Huỷ & deadline lan truyền",
+    "short": "Context, AbortSignal, timeout",
+    "summary": "Client bỏ đi nhưng server vẫn chạy query: truyền deadline và tín hiệu huỷ qua mọi tầng (Go context, AbortSignal, CancellationToken).",
+    "section": "runtime",
+    "level": "Middle",
+    "order": 408,
+    "controls": [
+      {
+        "key": "mode",
+        "label": "Cách xử lý",
+        "type": "select",
+        "options": [
+          {
+            "value": "none",
+            "label": "Không truyền huỷ/deadline"
+          },
+          {
+            "value": "local",
+            "label": "Mỗi tầng timeout cố định riêng"
+          },
+          {
+            "value": "propagate",
+            "label": "Truyền context + deadline"
+          }
+        ]
+      },
+      {
+        "key": "trigger",
+        "label": "Ai bỏ đi",
+        "type": "select",
+        "options": [
+          {
+            "value": "close",
+            "label": "User đóng tab ở 1.2s"
+          },
+          {
+            "value": "timeout",
+            "label": "Client timeout 3s"
+          }
+        ]
+      }
+    ],
+    "defaults": {
+      "mode": "none",
+      "trigger": "close"
+    },
+    "phase": "runtime-deep",
+    "questions": [
+      {
+        "id": "runtime-deep.cancel-background-ctx",
+        "kind": "predict",
+        "prompt": "Handler Go dưới đây chạy một báo cáo mất 12 giây. Người dùng đóng tab sau 1 giây; nginx ghi 499 và đóng kết nối tới service. Điều gì xảy ra với query trên Postgres?"
+      },
+      {
+        "id": "runtime-deep.cancel-propagates",
+        "kind": "multi",
+        "prompt": "Chọn TẤT CẢ cách thật sự làm query / lời gọi phía sau dừng khi client bỏ đi hoặc hết deadline."
+      },
+      {
+        "id": "runtime-deep.cancel-review-go",
+        "kind": "review",
+        "prompt": "Review handler Go gọi song song DB và Pricing API. Yêu cầu: dừng mọi việc khi client đi hoặc hết deadline, dọn dẹp transaction. Đánh dấu các dòng có lỗi."
+      },
+      {
+        "id": "runtime-deep.cancel-orphan-pool",
+        "kind": "estimate",
+        "prompt": "Sáng đầu tháng, trang báo cáo nhận 2 request/giây. Query mất 12 giây, client timeout 3 giây rồi người dùng bấm lại; service không truyền huỷ nên mọi query đều chạy đủ 12 giây. Trung bình có bao nhiêu connection DB bị giữ cùng lúc chỉ cho trang này?"
+      },
+      {
+        "id": "runtime-deep.cancel-chain-order",
+        "kind": "order",
+        "prompt": "Service truyền context đúng cách (Go, pgx, errgroup). Người dùng đóng tab khi query còn đang chạy. Xếp các sự kiện theo thứ tự."
+      },
+      {
+        "id": "runtime-deep.cancel-canceled-alerts",
+        "kind": "debug",
+        "prompt": "Sau khi team truyền r.Context() xuống mọi query, kênh alert \"error rate\" kêu liên tục giờ cao điểm. Log ERROR toàn dòng \"context canceled\" ở endpoint tìm kiếm có autocomplete (mỗi phím gõ huỷ request trước). p99 và tỉ lệ 5xx ở nginx không đổi. Nên làm gì?"
+      },
+      {
+        "id": "runtime-deep.cancel-timeout-ladder",
+        "kind": "tradeoff",
+        "prompt": "Cấu hình hiện tại: app mobile timeout 10s, API gateway 30s, order-service gọi inventory-service với timeout 15s và retry 3 lần, inventory query DB không timeout. Khi inventory chậm, app báo lỗi sau 10s nhưng DB vẫn đầy query. Chọn hướng sửa tốt nhất."
+      }
+    ]
+  },
+  {
+    "id": "regex-redos",
+    "title": "Regex & ReDoS",
+    "short": "Backtracking làm treo CPU",
+    "summary": "Một regex kiểm tra email làm CPU 100%: engine backtracking hoạt động thế nào, mẫu nào bùng nổ mũ, và cách phòng (RE2, giới hạn độ dài, timeout).",
+    "section": "runtime",
+    "level": "Middle",
+    "order": 409,
+    "controls": [
+      {
+        "key": "len",
+        "label": "Độ dài input (số chữ a)",
+        "type": "range",
+        "min": 10,
+        "max": 30,
+        "step": 1
+      },
+      {
+        "key": "pattern",
+        "label": "Mẫu regex",
+        "type": "select",
+        "options": [
+          {
+            "value": "bad",
+            "label": "Mẫu xấu: ([a-z0-9]+\\.?)+@"
+          },
+          {
+            "value": "fixed",
+            "label": "Mẫu đã sửa: [a-z0-9]+(\\.[a-z0-9]+)*@"
+          }
+        ]
+      },
+      {
+        "key": "engine",
+        "label": "Engine",
+        "type": "select",
+        "options": [
+          {
+            "value": "backtrack",
+            "label": "Backtracking (V8, Java, .NET, PCRE)"
+          },
+          {
+            "value": "linear",
+            "label": "Tuyến tính (RE2, Go, Rust)"
+          }
+        ]
+      }
+    ],
+    "defaults": {
+      "len": 30,
+      "pattern": "bad",
+      "engine": "backtrack"
+    },
+    "phase": "runtime-deep",
+    "questions": [
+      {
+        "id": "runtime-deep.redos-one-more-char",
+        "kind": "predict",
+        "prompt": "API Node.js validate username bằng /^(\\w+\\s?)+$/. Một chuỗi 26 chữ \"a\" rồi dấu \"!\" làm request mất 0,4 giây. Chuỗi 28 chữ \"a\" rồi \"!\" sẽ mất khoảng bao lâu?"
+      },
+      {
+        "id": "runtime-deep.redos-incident-symptom",
+        "kind": "debug",
+        "prompt": "14:05: mọi endpoint của API Node (4 pod) trả 504 rải rác, kể cả /healthz. Dashboard CPU trung bình mỗi pod chỉ 30% (máy 4 core), DB và Redis bình thường, không có lỗi nào trong log ứng dụng. Metric event loop lag p99 nhảy lên 6 giây. Giả thuyết nào hợp lý nhất và cần xem gì tiếp?"
+      },
+      {
+        "id": "runtime-deep.redos-dangerous-patterns",
+        "kind": "multi",
+        "prompt": "Chạy trên engine backtracking (V8, java.util.regex), mẫu nào có thể tốn thời gian MŨ với một chuỗi độc không khớp?"
+      },
+      {
+        "id": "runtime-deep.redos-backtrack-order",
+        "kind": "order",
+        "prompt": "Engine backtracking chạy ^(a+)+@ trên chuỗi \"aaa!\". Xếp các cách chia mà engine thử theo đúng thứ tự (lượng từ tham lam ăn nhiều nhất trước, sai thì quay lui điểm gần nhất)."
+      },
+      {
+        "id": "runtime-deep.redos-attacker-rate",
+        "kind": "estimate",
+        "prompt": "Một chuỗi độc 31 byte làm regex trên Node chạy 5 giây. Dịch vụ có 12 pod, mỗi pod một tiến trình Node (một event loop). Kẻ tấn công cần gửi khoảng bao nhiêu request độc mỗi giây để giữ mọi event loop bận liên tục?"
+      },
+      {
+        "id": "runtime-deep.redos-review-handler",
+        "kind": "review",
+        "prompt": "Review handler đăng ký (Node + express). Đánh dấu các dòng gây rủi ro ReDoS hoặc làm phòng thủ vô hiệu."
+      },
+      {
+        "id": "runtime-deep.redos-platform-choice",
+        "kind": "tradeoff",
+        "prompt": "Dịch vụ Java Spring cho khách hàng tự nhập regex để lọc log (tính năng \"rule cảnh báo\"). Regex chạy trên mỗi dòng log, khoảng 50.000 dòng/giây. Chọn cách an toàn nhất."
       }
     ]
   },
@@ -9674,6 +10832,712 @@
     ]
   },
   {
+    "id": "disk-full-incident",
+    "title": "Sự cố đầy ổ đĩa",
+    "short": "Log, inode, file đã xoá vẫn mở",
+    "summary": "Server báo No space left on device lúc 3 giờ sáng: tìm thủ phạm bằng df/du/lsof, file đã xoá vẫn giữ dung lượng, hết inode, log rotation và cảnh báo sớm.",
+    "section": "infra",
+    "level": "Junior",
+    "order": 759,
+    "controls": [
+      {
+        "key": "cause",
+        "label": "Nguyên nhân",
+        "type": "select",
+        "options": [
+          {
+            "value": "log",
+            "label": "app.log 40 GB (debug log quên tắt)"
+          },
+          {
+            "value": "inode",
+            "label": "Hết inode: 6 triệu file session"
+          },
+          {
+            "value": "docker",
+            "label": "Log json-file của container"
+          }
+        ]
+      },
+      {
+        "key": "fix",
+        "label": "Cách xử lý",
+        "type": "select",
+        "options": [
+          {
+            "value": "proper",
+            "label": "Đúng cách: truncate / find chọn lọc"
+          },
+          {
+            "value": "rm",
+            "label": "Vội: rm file / rm -rf thư mục"
+          }
+        ]
+      }
+    ],
+    "defaults": {
+      "cause": "log",
+      "fix": "rm"
+    },
+    "phase": "docker",
+    "questions": [
+      {
+        "id": "docker.disk-rm-open-file",
+        "kind": "predict",
+        "prompt": "Ổ / đầy 100%. Bạn thấy /var/log/api/app.log nặng 40 GB và chạy `sudo rm /var/log/api/app.log` trong khi service api (Node.js) vẫn đang chạy và ghi log vào file đó. Chạy lại `df -h /` ngay sau đó sẽ thấy gì?"
+      },
+      {
+        "id": "docker.disk-inode-exhausted",
+        "kind": "debug",
+        "prompt": "API báo \"ENOSPC: no space left on device\" khi tạo file session mới, nhưng `df -h /` cho thấy mới dùng 58%, còn 41 GB trống. Lệnh nào xác nhận nguyên nhân nhanh nhất?"
+      },
+      {
+        "id": "docker.disk-safe-actions",
+        "kind": "multi",
+        "prompt": "Server production đầy ổ, Postgres đang PANIC vì không ghi được WAL. Chọn TẤT CẢ hành động an toàn để giải phóng chỗ."
+      },
+      {
+        "id": "docker.disk-runbook-order",
+        "kind": "order",
+        "prompt": "Xếp các bước xử lý sự cố \"No space left on device\" theo đúng thứ tự."
+      },
+      {
+        "id": "docker.disk-fill-estimate",
+        "kind": "estimate",
+        "prompt": "Ổ 100 GB đang dùng 64 GB. Ai đó bật LOG_LEVEL=debug, log tăng 60 MB/phút. Không có logrotate theo kích thước. Bao nhiêu giờ nữa ổ đầy?"
+      },
+      {
+        "id": "docker.disk-rotate-tradeoff",
+        "kind": "tradeoff",
+        "prompt": "Một app Java cũ ghi log vào /var/log/legacy/app.log, không hỗ trợ mở lại file khi nhận tín hiệu, và không được restart trong giờ làm việc. Chọn cấu hình logrotate phù hợp."
+      },
+      {
+        "id": "docker.disk-config-review",
+        "kind": "review",
+        "prompt": "Đọc cấu hình chống đầy ổ sau sự cố. Đánh dấu các dòng vẫn để lại rủi ro."
+      }
+    ]
+  },
+  {
+    "id": "log-pipeline",
+    "title": "Pipeline thu thập log",
+    "short": "Agent, buffer, retention, chi phí",
+    "summary": "Đưa log từ hàng trăm pod về một chỗ: agent thu thập, buffer khi backend chậm, index theo nhãn, cardinality, sampling và chi phí lưu trữ.",
+    "section": "infra",
+    "level": "Middle",
+    "order": 760,
+    "controls": [
+      {
+        "key": "backend",
+        "label": "Backend (Loki)",
+        "type": "select",
+        "options": [
+          {
+            "value": "ok",
+            "label": "Bình thường"
+          },
+          {
+            "value": "slow",
+            "label": "Chậm / lỗi 10 phút"
+          }
+        ]
+      },
+      {
+        "key": "buffer",
+        "label": "Kiểu buffer của agent",
+        "type": "select",
+        "options": [
+          {
+            "value": "filesystem",
+            "label": "filesystem (đĩa node, 5G)"
+          },
+          {
+            "value": "memory",
+            "label": "memory (50MB)"
+          }
+        ]
+      },
+      {
+        "key": "labels",
+        "label": "Nhãn gửi Loki",
+        "type": "select",
+        "options": [
+          {
+            "value": "good",
+            "label": "Tốt: namespace, app, level"
+          },
+          {
+            "value": "bad",
+            "label": "Xấu: thêm user_id"
+          }
+        ]
+      }
+    ],
+    "defaults": {
+      "backend": "slow",
+      "buffer": "memory",
+      "labels": "good"
+    },
+    "phase": "observability",
+    "questions": [
+      {
+        "id": "observability.logpipe-memory-buffer",
+        "kind": "predict",
+        "prompt": "Fluent Bit DaemonSet dùng input tail với `mem_buf_limit 50MB`, không bật filesystem storage. Loki chậm 10 phút. Mỗi node sinh ~780 KB/s log. Điều gì xảy ra?"
+      },
+      {
+        "id": "observability.logpipe-cardinality",
+        "kind": "debug",
+        "prompt": "Sau khi một team thêm `user_id=$user_id` vào labels của output Loki, log của mọi team trong tenant bắt đầu bị từ chối, ingester dùng RAM tăng gấp 7. Nguyên nhân và cách sửa đúng?"
+      },
+      {
+        "id": "observability.logpipe-labels-multi",
+        "kind": "multi",
+        "prompt": "Với Loki, chọn TẤT CẢ trường phù hợp làm NHÃN (label) cho cụm 300 pod, 40 app."
+      },
+      {
+        "id": "observability.logpipe-buffer-estimate",
+        "kind": "estimate",
+        "prompt": "Cụm có 300 pod trên 30 node, mỗi pod ~150 dòng/s, mỗi dòng ~520 byte. Muốn chịu được backend log ngừng 15 phút mà không mất log, buffer filesystem mỗi node cần tối thiểu bao nhiêu MB?"
+      },
+      {
+        "id": "observability.logpipe-order",
+        "kind": "order",
+        "prompt": "Xếp đường đi của một dòng log từ app tới Grafana theo đúng thứ tự."
+      },
+      {
+        "id": "observability.logpipe-config-review",
+        "kind": "review",
+        "prompt": "Review cấu hình Fluent Bit cho cụm production. Đánh dấu các dòng gây mất log, quá tải backend hoặc rò dữ liệu."
+      },
+      {
+        "id": "observability.logpipe-loki-vs-es",
+        "kind": "tradeoff",
+        "prompt": "Startup có 2 TB log vận hành mỗi ngày, giữ 30 ngày, truy vấn chủ yếu theo app + khoảng thời gian rồi lọc chữ, ngân sách hạ tầng hạn chế. Chọn backend."
+      }
+    ]
+  },
+  {
+    "id": "gitops-argocd",
+    "title": "GitOps với Argo CD",
+    "short": "Git là nguồn sự thật, tự đồng bộ",
+    "summary": "Triển khai bằng pull request: controller so trạng thái cluster với Git, phát hiện drift, tự sync, rollback bằng git revert và tách repo cấu hình.",
+    "section": "infra",
+    "level": "Middle",
+    "order": 760.5,
+    "controls": [
+      {
+        "key": "scenario",
+        "label": "Kịch bản",
+        "type": "select",
+        "options": [
+          {
+            "value": "deploy",
+            "label": "Deploy bản mới qua PR"
+          },
+          {
+            "value": "drift",
+            "label": "Ai đó sửa tay trên cluster"
+          },
+          {
+            "value": "rollback",
+            "label": "Bản mới lỗi: rollback"
+          }
+        ]
+      },
+      {
+        "key": "auto",
+        "label": "Auto-sync + selfHeal + prune",
+        "type": "toggle"
+      }
+    ],
+    "defaults": {
+      "scenario": "deploy",
+      "auto": true
+    },
+    "phase": "container",
+    "questions": [
+      {
+        "id": "container.gitops-selfheal-edit",
+        "kind": "predict",
+        "prompt": "Application của Argo CD bật `automated: { prune: true, selfHeal: true }`. Lúc 2 giờ sáng, người trực chạy `kubectl -n shop set env deploy/api LOG_LEVEL=debug`. Chuyện gì xảy ra?"
+      },
+      {
+        "id": "container.gitops-hpa-fight",
+        "kind": "debug",
+        "prompt": "Deployment api có HPA (min 3, max 10). Từ khi chuyển sang Argo CD với selfHeal, lúc cao điểm số pod nhảy 3 → 8 → 3 → 8 mỗi phút, request lỗi tăng. Nguyên nhân?"
+      },
+      {
+        "id": "container.gitops-git-contents",
+        "kind": "multi",
+        "prompt": "Chọn TẤT CẢ thứ được phép commit vào repo cấu hình GitOps của prod."
+      },
+      {
+        "id": "container.gitops-deploy-order",
+        "kind": "order",
+        "prompt": "Xếp quy trình đưa api 1.8.0 lên prod bằng GitOps (auto-sync bật, migration ở sync-wave -1)."
+      },
+      {
+        "id": "container.gitops-manifest-review",
+        "kind": "review",
+        "prompt": "Review repo cấu hình prod (cluster có HPA cho api). Đánh dấu các dòng có vấn đề."
+      },
+      {
+        "id": "container.gitops-rollback-tradeoff",
+        "kind": "tradeoff",
+        "prompt": "api 1.8.0 vừa lên prod qua Argo CD (auto-sync bật) và gây 12% lỗi 5xx. Migration của 1.8.0 chỉ thêm một cột cho phép NULL. Cách quay về 1.7.2 đúng nhất?"
+      },
+      {
+        "id": "container.gitops-polling-estimate",
+        "kind": "estimate",
+        "prompt": "Argo CD quản 240 Application, mỗi Application trỏ tới repo riêng, không có webhook, chu kỳ đối chiếu mặc định 180 giây. Mỗi giờ Argo gọi khoảng bao nhiêu lần `git ls-remote` tới GitHub?"
+      }
+    ]
+  },
+  {
+    "id": "systemd-service",
+    "title": "Chạy service bằng systemd",
+    "short": "Unit, restart, journald, giới hạn",
+    "summary": "Chạy ứng dụng trên VM như dịch vụ thật: unit file, tự khởi động lại, phụ thuộc mạng, journalctl, giới hạn file mở (too many open files) và chạy bằng user không phải root.",
+    "section": "infra",
+    "level": "Junior",
+    "order": 760.6,
+    "controls": [
+      {
+        "key": "scenario",
+        "label": "Kịch bản",
+        "type": "select",
+        "options": [
+          {
+            "value": "crash",
+            "label": "App crash"
+          },
+          {
+            "value": "reboot",
+            "label": "VM reboot"
+          },
+          {
+            "value": "fdlimit",
+            "label": "Quá nhiều kết nối"
+          },
+          {
+            "value": "deploy",
+            "label": "Dừng khi deploy"
+          }
+        ]
+      },
+      {
+        "key": "mode",
+        "label": "Cấu hình",
+        "type": "select",
+        "options": [
+          {
+            "value": "wrong",
+            "label": "Hay gặp (sai)"
+          },
+          {
+            "value": "right",
+            "label": "Đúng"
+          }
+        ],
+        "hint": "Crash: thiếu Restart · Reboot: quên enable, network.target · Kết nối: thiếu LimitNOFILE · Deploy: TimeoutStopSec=5"
+      }
+    ],
+    "defaults": {
+      "scenario": "crash",
+      "mode": "wrong"
+    },
+    "phase": "docker",
+    "questions": [
+      {
+        "id": "docker.systemd-nohup-reboot",
+        "kind": "predict",
+        "prompt": "API được chạy trên VM bằng `nohup ./bin/api --port 8080 > app.log 2>&1 &` rồi đóng SSH. 3 giờ sáng VM tự reboot để vá kernel. Sau khi boot xong, điều gì xảy ra với API?"
+      },
+      {
+        "id": "docker.systemd-emfile-limits-conf",
+        "kind": "debug",
+        "prompt": "Service chạy bằng systemd báo `accept4: too many open files` khi có ~1.000 kết nối. Bạn đã thêm `app soft nofile 65536` vào /etc/security/limits.conf, SSH vào chạy `ulimit -n` thấy 65536, restart service nhưng lỗi vẫn còn. Vì sao?"
+      },
+      {
+        "id": "docker.systemd-restart-tradeoff",
+        "kind": "tradeoff",
+        "prompt": "Bạn viết unit cho một API chạy lâu dài. Muốn: crash thì tự dậy nhanh, nhưng nếu lỗi cấu hình làm app chết ngay khi khởi động thì không quay vòng vô hạn. Cấu hình nào phù hợp nhất?"
+      },
+      {
+        "id": "docker.systemd-unit-facts",
+        "kind": "multi",
+        "prompt": "Chọn TẤT CẢ phát biểu đúng về unit systemd cho một API."
+      },
+      {
+        "id": "docker.systemd-install-order",
+        "kind": "order",
+        "prompt": "Chuyển API từ \"nohup … &\" sang chạy bằng systemd trên một VM. Xếp các bước theo đúng thứ tự."
+      },
+      {
+        "id": "docker.systemd-review-unit",
+        "kind": "review",
+        "prompt": "Review unit file cho API Go nhận ~2.000 kết nối đồng thời, deploy mỗi ngày (request dài nhất ~15 giây), DB ở máy khác. Đánh dấu các dòng có lỗi."
+      },
+      {
+        "id": "docker.systemd-crash-cost",
+        "kind": "estimate",
+        "prompt": "API nhận 25 request/giây. Không có Restart=, một panic lúc 14:20 làm API nằm chết tới 14:58 thì có người phát hiện. Khoảng bao nhiêu request bị lỗi?"
+      }
+    ]
+  },
+  {
+    "id": "linux-perf-triage",
+    "title": "Chẩn đoán server chậm trong 60 giây",
+    "short": "USE: CPU, bộ nhớ, đĩa, mạng",
+    "summary": "Server chậm mà chưa biết vì sao: đi lần lượt uptime, vmstat, mpstat, iostat, free, sar, ss theo phương pháp USE để tìm tài nguyên đang nghẽn.",
+    "section": "infra",
+    "level": "Middle",
+    "order": 760.7,
+    "controls": [
+      {
+        "key": "case",
+        "label": "Ca nghẽn",
+        "type": "select",
+        "options": [
+          {
+            "value": "cpu",
+            "label": "CPU bão hoà"
+          },
+          {
+            "value": "single",
+            "label": "Một core 100% (đơn luồng)"
+          },
+          {
+            "value": "swap",
+            "label": "Hết RAM, swap"
+          },
+          {
+            "value": "disk",
+            "label": "Đĩa nghẽn"
+          },
+          {
+            "value": "steal",
+            "label": "Steal time (hàng xóm VM)"
+          }
+        ]
+      }
+    ],
+    "defaults": {
+      "case": "cpu"
+    },
+    "phase": "observability",
+    "questions": [
+      {
+        "id": "observability.triage-load-high-cpu-idle",
+        "kind": "debug",
+        "prompt": "Server 8 core: load average 14,2 nhưng dashboard CPU chỉ 13%. vmstat cho r=1, b=13, wa=38. Tài nguyên nào đáng nghi nhất?"
+      },
+      {
+        "id": "observability.triage-single-core",
+        "kind": "predict",
+        "prompt": "API Node.js chạy một tiến trình trên máy 8 core. p99 tăng lên 2,6 s. vmstat: us 13, id 86, r 1–2. Chạy `mpstat -P ALL 1` bạn dự đoán thấy gì?"
+      },
+      {
+        "id": "observability.triage-use-signals",
+        "kind": "multi",
+        "prompt": "Chọn TẤT CẢ cách đọc số liệu ĐÚNG khi triage một server Linux."
+      },
+      {
+        "id": "observability.triage-order",
+        "kind": "order",
+        "prompt": "Cảnh báo p99 tăng trên api-07. Xếp các bước xử lý theo thứ tự hợp lý nhất."
+      },
+      {
+        "id": "observability.triage-review-notes",
+        "kind": "review",
+        "prompt": "Đây là ghi chú triage của một đồng nghiệp trên máy 8 vCPU, 16 GB. Số liệu đúng, nhưng có dòng KẾT LUẬN sai. Đánh dấu các dòng kết luận sai."
+      },
+      {
+        "id": "observability.triage-steal-mitigate",
+        "kind": "tradeoff",
+        "prompt": "Chỉ api-07 chậm trong 6 máy cùng nhóm, cùng bản build, cùng traffic. mpstat: %steal ~44% mọi core. Cách giảm thiểu nhanh nhất?"
+      },
+      {
+        "id": "observability.triage-bcrypt-cpu",
+        "kind": "estimate",
+        "prompt": "Một instance dùng ~2 core cho băm mật khẩu ở bcrypt cost 10 lúc cao điểm. Bản mới nâng cost lên 13 (mỗi +1 cost gấp đôi công việc). Cùng traffic, phần băm mật khẩu cần khoảng bao nhiêu core?"
+      },
+      {
+        "id": "observability.triage-match-case",
+        "kind": "multi",
+        "prompt": "Máy 8 vCPU. vmstat (dòng 2+): r 1, b 13, si 0, so 0, us 9, sy 4, id 49, wa 38, st 0. Chọn TẤT CẢ bước tiếp theo hợp lý."
+      }
+    ]
+  },
+  {
+    "id": "k8s-troubleshooting",
+    "title": "Gỡ lỗi pod trên Kubernetes",
+    "short": "CrashLoopBackOff, Pending, OOMKilled",
+    "summary": "Pod không chạy: đọc trạng thái và events để phân biệt ImagePullBackOff, CrashLoopBackOff, Pending vì thiếu tài nguyên, probe sai và OOMKilled, kèm lệnh kubectl cho từng ca.",
+    "section": "infra",
+    "level": "Middle",
+    "order": 760.8,
+    "controls": [
+      {
+        "key": "fault",
+        "label": "Lỗi gốc",
+        "type": "select",
+        "options": [
+          {
+            "value": "pending",
+            "label": "Pending: requests quá lớn"
+          },
+          {
+            "value": "image",
+            "label": "ImagePullBackOff: sai tag"
+          },
+          {
+            "value": "crash",
+            "label": "CrashLoopBackOff: thiếu env (exit 1)"
+          },
+          {
+            "value": "oom",
+            "label": "OOMKilled (exit 137)"
+          },
+          {
+            "value": "ready",
+            "label": "Running 0/1: readiness sai path"
+          },
+          {
+            "value": "liveness",
+            "label": "Liveness gọi DB, restart khi tải cao"
+          },
+          {
+            "value": "selector",
+            "label": "Service không có endpoints"
+          }
+        ],
+        "hint": "Mỗi ca hỏng ở một cổng khác nhau"
+      }
+    ],
+    "defaults": {
+      "fault": "crash"
+    },
+    "phase": "container",
+    "questions": [
+      {
+        "id": "container.troubleshoot-exit-137-vs-143",
+        "kind": "debug",
+        "prompt": "Pod orders-api ở trạng thái CrashLoopBackOff. `kubectl logs --previous` dừng giữa dòng \"warming cache 600000 items\", không có stack trace. describe cho thấy đoạn dưới. Nguyên nhân khả dĩ nhất?"
+      },
+      {
+        "id": "container.troubleshoot-pending-requests",
+        "kind": "predict",
+        "prompt": "Cluster 4 node, mỗi node allocatable 7.1Gi bộ nhớ, đang có pod giữ chỗ 5.2Gi mỗi node; mức dùng thật chỉ 40%. Deploy pod mới với requests.memory 3Gi. Điều gì xảy ra (không có cluster autoscaler)?"
+      },
+      {
+        "id": "container.troubleshoot-status-commands",
+        "kind": "multi",
+        "prompt": "Ghép triệu chứng với lệnh nên chạy TIẾP THEO. Chọn TẤT CẢ cặp hợp lý."
+      },
+      {
+        "id": "container.troubleshoot-triage-order",
+        "kind": "order",
+        "prompt": "Sau deploy, rollout status hết giờ. Xếp các bước xử lý theo đúng thứ tự."
+      },
+      {
+        "id": "container.troubleshoot-backoff-estimate",
+        "kind": "estimate",
+        "prompt": "Container crash ngay khi khởi động (sống ~1 giây). kubelet chờ 10s, 20s, 40s, 80s, 160s rồi 300s giữa các lần khởi động lại. Sau 30 phút, cột RESTARTS hiển thị khoảng bao nhiêu?"
+      },
+      {
+        "id": "container.troubleshoot-probe-review",
+        "kind": "review",
+        "prompt": "Review cấu hình probe cho orders-api: app cần ~70 giây để nạp cache khi khởi động, endpoint /health/ready kiểm DB và Redis, /health/live không phụ thuộc gì, app listen cổng 8080. Đánh dấu các dòng có lỗi."
+      },
+      {
+        "id": "container.troubleshoot-selector-immutable",
+        "kind": "tradeoff",
+        "prompt": "Service orders-api chọn app=orders-api,tier=backend. Sau khi refactor Helm chart, pod chỉ còn nhãn app=orders-api; ENDPOINTS <none>, Ingress trả 503. Deployment có spec.selector.matchLabels {app: orders-api}. Cách sửa phù hợp nhất?"
+      }
+    ]
+  },
+  {
+    "id": "container-security",
+    "title": "Bảo mật container & chuỗi cung ứng",
+    "short": "Non-root, quét image, ký image",
+    "summary": "Image chạy root với 200 lỗ hổng: base image tối giản, user không phải root, quét CVE trong CI, ghim digest, SBOM, ký image và chính sách chặn image chưa ký.",
+    "section": "infra",
+    "level": "Middle",
+    "order": 760.9,
+    "controls": [
+      {
+        "key": "level",
+        "label": "Mức làm cứng",
+        "type": "select",
+        "options": [
+          {
+            "value": "none",
+            "label": "Không làm gì (image cũ)"
+          },
+          {
+            "value": "image",
+            "label": "Chỉ image"
+          },
+          {
+            "value": "runtime",
+            "label": "Image + lúc chạy"
+          },
+          {
+            "value": "full",
+            "label": "Đầy đủ + chuỗi cung ứng"
+          }
+        ],
+        "hint": "Các biện pháp được áp dần theo thứ tự"
+      },
+      {
+        "key": "attack",
+        "label": "Kiểu tấn công",
+        "type": "select",
+        "options": [
+          {
+            "value": "rce",
+            "label": "RCE rồi thoát ra node"
+          },
+          {
+            "value": "supply",
+            "label": "Chuỗi cung ứng"
+          },
+          {
+            "value": "secret",
+            "label": "Lộ secret trong layer"
+          }
+        ]
+      }
+    ],
+    "defaults": {
+      "level": "full",
+      "attack": "rce"
+    },
+    "phase": "container",
+    "questions": [
+      {
+        "id": "container.secimg-history-leak",
+        "kind": "predict",
+        "prompt": "Dockerfile dùng ARG NPM_TOKEN và trong CÙNG một lệnh RUN: ghi token vào .npmrc, npm ci, rồi rm .npmrc. Image được đẩy lên registry. Ai có quyền pull image thì lấy được token không?"
+      },
+      {
+        "id": "container.secimg-controls-multi",
+        "kind": "multi",
+        "prompt": "Kẻ tấn công đã chạy được mã tuỳ ý trong tiến trình app (RCE). Biện pháp nào làm khó các bước TIẾP THEO của hắn? Chọn TẤT CẢ."
+      },
+      {
+        "id": "container.secimg-dockerfile-review",
+        "kind": "review",
+        "prompt": "Review Dockerfile cho API Node.js chạy production (đã dùng BuildKit). Mục tiêu: image nhỏ, non-root, không lộ secret, build lặp lại được. Đánh dấu các dòng có lỗi."
+      },
+      {
+        "id": "container.secimg-pipeline-order",
+        "kind": "order",
+        "prompt": "Xếp các bước trong pipeline release để chỉ image đã qua kiểm tra mới chạy được trong cluster."
+      },
+      {
+        "id": "container.secimg-cve-estimate",
+        "kind": "estimate",
+        "prompt": "Công ty có 120 image production. Mỗi tuần trung bình 6% số image có ít nhất một CVE CRITICAL/HIGH mới (đã có bản vá) được công bố. Chính sách: mỗi image dính phải được vá và deploy lại, mất trung bình 1.5 giờ công nếu làm tay. Một năm (52 tuần) tốn khoảng bao nhiêu giờ công?"
+      },
+      {
+        "id": "container.secimg-gate-policy",
+        "kind": "tradeoff",
+        "prompt": "Đội platform muốn bật Trivy chặn build. Lần chạy thử trên 40 repo: 31 repo đỏ, phần lớn do CVE MEDIUM/LOW và CVE chưa có bản vá trong base image. Chính sách nào hợp lý để bắt đầu?"
+      }
+    ]
+  },
+  {
+    "id": "incident-postmortem",
+    "title": "Xử lý sự cố & postmortem",
+    "short": "On-call, mức độ, runbook, blameless",
+    "summary": "Từ lúc cảnh báo kêu tới khi đóng sự cố: phân mức độ, người chỉ huy, giảm thiểu trước khi tìm nguyên nhân, dòng thời gian, postmortem không đổ lỗi và hành động khắc phục.",
+    "section": "infra",
+    "level": "Middle",
+    "order": 760.95,
+    "controls": [
+      {
+        "key": "sev",
+        "label": "Mức độ sự cố",
+        "type": "select",
+        "options": [
+          {
+            "value": "sev1",
+            "label": "SEV1: mọi giao dịch thanh toán"
+          },
+          {
+            "value": "sev2",
+            "label": "SEV2: chỉ thẻ quốc tế"
+          }
+        ]
+      },
+      {
+        "key": "strategy",
+        "label": "Chiến lược",
+        "type": "select",
+        "options": [
+          {
+            "value": "mitigate",
+            "label": "Giảm thiểu trước (rollback)"
+          },
+          {
+            "value": "debug",
+            "label": "Debug trước (tìm nguyên nhân)"
+          }
+        ]
+      }
+    ],
+    "defaults": {
+      "sev": "sev1",
+      "strategy": "mitigate"
+    },
+    "phase": "observability",
+    "questions": [
+      {
+        "id": "observability.incident-good-action-items",
+        "kind": "multi",
+        "prompt": "Chọn TẤT CẢ hành động khắc phục được viết tốt cho postmortem sự cố timeout cổng thanh toán."
+      },
+      {
+        "id": "observability.incident-mitigate-first",
+        "kind": "tradeoff",
+        "prompt": "14:12, lỗi thanh toán 12% đã kéo dài 20 phút. payment-api vừa được deploy lúc 13:45; chưa ai biết vì sao bản mới gây lỗi. Migration DB của bản này tương thích ngược. IC nên quyết định gì?"
+      },
+      {
+        "id": "observability.incident-sev-level",
+        "kind": "debug",
+        "prompt": "Cảnh báo: 12% giao dịch thẻ quốc tế lỗi (chiếm 15% tổng giao dịch). Ví điện tử và thẻ nội địa bình thường. Theo bảng mức trong runbook, nên phân mức thế nào?"
+      },
+      {
+        "id": "observability.incident-roles",
+        "kind": "multi",
+        "prompt": "Chọn TẤT CẢ thực hành đúng trong lúc xử lý một sự cố SEV1."
+      },
+      {
+        "id": "observability.incident-flow-order",
+        "kind": "order",
+        "prompt": "Xếp các bước xử lý sự cố theo đúng thứ tự."
+      },
+      {
+        "id": "observability.incident-review-postmortem",
+        "kind": "review",
+        "prompt": "Review bản nháp postmortem. Đánh dấu các dòng vi phạm nguyên tắc postmortem tốt (không đổ lỗi, đo được, có chủ và hạn)."
+      },
+      {
+        "id": "observability.incident-failed-tx",
+        "kind": "estimate",
+        "prompt": "Giờ trưa có 600 giao dịch thanh toán/phút, 12% lỗi. Đội chọn debug trước và hotfix sau 88 phút thay vì rollback sau 27 phút. Đội làm thêm khoảng bao nhiêu giao dịch lỗi so với rollback?"
+      },
+      {
+        "id": "observability.incident-mttd",
+        "kind": "predict",
+        "prompt": "Lỗi bắt đầu 13:52, vượt ngưỡng 5% lúc 13:54. Rule cảnh báo có `for: 5m` và Alertmanager group_wait 30s; cảnh báo tới on-call lúc 14:02, ack 14:04, rollback xong 14:19. MTTD của sự cố là bao nhiêu?"
+      }
+    ]
+  },
+  {
     "id": "url-shortener",
     "title": "System design: URL shortener",
     "short": "URL shortener",
@@ -10213,6 +12077,263 @@
     ]
   },
   {
+    "id": "video-streaming",
+    "title": "Thiết kế hệ thống video streaming",
+    "short": "Upload, transcode, HLS, CDN",
+    "summary": "Từ file video người dùng tải lên tới phát mượt trên điện thoại: upload theo phần, transcode nhiều độ phân giải, chia segment HLS, CDN và adaptive bitrate.",
+    "section": "design",
+    "level": "Senior",
+    "order": 769.1,
+    "controls": [
+      {
+        "key": "bw",
+        "label": "Băng thông người xem",
+        "type": "select",
+        "options": [
+          {
+            "value": "fast",
+            "label": "Mạng tốt 8 Mbps"
+          },
+          {
+            "value": "slow",
+            "label": "Mạng yếu 1.5 Mbps"
+          },
+          {
+            "value": "drop",
+            "label": "8 Mbps rồi tụt còn 1.2 Mbps"
+          }
+        ]
+      },
+      {
+        "key": "pop",
+        "label": "Độ phổ biến của video",
+        "type": "select",
+        "options": [
+          {
+            "value": "hot",
+            "label": "Video hot (CDN có sẵn)"
+          },
+          {
+            "value": "tail",
+            "label": "Đuôi dài (ít người xem)"
+          }
+        ]
+      },
+      {
+        "key": "mode",
+        "label": "Cách transcode",
+        "type": "select",
+        "options": [
+          {
+            "value": "parallel",
+            "label": "Song song theo đoạn"
+          },
+          {
+            "value": "serial",
+            "label": "Tuần tự cả file"
+          }
+        ]
+      }
+    ],
+    "defaults": {
+      "bw": "fast",
+      "pop": "hot",
+      "mode": "parallel"
+    },
+    "phase": "design",
+    "questions": [
+      {
+        "id": "design.video-upload-through-api",
+        "kind": "debug",
+        "prompt": "Nền tảng video cho phép tải file tới 4 GB. Upload đi qua API: client POST cả file tới Node.js, API stream tiếp sang S3. Giờ cao điểm API timeout hàng loạt, CPU thấp nhưng băng thông card mạng API đầy, người dùng 4G kêu rớt ở 80–90% là phải làm lại từ đầu. Cách sửa đúng gốc là gì?"
+      },
+      {
+        "id": "design.video-segment-length",
+        "kind": "tradeoff",
+        "prompt": "Đội player đề xuất giảm độ dài đoạn HLS từ 6 giây xuống 1 giây \"để đổi chất lượng nhanh hơn\" cho toàn bộ kho video VOD. Hệ quả đáng lo nhất là gì?"
+      },
+      {
+        "id": "design.video-transcode-properties",
+        "kind": "multi",
+        "prompt": "Pipeline transcode chia video thành task (đoạn 6 s, rendition) chạy song song trên hàng trăm worker. Chọn TẤT CẢ yêu cầu cần thiết để hệ thống đúng."
+      },
+      {
+        "id": "design.video-upload-to-play-order",
+        "kind": "order",
+        "prompt": "Xếp các bước từ lúc người dùng bấm \"Tải lên\" tới lúc người khác xem được video."
+      },
+      {
+        "id": "design.video-peak-egress",
+        "kind": "estimate",
+        "prompt": "Nền tảng có 20 triệu lượt xem/ngày, mỗi lượt xem trung bình 4 phút ở bitrate trung bình 2.5 Mbps. Giờ cao điểm lưu lượng gấp 3 lần trung bình. Băng thông phát ra giờ cao điểm khoảng bao nhiêu Gbps?"
+      },
+      {
+        "id": "design.video-abr-review",
+        "kind": "review",
+        "prompt": "Review đoạn code chọn chất lượng của một player tự viết (TypeScript). ladder sắp tăng dần theo kbps. Mục tiêu: khởi động nhanh, ít đứng hình. Đánh dấu các dòng có lỗi."
+      },
+      {
+        "id": "design.video-viral-origin",
+        "kind": "debug",
+        "prompt": "Một video cũ bất ngờ viral: 2 triệu người mở trong 10 phút. Edge CDN báo MISS hàng loạt cho cùng vài đoạn đầu, origin S3 nhận hàng chục nghìn GET/s cho cùng một key và bắt đầu trả 503 SlowDown. Biện pháp đúng nhất?"
+      }
+    ]
+  },
+  {
+    "id": "web-crawler",
+    "title": "Thiết kế web crawler",
+    "short": "Frontier, lịch sự, khử trùng lặp",
+    "summary": "Crawl 1 tỷ trang mỗi tháng: URL frontier theo host, robots.txt và giới hạn tốc độ mỗi domain, khử trùng lặp URL và nội dung, bẫy crawler.",
+    "section": "design",
+    "level": "Senior",
+    "order": 769.2,
+    "controls": [
+      {
+        "key": "polite",
+        "label": "Giới hạn theo host",
+        "type": "select",
+        "options": [
+          {
+            "value": "host",
+            "label": "Có: mỗi host một hàng đợi"
+          },
+          {
+            "value": "none",
+            "label": "Không: một hàng đợi FIFO chung"
+          }
+        ]
+      },
+      {
+        "key": "trap",
+        "label": "Có bẫy crawler (lịch vô hạn)",
+        "type": "toggle",
+        "hint": "Xem ngân sách theo host chặn bẫy"
+      }
+    ],
+    "defaults": {
+      "polite": "host",
+      "trap": false
+    },
+    "phase": "design",
+    "questions": [
+      {
+        "id": "design.crawler-fifo-politeness",
+        "kind": "debug",
+        "prompt": "Crawler 800 worker lấy URL từ một hàng đợi FIFO chung trong Redis. Sau khi nạp sitemap 200 000 URL của một shop, log đầy 429 và shop chặn cả dải IP; trong lúc đó các site khác gần như không được tải. Nguyên nhân gốc?"
+      },
+      {
+        "id": "design.crawler-bloom-properties",
+        "kind": "multi",
+        "prompt": "Crawler dùng Bloom filter 1% dương tính giả để kiểm tra \"URL đã thấy chưa\". Chọn TẤT CẢ phát biểu đúng."
+      },
+      {
+        "id": "design.crawler-bloom-size",
+        "kind": "estimate",
+        "prompt": "Crawler đã thấy 10 tỷ URL khác nhau. Bloom filter tối ưu với tỉ lệ dương tính giả 1% cần khoảng −ln(0.01)/(ln 2)² ≈ 9.6 bit mỗi phần tử. Bloom filter cần khoảng bao nhiêu GB RAM?"
+      },
+      {
+        "id": "design.crawler-normalize-order",
+        "kind": "order",
+        "prompt": "Một link vừa được parser tìm thấy trên trang. Xếp các bước xử lý tới khi nó được tải."
+      },
+      {
+        "id": "design.crawler-scheduler-review",
+        "kind": "review",
+        "prompt": "Review vòng lặp worker của crawler (Go). f.Next() trả host đã tới lượt và lấy host đó ra khỏi heap; f.Release(q, d) đặt q.nextAt = now + d rồi đẩy lại vào heap. Đánh dấu các dòng có lỗi."
+      },
+      {
+        "id": "design.crawler-shard-by-host",
+        "kind": "tradeoff",
+        "prompt": "Mở rộng crawler từ 1 lên 16 node. Nên chia URL cho các node theo cách nào?"
+      }
+    ]
+  },
+  {
+    "id": "metrics-tsdb",
+    "title": "Thiết kế hệ thống metrics",
+    "short": "Time-series, nén, downsampling",
+    "summary": "Thu 10 triệu điểm dữ liệu mỗi giây từ toàn bộ hạ tầng: mô hình time-series, nén delta-of-delta, cardinality, downsampling và truy vấn dashboard nhanh.",
+    "section": "design",
+    "level": "Senior",
+    "order": 769.3,
+    "controls": [
+      {
+        "key": "enc",
+        "label": "Cách lưu điểm",
+        "type": "select",
+        "options": [
+          {
+            "value": "gorilla",
+            "label": "Nén Gorilla (~1.3 B/điểm)"
+          },
+          {
+            "value": "raw",
+            "label": "Không nén (16 B/điểm)"
+          }
+        ]
+      },
+      {
+        "key": "card",
+        "label": "Có nhãn user_id (cardinality cao)",
+        "type": "toggle",
+        "hint": "Xem bùng nổ series"
+      },
+      {
+        "key": "range",
+        "label": "Khoảng truy vấn dashboard",
+        "type": "select",
+        "options": [
+          {
+            "value": "30d",
+            "label": "30 ngày"
+          },
+          {
+            "value": "1h",
+            "label": "1 giờ"
+          }
+        ]
+      }
+    ],
+    "defaults": {
+      "enc": "gorilla",
+      "card": false,
+      "range": "30d"
+    },
+    "phase": "design",
+    "questions": [
+      {
+        "id": "design.tsdb-cardinality-oom",
+        "kind": "debug",
+        "prompt": "Sau một lần deploy, prometheus_tsdb_head_series tăng từ 3 triệu lên 25 triệu trong 6 giờ, ingester OOM, khởi động lại thì OOM tiếp khi phát lại WAL. Diff của lần deploy có dòng: httpRequests.labels(route, status, req.user.id).inc(). Nguyên nhân và cách xử lý đúng?"
+      },
+      {
+        "id": "design.tsdb-compression-facts",
+        "kind": "multi",
+        "prompt": "Về nén Gorilla (delta-of-delta cho timestamp, XOR cho giá trị), chọn TẤT CẢ phát biểu đúng."
+      },
+      {
+        "id": "design.tsdb-ingest-estimate",
+        "kind": "estimate",
+        "prompt": "50 000 host, mỗi host 2 000 series, lấy mẫu mỗi 10 giây. Mỗi điểm sau nén tốn khoảng 1.3 byte. Giữ dữ liệu thô 15 ngày cần khoảng bao nhiêu TB (chưa tính bản sao)?"
+      },
+      {
+        "id": "design.tsdb-write-path-order",
+        "kind": "order",
+        "prompt": "Xếp hành trình của một điểm metric từ lúc được đo tới lúc nằm trong bản rollup 1 giờ."
+      },
+      {
+        "id": "design.tsdb-relabel-review",
+        "kind": "review",
+        "prompt": "Review cấu hình scrape và luật downsample của một team. Mục tiêu: chặn nhãn cardinality cao, dashboard 30 ngày nhanh, cảnh báo không bỏ sót đỉnh. Đánh dấu các dòng có lỗi."
+      },
+      {
+        "id": "design.tsdb-long-range-query",
+        "kind": "tradeoff",
+        "prompt": "Dashboard \"tỉ lệ lỗi 30 ngày\" trên 1 000 series mất 4 giây mỗi lần refresh và làm CPU querier tăng vọt khi cả team mở cùng lúc. Cách cải thiện phù hợp nhất?"
+      }
+    ]
+  },
+  {
     "id": "olap-columnar",
     "title": "OLTP vs OLAP: column store & nén dữ liệu",
     "short": "Column store",
@@ -10531,6 +12652,254 @@
         "id": "async.stream-design-check",
         "kind": "open",
         "prompt": "Thiết kế dashboard giao dịch có sự kiện trễ, duplicate và replay. Cần định nghĩa những gì để số liệu có thể đối soát?"
+      }
+    ]
+  },
+  {
+    "id": "etl-incremental",
+    "title": "Pipeline ETL tăng dần",
+    "short": "Watermark, upsert, backfill",
+    "summary": "Đồng bộ dữ liệu từ OLTP sang kho phân tích mỗi 15 phút: watermark theo updated_at, upsert idempotent, bắt dòng đến muộn và backfill an toàn.",
+    "section": "bigdata",
+    "level": "Middle",
+    "order": 774,
+    "controls": [
+      {
+        "key": "strategy",
+        "label": "Chiến lược",
+        "type": "select",
+        "options": [
+          {
+            "value": "full",
+            "label": "Tải lại toàn bộ mỗi lần"
+          },
+          {
+            "value": "naive",
+            "label": "Watermark ngây thơ + INSERT"
+          },
+          {
+            "value": "overlap",
+            "label": "Watermark + lùi 5 phút + MERGE"
+          }
+        ]
+      },
+      {
+        "key": "late",
+        "label": "Có transaction commit muộn",
+        "type": "toggle",
+        "hint": "Đơn 107 giữ transaction gần 3 phút trước khi commit"
+      }
+    ],
+    "defaults": {
+      "strategy": "overlap",
+      "late": true
+    },
+    "phase": "analytics",
+    "questions": [
+      {
+        "id": "analytics.etl-late-commit",
+        "kind": "predict",
+        "prompt": "Job đồng bộ mỗi 15 phút đọc WHERE updated_at > :wm rồi đặt wm = max(updated_at) vừa đọc. updated_at do trigger gán bằng now(). Lúc 10:12:30 một request mở transaction, INSERT đơn 107, rồi gọi cổng thanh toán và chỉ commit lúc 10:15:20. Đơn 108 commit lúc 10:14:10. Job chạy lúc 10:15:00 và 10:30:00. Đơn 107 sẽ thế nào trong kho?"
+      },
+      {
+        "id": "analytics.etl-retry-duplicates",
+        "kind": "debug",
+        "prompt": "Dashboard doanh thu ngày 28/11 cao hơn số kế toán chốt 3,2%. Log cho thấy hôm đó pod ETL bị OOMKilled 4 lần và được Kubernetes chạy lại. Job INSERT vào bảng kho, commit, rồi mới ghi watermark vào một file JSON trên S3. Nguyên nhân gốc là gì?"
+      },
+      {
+        "id": "analytics.etl-correct-practices",
+        "kind": "multi",
+        "prompt": "Job ETL tăng dần từ PostgreSQL sang kho phân tích mỗi 15 phút, chưa có CDC. Chọn TẤT CẢ cách làm đúng."
+      },
+      {
+        "id": "analytics.etl-run-order",
+        "kind": "order",
+        "prompt": "Xếp các bước của một lần chạy ETL tăng dần (watermark + lùi 5 phút + MERGE) theo đúng thứ tự."
+      },
+      {
+        "id": "analytics.etl-backfill-time",
+        "kind": "estimate",
+        "prompt": "Backfill bảng orders 12 triệu dòng sang kho, chia theo khoảng id 50.000 dòng mỗi lô. Mỗi lô đọc + COPY + MERGE mất khoảng 1,5 giây, nghỉ 0,5 giây giữa các lô để replica không trễ. Backfill mất khoảng bao nhiêu phút?"
+      },
+      {
+        "id": "analytics.etl-review-job",
+        "kind": "review",
+        "prompt": "Review job ETL tăng dần (Go, database/sql). dw.orders có khoá chính id; st là kho trạng thái riêng (Redis). Job chạy mỗi 15 phút và có thể bị kill bất cứ lúc nào. Đánh dấu các dòng có lỗi."
+      },
+      {
+        "id": "analytics.etl-hard-delete-choice",
+        "kind": "tradeoff",
+        "prompt": "Bảng customers (8 triệu dòng) được đồng bộ sang kho bằng watermark + MERGE. Bộ phận pháp chế yêu cầu: khi khách xoá tài khoản (DELETE cứng do luật bảo vệ dữ liệu), bản trong kho phải biến mất trong vòng 24 giờ. Đội không muốn vận hành thêm Kafka. Chọn cách nào?"
+      }
+    ]
+  },
+  {
+    "id": "parquet-data-lake",
+    "title": "Data lake với Parquet",
+    "short": "Partition pruning, small files",
+    "summary": "Lưu sự kiện dạng Parquet trên object storage: row group, min/max statistics, partition theo ngày, vấn đề hàng triệu file nhỏ và compaction.",
+    "section": "bigdata",
+    "level": "Middle",
+    "order": 775,
+    "controls": [
+      {
+        "key": "layout",
+        "label": "Layout",
+        "type": "select",
+        "options": [
+          {
+            "value": "csv",
+            "label": "CSV.gz, không phân vùng"
+          },
+          {
+            "value": "flat",
+            "label": "Parquet, không phân vùng"
+          },
+          {
+            "value": "part",
+            "label": "Parquet, phân vùng theo ngày"
+          }
+        ]
+      },
+      {
+        "key": "small",
+        "label": "Nhiều file nhỏ (ghi từ streaming)",
+        "type": "toggle",
+        "hint": "288.000 file × 40 KB mỗi ngày thay vì 36 file × 256 MB"
+      }
+    ],
+    "defaults": {
+      "layout": "part",
+      "small": false
+    },
+    "phase": "analytics",
+    "questions": [
+      {
+        "id": "analytics.parquet-expr-filter",
+        "kind": "predict",
+        "prompt": "Bảng events trên S3 được phân vùng theo thư mục dt=YYYY-MM-DD/ (90 ngày). Một analyst viết: SELECT count(*) FROM events WHERE date(event_time) = DATE '2026-11-30' AND event_type = 'purchase'. Engine (Athena/Trino) sẽ làm gì với 89 ngày còn lại?"
+      },
+      {
+        "id": "analytics.parquet-small-files-debug",
+        "kind": "debug",
+        "prompt": "Từ khi chuyển từ job ghi theo lô hằng đêm sang Kafka Connect S3 sink (200 task, rotate mỗi 60 giây), câu báo cáo một ngày trên Athena tăng từ 2 giây lên gần 3 phút, dù dung lượng mỗi ngày gần như không đổi (~9–11 GB). Log có lỗi S3 \"SlowDown: Please reduce your request rate\". Nguyên nhân chính?"
+      },
+      {
+        "id": "analytics.parquet-facts",
+        "kind": "multi",
+        "prompt": "Chọn TẤT CẢ phát biểu đúng về Parquet trên object storage."
+      },
+      {
+        "id": "analytics.parquet-read-order",
+        "kind": "order",
+        "prompt": "Câu SELECT country, count(*) FROM events WHERE dt = DATE '2026-11-30' AND event_type = 'purchase' GROUP BY country chạy trên lake Parquet phân vùng theo dt. Xếp các việc engine làm theo đúng thứ tự."
+      },
+      {
+        "id": "analytics.parquet-small-files-requests",
+        "kind": "estimate",
+        "prompt": "Streaming sink có 200 task, mỗi task ghi một file Parquet mỗi 60 giây vào partition của ngày. Một câu truy vấn chỉ một ngày phải, với mỗi file: 1 GET footer và 2 GET column chunk (event_type, country). Câu đó gửi khoảng bao nhiêu GET tới S3 (bỏ qua LIST)?"
+      },
+      {
+        "id": "analytics.parquet-review-stream",
+        "kind": "review",
+        "prompt": "Review job Spark Structured Streaming ghi sự kiện (300 triệu/ngày, 8 triệu người dùng hoạt động mỗi ngày) vào lake, và câu báo cáo hằng ngày đọc lại. Đánh dấu các dòng có lỗi."
+      },
+      {
+        "id": "analytics.parquet-partition-key",
+        "kind": "tradeoff",
+        "prompt": "Bảng logs của API gateway: 2 TB Parquet mỗi ngày, giữ 30 ngày. 90% câu truy vấn lọc theo một khoảng 1–3 giờ trong ngày, nhiều câu lọc thêm theo service (40 giá trị) hoặc request_id. Chọn layout nào?"
+      }
+    ]
+  },
+  {
+    "id": "cohort-retention",
+    "title": "Phân tích cohort & funnel",
+    "short": "Retention, funnel bằng SQL",
+    "summary": "Trả lời câu hỏi của team sản phẩm bằng SQL: retention theo cohort tuần đăng ký, funnel đăng ký → kích hoạt → trả tiền, và các bẫy đếm sai.",
+    "section": "bigdata",
+    "level": "Junior",
+    "order": 776,
+    "controls": [
+      {
+        "key": "mode",
+        "label": "Loại phân tích",
+        "type": "select",
+        "options": [
+          {
+            "value": "retention",
+            "label": "Retention theo cohort tuần"
+          },
+          {
+            "value": "funnel",
+            "label": "Funnel đăng ký → kích hoạt → trả tiền"
+          }
+        ]
+      },
+      {
+        "key": "trap",
+        "label": "Bẫy đang mắc",
+        "type": "select",
+        "options": [
+          {
+            "value": "none",
+            "label": "Không: câu đã viết đúng"
+          },
+          {
+            "value": "events",
+            "label": "Đếm event: COUNT(*) sau JOIN"
+          },
+          {
+            "value": "tz",
+            "label": "Múi giờ: mốc tuần/kỳ theo UTC"
+          },
+          {
+            "value": "guard",
+            "label": "Bỏ điều kiện tuổi cohort / thứ tự bước"
+          }
+        ],
+        "hint": "Bẫy được sửa ở cuối bài để so lại"
+      }
+    ],
+    "defaults": {
+      "mode": "retention",
+      "trap": "none"
+    },
+    "phase": "data",
+    "questions": [
+      {
+        "id": "data.cohort-count-events",
+        "kind": "debug",
+        "prompt": "Dashboard retention báo cohort tuần 02/11 có 3.000 user nhưng W1 = 134%. Câu SQL JOIN cohort với events rồi GROUP BY cohort_week, week_n. Nguyên nhân gần như chắc chắn là gì?"
+      },
+      {
+        "id": "data.cohort-timezone-shift",
+        "kind": "predict",
+        "prompt": "Cột users.created_at là timestamptz. User đăng ký lúc 06:30 sáng thứ Hai 02/11 giờ VN. Job báo cáo chạy trong container có TimeZone = UTC và dùng date_trunc('week', created_at). User này vào cohort nào?"
+      },
+      {
+        "id": "data.cohort-traps-multi",
+        "kind": "multi",
+        "prompt": "Báo cáo chạy thứ Hai 07/12. Chọn TẤT CẢ cách làm đúng khi tính bảng retention W1/W2/W4 theo cohort tuần đăng ký."
+      },
+      {
+        "id": "data.funnel-order-steps",
+        "kind": "order",
+        "prompt": "Viết câu SQL funnel \"đăng ký tháng 11 → kích hoạt trong 7 ngày → trả tiền sau kích hoạt\". Xếp các bước xây câu truy vấn theo thứ tự phụ thuộc."
+      },
+      {
+        "id": "data.funnel-join-rows-estimate",
+        "kind": "estimate",
+        "prompt": "Một câu funnel lỗi viết SELECT COUNT(*) FROM s JOIN events cp ON … (create_project) JOIN events pay ON … (payment). Tháng này có 2.000 user đã trả tiền; trung bình mỗi người có 3 event create_project và 2 event payment_succeeded (gia hạn + mua seat). Bước \"trả tiền\" sẽ báo khoảng bao nhiêu?"
+      },
+      {
+        "id": "data.funnel-review-sql",
+        "kind": "review",
+        "prompt": "Review câu funnel tháng 11 (PostgreSQL, job chạy trong container TimeZone = UTC). Định nghĩa: kích hoạt = create_project trong 7 ngày sau đăng ký; trả tiền = payment sau kích hoạt. Đánh dấu các dòng sai."
+      },
+      {
+        "id": "data.cohort-where-to-run",
+        "kind": "tradeoff",
+        "prompt": "Câu retention cohort quét bảng events 120 triệu hàng, mất 40 giây, chạy trên Postgres chính mỗi khi ai đó mở dashboard Metabase (khoảng 200 lần/ngày). Giờ cao điểm API chậm theo. Phương án hợp lý nhất cho team 4 backend, chưa có data team?"
       }
     ]
   },
@@ -11164,6 +13533,278 @@
     ]
   },
   {
+    "id": "binary-search",
+    "title": "Tìm kiếm nhị phân",
+    "short": "lower_bound, bisect, tìm đáp án",
+    "summary": "Tìm kiếm nhị phân trong việc thật: tìm theo mốc thời gian trong log đã sắp, git bisect tìm commit lỗi, và tìm kiếm trên đáp án để chọn cấu hình.",
+    "section": "dsa",
+    "level": "Fresher",
+    "order": 807,
+    "controls": [
+      {
+        "key": "scenario",
+        "label": "Kịch bản",
+        "type": "select",
+        "options": [
+          {
+            "value": "log",
+            "label": "Log: dòng đầu tiên từ 14:03"
+          },
+          {
+            "value": "bisect",
+            "label": "git bisect: commit làm test hỏng"
+          },
+          {
+            "value": "answer",
+            "label": "Tìm đáp án: số worker tối thiểu"
+          }
+        ]
+      },
+      {
+        "key": "target",
+        "label": "Giá trị cần tìm",
+        "type": "select",
+        "options": [
+          {
+            "value": "mid",
+            "label": "Ở giữa khoảng"
+          },
+          {
+            "value": "low",
+            "label": "Sát đầu khoảng"
+          },
+          {
+            "value": "none",
+            "label": "Không có trong khoảng"
+          }
+        ],
+        "hint": "log: 14:03 / 00:00 / 24:00 · bisect: #612 / #3 / HEAD · worker: 720k / 36k / 1,5 triệu job"
+      },
+      {
+        "key": "bug",
+        "label": "Gài lỗi hay gặp",
+        "type": "toggle",
+        "hint": "log: so bằng (==) · bisect: test flaky · worker: cận trên quá nhỏ"
+      }
+    ],
+    "defaults": {
+      "scenario": "log",
+      "target": "mid",
+      "bug": false
+    },
+    "phase": "dev-tools",
+    "questions": [
+      {
+        "id": "dev-tools.bsearch-bisect-steps",
+        "kind": "estimate",
+        "prompt": "Test đỏ trên main; tag release cách đó 1.000 commit còn xanh. Mỗi lần thử (checkout, build, chạy test) mất khoảng 3 phút. Dùng git bisect, mất khoảng bao nhiêu phút để tìm ra commit thủ phạm?"
+      },
+      {
+        "id": "dev-tools.bsearch-equal-vs-lower",
+        "kind": "debug",
+        "prompt": "Hàm tìm dòng log đầu tiên từ 14:03:00 trong file đã sắp theo thời gian. Mỗi giây có khoảng 16 dòng. Kết quả thường bắt đầu muộn hơn vài dòng, và có lúc trả −1 dù sau 14:03 còn rất nhiều log. Nguyên nhân?"
+      },
+      {
+        "id": "dev-tools.bsearch-review-lower-bound",
+        "kind": "review",
+        "prompt": "Review hàm lower_bound viết tay (TypeScript) dùng để tìm byte offset trong file log 3 GB và vị trí trong mảng. Hợp đồng: trả về i nhỏ nhất trong [lo, hi) mà ok(i) đúng, không có thì trả về hi. Đánh dấu các dòng lỗi."
+      },
+      {
+        "id": "dev-tools.bsearch-when-applies",
+        "kind": "multi",
+        "prompt": "Chọn TẤT CẢ bài toán giải đúng được bằng tìm kiếm nhị phân (chia đôi theo một câu hỏi đúng/sai)."
+      },
+      {
+        "id": "dev-tools.bsearch-not-found",
+        "kind": "predict",
+        "prompt": "Go: i := sort.Search(len(lines), func(k int) bool { return !lines[k].At.Before(from) }), rồi đọc ngay lines[i].Msg. File log hôm nay kết thúc lúc 23:58, còn from là 00:00 ngày mai. Chuyện gì xảy ra?"
+      },
+      {
+        "id": "dev-tools.bsearch-bisect-order",
+        "kind": "order",
+        "prompt": "Xếp các bước dùng git bisect để tìm và xác nhận commit làm TestCheckoutTotal hỏng."
+      }
+    ]
+  },
+  {
+    "id": "topo-sort",
+    "title": "Sắp xếp topo & phụ thuộc",
+    "short": "DAG, Kahn, phát hiện vòng",
+    "summary": "Chạy job, migration, build theo đúng thứ tự phụ thuộc: đồ thị có hướng, thuật toán Kahn, chạy song song theo tầng và phát hiện vòng lặp.",
+    "section": "dsa",
+    "level": "Junior",
+    "order": 808,
+    "controls": [
+      {
+        "key": "graph",
+        "label": "Đồ thị",
+        "type": "select",
+        "options": [
+          {
+            "value": "etl",
+            "label": "ETL mỗi đêm (không vòng)"
+          },
+          {
+            "value": "boot",
+            "label": "Khởi động service"
+          },
+          {
+            "value": "cycle",
+            "label": "ETL có vòng (PR lỗi)"
+          }
+        ]
+      },
+      {
+        "key": "workers",
+        "label": "Số worker song song",
+        "type": "range",
+        "min": 1,
+        "max": 3,
+        "hint": "1 worker = chạy tuần tự"
+      },
+      {
+        "key": "fail",
+        "label": "Một job bị lỗi",
+        "type": "toggle",
+        "hint": "join_orders (ETL) hoặc db_pool (khởi động)"
+      }
+    ],
+    "defaults": {
+      "graph": "etl",
+      "workers": 2,
+      "fail": false
+    },
+    "phase": "craft",
+    "questions": [
+      {
+        "id": "craft.topo-kahn-next",
+        "kind": "predict",
+        "prompt": "DAG gồm: build → test, build → lint, test → deploy, lint → deploy. Kahn đã lấy build ra và giảm in-degree. Hàng đợi lúc này chứa gì, và deploy có in-degree bao nhiêu?"
+      },
+      {
+        "id": "craft.topo-silent-cycle",
+        "kind": "debug",
+        "prompt": "Bộ lập lịch tự viết chạy DAG mỗi đêm và báo \"DAG success\". Sáng ra không ai nhận email báo cáo; log không có dòng nào của join_orders, daily_revenue, report_email. Tuần trước có PR thêm phụ thuộc join_orders → cần daily_revenue. Nguyên nhân gốc là gì?"
+      },
+      {
+        "id": "craft.topo-valid-orders",
+        "kind": "multi",
+        "prompt": "Service khởi động với phụ thuộc: config → db, config → redis, db → migrate, migrate → http, redis → http. Chọn TẤT CẢ thứ tự chạy tuần tự hợp lệ."
+      },
+      {
+        "id": "craft.topo-kahn-steps",
+        "kind": "order",
+        "prompt": "Xếp các bước của thuật toán Kahn (có phát hiện vòng) theo đúng thứ tự."
+      },
+      {
+        "id": "craft.topo-critical-path",
+        "kind": "estimate",
+        "prompt": "Pipeline dữ liệu: extract_a (10 phút) và extract_b (15 phút) không phụ thuộc gì; transform (20 phút) cần cả hai; load_dw (5 phút) và train_model (25 phút) đều chỉ cần transform. Có đủ worker để mọi job sẵn sàng chạy ngay. Cả pipeline xong sau bao nhiêu phút?"
+      },
+      {
+        "id": "craft.topo-review-scheduler",
+        "kind": "review",
+        "prompt": "Review bộ chạy job theo phụ thuộc (Node). deps[job] là danh sách job phải xong trước job. Đánh dấu các dòng có lỗi."
+      },
+      {
+        "id": "craft.topo-compose-depends-on",
+        "kind": "tradeoff",
+        "prompt": "docker-compose.yml có api depends_on: [postgres]. Thỉnh thoảng lúc `docker compose up`, api chết với \"connection refused 5432\" ngay khi khởi động, chạy lại thì được. Cách sửa phù hợp nhất?"
+      }
+    ]
+  },
+  {
+    "id": "merkle-tree",
+    "title": "Merkle tree & đồng bộ dữ liệu",
+    "short": "So khác biệt bằng hash",
+    "summary": "Hai bản sao lệch nhau vài dòng trong hàng triệu dòng: so hash từng tầng để tìm đúng chỗ khác, dùng trong anti-entropy, Git và đối soát dữ liệu.",
+    "section": "dsa",
+    "level": "Middle",
+    "order": 809,
+    "controls": [
+      {
+        "key": "diff",
+        "label": "Dòng lệch",
+        "type": "select",
+        "options": [
+          {
+            "value": "one",
+            "label": "1 dòng"
+          },
+          {
+            "value": "cluster",
+            "label": "5 dòng dồn một chỗ"
+          },
+          {
+            "value": "scattered",
+            "label": "5 dòng rải rác"
+          },
+          {
+            "value": "many",
+            "label": "200 dòng rải khắp"
+          }
+        ]
+      },
+      {
+        "key": "depth",
+        "label": "Độ sâu cây (số bucket)",
+        "type": "select",
+        "options": [
+          {
+            "value": "3",
+            "label": "3 tầng: 8 bucket × 125.000 dòng"
+          },
+          {
+            "value": "4",
+            "label": "4 tầng: 16 bucket × 62.500 dòng"
+          }
+        ]
+      }
+    ],
+    "defaults": {
+      "diff": "one",
+      "depth": "4"
+    },
+    "phase": "runtime-deep",
+    "questions": [
+      {
+        "id": "runtime-deep.merkle-hash-count",
+        "kind": "predict",
+        "prompt": "Cây Merkle 16 lá (độ sâu 4) trên hai bản sao, đúng 1 dòng lệch. Đi từ root xuống, mỗi tầng hỏi hai con của mọi nút đang khác. Tính cả root, A phải nhận bao nhiêu hash từ B?"
+      },
+      {
+        "id": "runtime-deep.merkle-all-buckets-differ",
+        "kind": "debug",
+        "prompt": "Sau migration orders từ PostgreSQL cụm cũ sang cụm mới, job đối soát báo 1024/1024 bucket đều lệch. Lấy ngẫu nhiên 20 dòng so bằng mắt thì giống hệt. Câu SQL hai bên: md5(string_agg(id || '|' || status || '|' || created_at, ',' ORDER BY id)). Nguyên nhân khả dĩ nhất?"
+      },
+      {
+        "id": "runtime-deep.merkle-false-diff-causes",
+        "kind": "multi",
+        "prompt": "Dữ liệu hai bên thực sự giống nhau. Điều nào có thể làm hash bucket hai bên KHÁC nhau (báo lệch giả)?"
+      },
+      {
+        "id": "runtime-deep.merkle-repair-order",
+        "kind": "order",
+        "prompt": "Xếp các bước một lần đối soát bằng Merkle tree giữa hai DB đang chạy production."
+      },
+      {
+        "id": "runtime-deep.merkle-bandwidth",
+        "kind": "estimate",
+        "prompt": "Bảng 1.000.000 dòng, chia 1.024 bucket bằng nhau (cây độ sâu 10), hash 16 B, hash một dòng (id + md5) 24 B. Có đúng 1 dòng lệch. Ước lượng tổng số byte qua mạng để tìm ra dòng đó (hash cây + hash dòng của bucket lệch), bỏ qua overhead giao thức."
+      },
+      {
+        "id": "runtime-deep.merkle-review-sql",
+        "kind": "review",
+        "prompt": "Câu SQL tính hash lá chạy trên cả DB nguồn và DB đích (PostgreSQL) để đối soát bảng payments. Đánh dấu các dòng làm kết quả sai (báo lệch giả hoặc bỏ sót lệch thật)."
+      },
+      {
+        "id": "runtime-deep.merkle-when-not",
+        "kind": "tradeoff",
+        "prompt": "Một job ETL lỗi đã ghi sai cột currency cho khoảng 40% dòng trong bảng 5 triệu dòng ở DB đích, rải đều theo id. Bạn cần đưa đích khớp lại với nguồn. Cách nào hợp lý nhất?"
+      }
+    ]
+  },
+  {
     "id": "git-basics",
     "title": "Git: commit, branch, merge & rebase",
     "short": "Git",
@@ -11754,6 +14395,253 @@
         "id": "design.mono-where-to-split-open",
         "kind": "open",
         "prompt": "Phỏng vấn senior: \"Bạn được giao tách một monolith 6 năm tuổi dùng chung một database. Bạn quyết định có tách hay không, tách theo đường nào, cái gì trước, và làm thế nào để không có đêm cutover?\""
+      }
+    ]
+  },
+  {
+    "id": "config-secrets",
+    "title": "Cấu hình & secret",
+    "short": "Env, vault, xoay vòng khoá",
+    "summary": "Một code chạy nhiều môi trường: cấu hình qua biến môi trường, kiểm tra khi khởi động, quản lý secret và xoay vòng khoá không downtime.",
+    "section": "eng",
+    "level": "Junior",
+    "order": 857,
+    "controls": [
+      {
+        "key": "env",
+        "label": "Môi trường",
+        "type": "select",
+        "options": [
+          {
+            "value": "dev",
+            "label": "dev (laptop, docker compose)"
+          },
+          {
+            "value": "staging",
+            "label": "staging (K8s)"
+          },
+          {
+            "value": "prod",
+            "label": "prod (K8s, tiền thật)"
+          }
+        ]
+      },
+      {
+        "key": "scenario",
+        "label": "Kịch bản",
+        "type": "select",
+        "options": [
+          {
+            "value": "boot",
+            "label": "Khởi động bình thường"
+          },
+          {
+            "value": "missing",
+            "label": "Thiếu biến DATABASE_URL"
+          },
+          {
+            "value": "leak",
+            "label": "Secret lỡ commit vào Git"
+          },
+          {
+            "value": "rotate",
+            "label": "Xoay mật khẩu DB không downtime"
+          }
+        ]
+      }
+    ],
+    "defaults": {
+      "env": "prod",
+      "scenario": "boot"
+    },
+    "phase": "docker",
+    "questions": [
+      {
+        "id": "docker.config-precedence",
+        "kind": "predict",
+        "prompt": "App nạp cấu hình theo thứ tự mặc định < file < env < flag. Mặc định LOG_LEVEL=info, config/prod.yaml đặt LOG_LEVEL=warn, Deployment đặt env LOG_LEVEL=debug, lệnh khởi động không có flag log. Sau đó ai đó xoá dòng LOG_LEVEL trong prod.yaml và deploy lại. LOG_LEVEL hiệu lực là gì?"
+      },
+      {
+        "id": "docker.config-base64",
+        "kind": "debug",
+        "prompt": "Đồng nghiệp commit file k8s/secret.yaml vào repo và nói \"không sao, giá trị đã được mã hoá\". Nhận định nào đúng?"
+      },
+      {
+        "id": "docker.config-failfast",
+        "kind": "tradeoff",
+        "prompt": "Bản phát hành mới cần thêm biến PAYMENT_WEBHOOK_SECRET. Nếu thiếu biến này trên prod, app nên làm gì lúc khởi động?"
+      },
+      {
+        "id": "docker.config-leak-steps",
+        "kind": "order",
+        "prompt": "Khoá Stripe live vừa bị push lên GitHub trong file .env. Xếp các việc theo đúng thứ tự để vừa chặn rủi ro vừa không làm hỏng thanh toán."
+      },
+      {
+        "id": "docker.config-review-loader",
+        "kind": "review",
+        "prompt": "Review hàm nạp cấu hình (Go). Đánh dấu các dòng có lỗi."
+      },
+      {
+        "id": "docker.config-rotation-multi",
+        "kind": "multi",
+        "prompt": "Xoay mật khẩu Postgres cho orders-api (3 pod, mỗi pod một pool 10 kết nối) mà không có request nào lỗi. Chọn TẤT CẢ việc cần làm."
+      },
+      {
+        "id": "docker.config-rotation-window",
+        "kind": "estimate",
+        "prompt": "Khi roll khoá API, bạn chọn thời gian khoá cũ còn hiệu lực. Giả định: External Secrets đồng bộ mỗi 60 phút (không ép đồng bộ), rollout 10 pod với maxSurge 1, mỗi pod mất 90 giây tới Ready, cộng 15 phút dự phòng để kiểm tra. Khoá cũ cần sống tối thiểu khoảng bao nhiêu phút?"
+      }
+    ]
+  },
+  {
+    "id": "contract-testing",
+    "title": "Contract testing giữa service",
+    "short": "Consumer-driven, Pact, schema",
+    "summary": "Đổi một field làm vỡ service khác: kiểm thử hợp đồng do consumer định nghĩa, chạy trong CI của provider, và quy tắc đổi API tương thích ngược.",
+    "section": "eng",
+    "level": "Middle",
+    "order": 858,
+    "controls": [
+      {
+        "key": "change",
+        "label": "Thay đổi ở provider",
+        "type": "select",
+        "options": [
+          {
+            "value": "type",
+            "label": "Đổi kiểu total: số → object"
+          },
+          {
+            "value": "rename",
+            "label": "Đổi tên customer_id → customerId"
+          },
+          {
+            "value": "add",
+            "label": "Thêm field currency"
+          }
+        ]
+      },
+      {
+        "key": "contract",
+        "label": "Có contract test (Pact)",
+        "type": "toggle",
+        "hint": "Consumer publish pact, CI của provider verify và chạy can-i-deploy"
+      }
+    ],
+    "defaults": {
+      "change": "type",
+      "contract": true
+    },
+    "phase": "api-advanced",
+    "questions": [
+      {
+        "id": "api-advanced.contract-green-but-broken",
+        "kind": "predict",
+        "prompt": "order-service đổi \"total\": 249000 thành \"total\": {\"amount\": 249000, \"currency\": \"VND\"}. 312 unit test và 41 integration test (Postgres thật qua Testcontainers) của order-service đều xanh. billing-service có test cho OrderClient, dùng server giả trả file fixtures/order.json chép từ staging năm 2023. Không có contract test. Deploy order-service xong thì sao?"
+      },
+      {
+        "id": "api-advanced.contract-breaking-changes",
+        "kind": "multi",
+        "prompt": "Consumer là tolerant reader (bỏ qua field lạ, chỉ đọc field mình cần). Chọn TẤT CẢ thay đổi ở response JSON của provider vẫn có thể làm vỡ consumer đang chạy."
+      },
+      {
+        "id": "api-advanced.contract-cdc-flow",
+        "kind": "order",
+        "prompt": "Xếp luồng consumer-driven contract với Pact, từ lúc consumer viết test tới lúc provider được deploy."
+      },
+      {
+        "id": "api-advanced.contract-review-pipeline",
+        "kind": "review",
+        "prompt": "Pipeline của order-service (provider) và pact test của billing (consumer). Mobile app có nhiều phiên bản cùng chạy trên điện thoại người dùng. Đánh dấu các dòng sai."
+      },
+      {
+        "id": "api-advanced.contract-mobile-sunset",
+        "kind": "estimate",
+        "prompt": "Đội đang ở giai đoạn migrate: mobile 4.8 đọc field mới total_money, 4.7.2 vẫn đọc total cũ. Sau khi đặt min supported version = 4.8.0, tỉ lệ phiên dùng 4.7.2 giảm một nửa mỗi tuần, bắt đầu từ 31%. Đội chỉ xoá field total (bước contract) khi 4.7.2 dưới 0,5%. Cần khoảng bao nhiêu tuần?"
+      },
+      {
+        "id": "api-advanced.contract-early-removal",
+        "kind": "debug",
+        "prompt": "Expand đã deploy (response có cả total và total_money). billing đã chuyển sang total_money. Dev mở PR xoá total cũ, CI báo đỏ ở bước verify. Nên làm gì?"
+      },
+      {
+        "id": "api-advanced.contract-public-api",
+        "kind": "tradeoff",
+        "prompt": "API thanh toán public có khoảng 300 đối tác tích hợp, đội không biết họ dùng ngôn ngữ gì hay đọc field nào. Cách nào phù hợp nhất để tránh vô tình đổi phá vỡ?"
+      }
+    ]
+  },
+  {
+    "id": "refactoring-legacy",
+    "title": "Refactor code cũ an toàn",
+    "short": "Characterization test, bước nhỏ",
+    "summary": "Sửa một hàm 800 dòng không ai dám đụng: viết test chụp hành vi hiện tại, tách từng bước nhỏ, seam để thay phụ thuộc, và strangler cho module lớn.",
+    "section": "eng",
+    "level": "Middle",
+    "order": 859,
+    "controls": [
+      {
+        "key": "approach",
+        "label": "Cách làm",
+        "type": "select",
+        "options": [
+          {
+            "value": "refactor",
+            "label": "Refactor có test (golden master)"
+          },
+          {
+            "value": "rewrite",
+            "label": "Viết lại từ đầu"
+          }
+        ]
+      },
+      {
+        "key": "shadow",
+        "label": "So sánh song song trên production",
+        "type": "toggle",
+        "hint": "Chạy cũ và mới cùng lúc, trả kết quả cũ, log khác biệt"
+      }
+    ],
+    "defaults": {
+      "approach": "refactor",
+      "shadow": true
+    },
+    "phase": "middle-ops",
+    "questions": [
+      {
+        "id": "middle-ops.refactor-rewrite-from-spec",
+        "kind": "predict",
+        "prompt": "Đội viết lại hàm tính hoá đơn 800 dòng (không test) theo wiki spec 2019. Bản mới có 120 unit test xanh, QA kiểm tay 50 đơn trên staging. Không chạy so sánh với bản cũ. Sau khi chuyển 100% sang bản mới, điều gì dễ xảy ra nhất?"
+      },
+      {
+        "id": "middle-ops.refactor-characterization-traits",
+        "kind": "multi",
+        "prompt": "Chọn TẤT CẢ điều đúng về characterization test (golden master) cho một hàm legacy không có test."
+      },
+      {
+        "id": "middle-ops.refactor-safe-sequence",
+        "kind": "order",
+        "prompt": "Cần thêm chiết khấu bậc thang vào hàm calculateInvoice 800 dòng không test. Xếp các bước theo trình tự an toàn."
+      },
+      {
+        "id": "middle-ops.refactor-review-golden",
+        "kind": "review",
+        "prompt": "Golden master test cho hàm tính hoá đơn (Go). Đánh dấu các dòng làm test này không đáng tin hoặc gây hại."
+      },
+      {
+        "id": "middle-ops.refactor-shadow-days",
+        "kind": "estimate",
+        "prompt": "Hệ thống tính 170.000 hoá đơn mỗi ngày. Đơn có dòng hoàn trả chiếm 0,04%. Đội muốn shadow compare thấy ít nhất 1.000 đơn hoàn trả khớp hoàn toàn giữa bản cũ và mới trước khi chuyển. Cần chạy shadow khoảng bao nhiêu ngày?"
+      },
+      {
+        "id": "middle-ops.refactor-flaky-golden",
+        "kind": "debug",
+        "prompt": "Golden master 5.000 đơn đỏ ngẫu nhiên khoảng 3/10 lần chạy, dù không ai sửa code. Các ca đỏ đều là đơn bằng USD và JPY, lệch vài chục đồng, mỗi lần một khác. Nguyên nhân khả dĩ nhất?"
+      },
+      {
+        "id": "middle-ops.refactor-found-bug",
+        "kind": "tradeoff",
+        "prompt": "Đang tách khối giảm giá thành bảng luật, bạn thấy VIP và coupon được cộng dồn, trái với spec (\"lấy mức cao hơn\"). 0,4% đơn bị ảnh hưởng. Golden đang xanh. Làm gì?"
       }
     ]
   },
