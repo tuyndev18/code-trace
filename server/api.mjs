@@ -43,6 +43,7 @@ apiRouter.put('/progress/:lessonId', requireUser, (req, res) => {
 });
 
 apiRouter.delete('/progress/:lessonId', requireUser, (req, res) => {
+  if (!LESSON_ID.test(req.params.lessonId)) return res.status(400).json({ error: 'invalid lessonId' });
   db.prepare('DELETE FROM progress WHERE user_id = ? AND lesson_id = ?').run(req.user.id, req.params.lessonId);
   res.status(204).end();
 });
@@ -57,6 +58,8 @@ apiRouter.put('/last-lesson', requireUser, (req, res) => {
 
 // Gộp tiến độ đang lưu trong trình duyệt (học trước khi đăng nhập) vào tài khoản
 apiRouter.post('/progress/sync', requireUser, (req, res) => {
+  // Tối đa 2000 mục; mục không hợp lệ bị bỏ qua (dữ liệu cũ trong trình duyệt), sai kiểu → 400
+  if (req.body?.done !== undefined && (!Array.isArray(req.body.done) || req.body.done.length > 2000)) return res.status(400).json({ error: 'done must be an array of at most 2000 lesson ids' });
   const done = Array.isArray(req.body?.done) ? req.body.done.filter((x) => typeof x === 'string' && LESSON_ID.test(x)).slice(0, 1000) : [];
   const last = typeof req.body?.lastLesson === 'string' && LESSON_ID.test(req.body.lastLesson) ? req.body.lastLesson : null;
   tx(() => {

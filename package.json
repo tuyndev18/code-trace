@@ -29,6 +29,7 @@
     "test:arcade": "node scripts/test-arcade.mjs",
     "test:analysis": "node scripts/test-analysis.mjs",
     "test:analysis:ui": "node scripts/test-analysis-ui.mjs",
+    "test:overlays:ui": "node scripts/test-ui-clipping.mjs",
     "test:learning": "node scripts/test-learning.mjs",
     "test:workshop": "node scripts/test-workshop.mjs",
     "test:workspace:ui": "node scripts/test-workspace-ui.mjs",

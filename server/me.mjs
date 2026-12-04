@@ -2,7 +2,10 @@
 // mục tiêu, thời gian học, thiết bị đăng nhập, xuất/xoá dữ liệu.
 import { Router } from 'express';
 import { db, tx } from './db.mjs';
-import { requireUser } from './auth.mjs';
+import { requireUser, clearSessionCookies } from './auth.mjs';
+import { securityLog } from './seclog.mjs';
+import { config } from './config.mjs';
+import { PROVIDERS, isPlainObject, param } from './validate.mjs';
 import { exportIncidentRuns } from './incidents.mjs';
 import { exportWorkshopRuns } from './workshop-feature.mjs';
 import { exportLearning } from './learning.mjs';
@@ -11,6 +14,12 @@ export const meRouter = Router();
 meRouter.use(requireUser);
 
 const LESSON_ID = /^[a-z0-9-]{1,64}$/;
+const lessonParam = param('lessonId', LESSON_ID, 'invalid lessonId');
+// Body của request ghi phải là object JSON (không nhận mảng/chuỗi)
+meRouter.use((req, res, next) => {
+  if (['PUT', 'POST'].includes(req.method) && req.body !== undefined && !isPlainObject(req.body)) return res.status(400).json({ error: 'body must be a JSON object' });
+  next();
+});
 const DAY = /^\d{4}-\d{2}-\d{2}$/;
 const NOTE_MAX = 20_000;
 const ANSWER_MAX = 5_000;
@@ -128,12 +137,11 @@ meRouter.get('/summary', (req, res) => {
 meRouter.get('/bookmarks', (req, res) => {
   res.json(db.prepare('SELECT lesson_id AS lessonId FROM bookmarks WHERE user_id = ?').all(req.user.id).map((r) => r.lessonId));
 });
-meRouter.put('/bookmarks/:lessonId', (req, res) => {
-  if (!LESSON_ID.test(req.params.lessonId)) return res.status(400).json({ error: 'invalid lessonId' });
+meRouter.put('/bookmarks/:lessonId', lessonParam, (req, res) => {
   db.prepare('INSERT INTO bookmarks (user_id, lesson_id) VALUES (?, ?) ON CONFLICT DO NOTHING').run(req.user.id, req.params.lessonId);
   res.status(204).end();
 });
-meRouter.delete('/bookmarks/:lessonId', (req, res) => {
+meRouter.delete('/bookmarks/:lessonId', lessonParam, (req, res) => {
   db.prepare('DELETE FROM bookmarks WHERE user_id = ? AND lesson_id = ?').run(req.user.id, req.params.lessonId);
   res.status(204).end();
 });
@@ -143,7 +151,7 @@ meRouter.delete('/bookmarks/:lessonId', (req, res) => {
 meRouter.get('/notes', (req, res) => {
   res.json(db.prepare('SELECT lesson_id AS lessonId, body, updated_at AS updatedAt FROM notes WHERE user_id = ? ORDER BY updated_at DESC').all(req.user.id));
 });
-meRouter.get('/notes/:lessonId', (req, res) => {
+meRouter.get('/notes/:lessonId', lessonParam, (req, res) => {
   const row = db.prepare('SELECT body, updated_at AS updatedAt FROM notes WHERE user_id = ? AND lesson_id = ?').get(req.user.id, req.params.lessonId);
   res.json(row ?? { body: '', updatedAt: null });
 });
@@ -178,7 +186,7 @@ meRouter.put('/practice/:id', (req, res) => {
   if (
     !m ||
     ![0, 1, 2].includes(result) ||
-    (score !== null && !(typeof score === 'number' && score >= 0 && score <= 1)) ||
+    (score !== null && !(typeof score === 'number' && Number.isFinite(score) && score >= 0 && score <= 1)) ||
     (choice !== null && !(Number.isInteger(choice) && choice >= 0 && choice <= 9)) ||
     (answer !== null && typeof answer !== 'string')
   ) {
@@ -244,9 +252,10 @@ meRouter.get('/sessions', (req, res) => {
   const rows = db
     .prepare(
       `SELECT token_hash, created_at AS createdAt, COALESCE(last_seen_at, created_at) AS lastSeenAt, user_agent AS userAgent
-         FROM sessions WHERE user_id = ? AND expires_at > datetime('now') ORDER BY lastSeenAt DESC`,
+         FROM sessions WHERE user_id = ? AND expires_at > datetime('now')
+          AND COALESCE(last_seen_at, created_at) > datetime('now', ?) ORDER BY lastSeenAt DESC`,
     )
-    .all(req.user.id);
+    .all(req.user.id, `-${config.session.idleDays} days`);
   res.json(rows.map(({ token_hash, ...r }) => ({ id: token_hash.slice(0, 16), current: token_hash === req.sessionHash, ...r })));
 });
 // Đăng xuất mọi thiết bị khác (giữ phiên hiện tại)
@@ -264,6 +273,7 @@ meRouter.delete('/sessions/:id', (req, res) => {
 // ---- Cách đăng nhập đã liên kết ----
 // Gỡ một cách đăng nhập; phải còn ít nhất một cách để không bị khoá ngoài tài khoản
 meRouter.delete('/identities/:provider', (req, res) => {
+  if (!PROVIDERS.includes(req.params.provider)) return res.status(400).json({ error: 'invalid provider' });
   const n = db.prepare('SELECT COUNT(*) AS n FROM identities WHERE user_id = ?').get(req.user.id).n;
   if (n <= 1) return res.status(409).json({ error: 'cannot remove the last sign-in method' });
   db.prepare('DELETE FROM identities WHERE user_id = ? AND provider = ?').run(req.user.id, req.params.provider);
@@ -297,8 +307,9 @@ meRouter.get('/export', async (req, res) => {
 
 // Xoá tài khoản: mọi bảng con xoá theo nhờ ON DELETE CASCADE (gồm cả phiên đăng nhập)
 meRouter.delete('/account', (req, res) => {
-  if (req.body?.confirm !== req.user.login) return res.status(400).json({ error: 'confirm must equal your login' });
+  if (typeof req.body?.confirm !== 'string' || req.body.confirm !== req.user.login) return res.status(400).json({ error: 'confirm must equal your login' });
   tx(() => db.prepare('DELETE FROM users WHERE id = ?').run(req.user.id));
-  res.append('Set-Cookie', 'ct_session=; Path=/; HttpOnly; SameSite=Lax; Max-Age=0');
+  securityLog('account_deleted', req);
+  clearSessionCookies(res);
   res.status(204).end();
 });

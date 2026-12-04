@@ -9,7 +9,7 @@ import { DatabaseSync } from 'node:sqlite';
 
 const directory=fs.mkdtempSync(path.join(os.tmpdir(),'ct-workshop-api-')),dbPath=path.join(directory,'test.db');
 const port=Number(process.env.WORKSHOP_TEST_PORT??8837),base=`http://127.0.0.1:${port}`;
-const server=spawn(process.execPath,['server/index.mjs'],{env:{...process.env,PORT:String(port),DATABASE_PATH:dbPath,APP_URL:base,SERVE_STATIC:'false',AUTO_BUILD:'false',GITHUB_CLIENT_ID:'test',GITHUB_CLIENT_SECRET:'test',COOKIE_SECURE:'false'},stdio:['ignore','pipe','pipe']});
+const server=spawn(process.execPath,['server/index.mjs'],{env:{...process.env,PORT:String(port),DATABASE_PATH:dbPath,APP_URL:base,SERVE_STATIC:'false',AUTO_BUILD:'false',RATE_LIMIT_SCALE:'20',GITHUB_CLIENT_ID:'test',GITHUB_CLIENT_SECRET:'test',COOKIE_SECURE:'false'},stdio:['ignore','pipe','pipe']});
 let logs='',db;server.stdout.on('data',(d)=>logs+=d);server.stderr.on('data',(d)=>logs+=d);
 try{
   let ready=false;for(let i=0;i<100;i++){try{if((await fetch(base+'/api/health')).ok){ready=true;break;}}catch{}await new Promise((resolve)=>setTimeout(resolve,100));}assert.ok(ready,logs);

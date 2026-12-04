@@ -377,5 +377,6 @@ export function tx(fn) {
 /** Dọn phiên hết hạn và state OAuth cũ. */
 export function cleanup() {
   db.prepare("DELETE FROM sessions WHERE expires_at < datetime('now')").run();
+  db.prepare("DELETE FROM sessions WHERE COALESCE(last_seen_at, created_at) < datetime('now', ?)").run(`-${config.session.idleDays} days`);
   db.prepare("DELETE FROM oauth_states WHERE created_at < datetime('now', '-10 minutes')").run();
 }

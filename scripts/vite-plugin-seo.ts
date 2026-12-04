@@ -53,9 +53,12 @@ export function seo(): Plugin {
       const { createServer } = await import('vite');
       const server = await createServer({
         root,
+        // Không gộp vite.config.ts: mergeConfig bỏ qua giá trị null nên watch: null sẽ mất
+        configFile: false,
         logLevel: 'error',
         appType: 'custom',
-        server: { middlewareMode: true, hmr: false },
+        // watch: null: chỉ render một lần, không cần theo dõi file (và không dò thư mục cha khi chạy dưới Node --permission)
+        server: { middlewareMode: true, hmr: false, watch: null, fs: { allow: [root] } },
         optimizeDeps: { noDiscovery: true, include: [] },
       });
       let pages: PageMeta[];

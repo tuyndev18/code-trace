@@ -2,6 +2,7 @@ import { useEffect, useRef, useState } from 'react';
 import './account.css';
 import { loginUrl, logout, PROVIDER_LABEL, useAuth, type Provider, type Providers } from './auth';
 import { useDueCount } from './me';
+import { useScrollLock } from './useScrollLock';
 
 export const GitHubMark = () => (
   <svg width="16" height="16" viewBox="0 0 16 16" fill="currentColor" aria-hidden>
@@ -42,6 +43,7 @@ export function AccountButton() {
   const [open, setOpen] = useState(false);
   const ref = useRef<HTMLDivElement>(null);
   const trigger = useRef<HTMLButtonElement>(null);
+  useScrollLock(open && auth.status !== 'loading', ref);
   useEffect(() => {
     if (!open) return;
     const on = (e: MouseEvent) => !ref.current?.contains(e.target as Node) && setOpen(false);

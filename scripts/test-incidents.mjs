@@ -10,7 +10,7 @@ import { challengeById, approachesFor, simulate } from '../src/challenges/model.
 
 const directory = fs.mkdtempSync(path.join(os.tmpdir(),'ct-incidents-api-')), dbPath=path.join(directory,'test.db');
 const base='http://127.0.0.1:8819';
-const server=spawn(process.execPath,['server/index.mjs'],{env:{...process.env,PORT:'8819',DATABASE_PATH:dbPath,APP_URL:base,SERVE_STATIC:'false',AUTO_BUILD:'false',GITHUB_CLIENT_ID:'test',GITHUB_CLIENT_SECRET:'test',COOKIE_SECURE:'false'},stdio:['ignore','pipe','pipe']});
+const server=spawn(process.execPath,['server/index.mjs'],{env:{...process.env,PORT:'8819',DATABASE_PATH:dbPath,APP_URL:base,SERVE_STATIC:'false',AUTO_BUILD:'false',RATE_LIMIT_SCALE:'20',GITHUB_CLIENT_ID:'test',GITHUB_CLIENT_SECRET:'test',COOKIE_SECURE:'false'},stdio:['ignore','pipe','pipe']});
 let logs=''; server.stdout.on('data',d=>logs+=d);server.stderr.on('data',d=>logs+=d);
 let db;
 try {
