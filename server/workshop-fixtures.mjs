@@ -25,9 +25,17 @@ function ordersFixture(count) {
   return db;
 }
 
+// Giới hạn SQLite cho truy vấn của người học (đặt sau khi seed fixture): chuỗi/blob, độ dài SQL, độ sâu biểu thức, số cột…
+const SQL_LIMITS={length:100_000,sqlLength:10_000,column:64,exprDepth:100,compoundSelect:10,vdbeOp:50_000,functionArg:8,attach:0,likePatternLength:500,variableNumber:50,triggerDepth:1};
+const MAX_RESULT_CHARS=2_000_000,MAX_CELL_CHARS=200;
+const clipCell=(v)=>typeof v==='string'&&v.length>MAX_CELL_CHARS?v.slice(0,MAX_CELL_CHARS)+'…':v;
+function applyLimits(db){if(db.limits)for(const [key,value] of Object.entries(SQL_LIMITS))if(key in db.limits)db.limits[key]=value;}
+
 function sql(input) {
   const count=Number(input.dataSize),db = ordersFixture(count);
   try {
+    if(typeof input.query!=='string'||input.query.length>4000||typeof (input.indexes??'')!=='string'||(input.indexes??'').length>1000)throw new Error('Truy vấn hoặc phần CREATE INDEX quá dài.');
+    applyLimits(db);
     const indexes = (input.indexes ?? '').split(';').map((s) => s.trim()).filter(Boolean);
     if (indexes.length > 3 || indexes.some((s) => !/^CREATE\s+(?:UNIQUE\s+)?INDEX\s+[a-zA-Z_][\w]{0,48}\s+ON\s+orders\s*\(\s*(?:id|tenant_id|status|total_cents|created_at)(?:\s+(?:ASC|DESC))?(?:\s*,\s*(?:id|tenant_id|status|total_cents|created_at)(?:\s+(?:ASC|DESC))?)*\s*\)$/i.test(s))) throw new Error('Chỉ nhận tối đa 3 CREATE INDEX trên các cột của orders; không nhận biểu thức, câu lệnh khác hoặc chỉ mục từng phần.');
     for (const index of indexes) db.exec(index);
@@ -52,13 +60,19 @@ function sql(input) {
     const plan = db.prepare('EXPLAIN QUERY PLAN ' + query).all();
     const stmt = db.prepare(query), rows = [];
     const started = performance.now();
-    for (const row of stmt.iterate()) { if (rows.length === 1000) throw new Error('Kết quả vượt giới hạn 1.000 dòng. Thêm LIMIT phù hợp.'); rows.push({ ...row }); }
+    let chars=0;
+    for (const row of stmt.iterate()) {
+      if (rows.length === 1000) throw new Error('Kết quả vượt giới hạn 1.000 dòng. Thêm LIMIT phù hợp.');
+      for (const v of Object.values(row)) chars += typeof v === 'string' ? v.length : v instanceof Uint8Array ? v.byteLength : 8;
+      if (chars > MAX_RESULT_CHARS) throw new Error('Kết quả vượt giới hạn kích thước (2 triệu ký tự). Chọn ít cột hơn hoặc thêm LIMIT.');
+      rows.push({ ...row });
+    }
     const elapsed = performance.now() - started;
     const plans = plan.map((p) => p.detail).join('\n');
     const correct = JSON.stringify(rows) === JSON.stringify(expected.map((r) => ({ ...r })));
     const indexedSearch=/\bSEARCH\s+\S+\s+USING\b/i.test(plans)&&!/\bSCAN\s+(?!CONSTANT\b)/i.test(plans);
     const checks = [check('result', 'Đúng 20 đơn, tenant, cột và thứ tự', correct, correct ? 'Kết quả trùng bộ đối chứng.' : `Nhận ${rows.length} dòng. Kiểm tra tenant_id=7, status=paid, cột và ORDER BY.`), check('search', 'SEARCH bằng chỉ mục, tránh quét toàn orders', indexedSearch, plans), check('sort', 'Không có B-tree sắp xếp tạm', !/TEMP B-TREE/i.test(plans), 'Đối chiếu thứ tự cột chỉ mục với WHERE và ORDER BY.')];
-    return result(checks, [log('plan','EXPLAIN QUERY PLAN',plans),metric('timing','Lần thực thi trên fixture',[{label:'Thời gian query (không gồm seed / tạo index)',value:round(elapsed),unit:'ms'},{label:'Dòng nguồn',value:count},{label:'Dòng kết quả',value:rows.length},{label:'Chỉ mục đã tạo',value:indexes.length}]),table('rows','Kết quả (tối đa 40 dòng hiển thị)',rows.length ? Object.keys(rows[0]) : ['id','total_cents','created_at'],rows.slice(0,40).map(Object.values)),log('sql','SQL đã thực thi',[...indexes.map((s)=>s+';'),query+';'].join('\n'))]);
+    return result(checks, [log('plan','EXPLAIN QUERY PLAN',plans),metric('timing','Lần thực thi trên fixture',[{label:'Thời gian query (không gồm seed / tạo index)',value:round(elapsed),unit:'ms'},{label:'Dòng nguồn',value:count},{label:'Dòng kết quả',value:rows.length},{label:'Chỉ mục đã tạo',value:indexes.length}]),table('rows','Kết quả (tối đa 40 dòng hiển thị)',rows.length ? Object.keys(rows[0]).map(clipCell) : ['id','total_cents','created_at'],rows.slice(0,40).map((r)=>Object.values(r).map((v)=>v instanceof Uint8Array?`<blob ${v.byteLength} bytes>`:clipCell(v)))),log('sql','SQL đã thực thi',[...indexes.map((s)=>s+';'),query+';'].join('\n'))]);
   } catch (error) {
     return result([check('result','Truy vấn hợp lệ và trả đúng kết quả',false),check('search','SEARCH bằng chỉ mục',false),check('sort','Không có B-tree sắp xếp tạm',false)],[log('query-error','SQLite / giới hạn truy vấn',error.message)],{},'Truy vấn chưa chạy được. Chi tiết lỗi được lưu như một lần thử; sửa SQL rồi chạy lại.');
   } finally { db.close(); }

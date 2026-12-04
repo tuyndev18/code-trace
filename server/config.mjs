@@ -15,6 +15,8 @@ const appUrl = (process.env.APP_URL ?? 'http://localhost:5173').replace(/\/+$/, 
 
 export const config = {
   port: Number(process.env.PORT ?? 8787),
+  /** Địa chỉ lắng nghe. Mặc định 127.0.0.1: chỉ cloudflared/Vite trên cùng máy truy cập được. HOST=0.0.0.0 để mở ra mạng. */
+  host: process.env.HOST || '127.0.0.1',
   /** URL người dùng mở trên trình duyệt (dev: Vite; production: chính server này). */
   appUrl,
   databasePath: path.resolve(ROOT, process.env.DATABASE_PATH ?? 'data/codetrace.db'),
@@ -31,14 +33,27 @@ export const config = {
     callbackUrl: `${appUrl}/auth/google/callback`,
   },
   session: {
+    /** Tên cookie; đổi thành __Host-ct_session khi cookie có Secure (xem bên dưới). */
     cookieName: 'ct_session',
+    /** Tên cũ: vẫn đọc để chuyển phiên đang có sang tên mới mà không bắt đăng nhập lại. */
+    legacyCookieName: 'ct_session',
+    oauthStateCookie: 'ct_oauth_state',
+    /** Hạn tuyệt đối của phiên (ngày). */
     maxAgeDays: Number(process.env.SESSION_DAYS ?? 30),
+    /** Phiên không dùng quá số ngày này thì hết hạn (idle timeout). */
+    idleDays: Math.max(1, Number(process.env.SESSION_IDLE_DAYS ?? 14) || 14),
   },
   /** Cookie chỉ gửi qua HTTPS. Bật khi chạy production sau TLS. */
   cookieSecure: process.env.COOKIE_SECURE ? process.env.COOKIE_SECURE === 'true' : appUrl.startsWith('https://'),
   /** Tự build lại frontend khi khởi động nếu mã nguồn mới hơn bản build (xem server/autobuild.mjs). Mặc định bật khi NODE_ENV=production. */
   autoBuild: process.env.AUTO_BUILD ? process.env.AUTO_BUILD === 'true' : process.env.NODE_ENV === 'production',
 };
+// Tiền tố __Host-: trình duyệt chỉ nhận cookie khi có Secure, Path=/ và không có Domain → subdomain khác không ghi đè được.
+// Chạy http://localhost (dev) thì giữ tên cũ vì __Host- bắt buộc Secure.
+if (config.cookieSecure) {
+  config.session.cookieName = '__Host-ct_session';
+  config.session.oauthStateCookie = '__Host-ct_oauth_state';
+}
 /** Phục vụ bản build frontend (dist/) nếu đã build hoặc sẽ tự build. Đặt SERVE_STATIC=false để tắt. */
 config.serveStatic = process.env.SERVE_STATIC !== 'false' && (config.autoBuild || fs.existsSync(path.join(ROOT, 'dist', 'index.html')));
 

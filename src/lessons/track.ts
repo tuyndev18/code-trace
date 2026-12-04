@@ -44,7 +44,7 @@ const BASE_PHASES: Phase[] = [
     level: 'Fresher',
     outcome: 'Giải thích được số và chữ được biểu diễn trong máy, CPU chạy một lệnh ra sao, tiến trình, thread, system call và bộ nhớ ảo.',
     core: ['binary-numbers', 'twos-complement', 'text-encoding', 'logic-gates', 'instruction-cycle', 'syscall', 'process-scheduling', 'threads-sync', 'virtual-memory', 'file-system'],
-    extra: ['ieee754'],
+    extra: ['ieee754', 'endianness'],
     project: 'Viết chương trình đếm từ trong file lớn bằng nhiều thread, có mutex; dùng strace để quan sát các system call.',
   },
   {
@@ -54,7 +54,7 @@ const BASE_PHASES: Phase[] = [
     level: 'Fresher',
     outcome:
       'Làm việc được trên terminal Linux và với Git, hiểu code được dịch và chạy thế nào, đọc được stack trace, ước lượng được độ phức tạp và biết vì sao hash table tra cứu nhanh.',
-    core: ['linux-shell', 'git-basics', 'compile-interpret', 'call-stack', 'big-o', 'hash-table'],
+    core: ['linux-shell', 'git-basics', 'compile-interpret', 'call-stack', 'big-o', 'hash-table', 'binary-search'],
     project:
       'Tạo repo Git cho một CLI nhỏ đếm tần suất từ (dùng hash map) đọc từ stdin; viết hai phiên bản O(n²) và O(n), đo thời gian với file 10 KB, 1 MB, 100 MB; mở nhánh, gây conflict rồi tự giải quyết.',
   },
@@ -85,7 +85,7 @@ const BASE_PHASES: Phase[] = [
     title: 'Socket & xử lý nhiều kết nối',
     level: 'Junior',
     outcome: 'Viết được server TCP, hiểu buffer, framing message, đóng kết nối, và vì sao event loop cho phép một thread phục vụ hàng nghìn kết nối.',
-    core: ['tcp-teardown', 'socket-api', 'socket-port', 'socket-buffer', 'io-models', 'event-loop', 'thread-pool', 'fork-exec-signals'],
+    core: ['tcp-teardown', 'socket-api', 'socket-port', 'socket-buffer', 'io-models', 'event-loop', 'thread-pool', 'fork-exec-signals', 'network-troubleshooting'],
     extra: ['producer-consumer'],
     project: 'Viết một chat server TCP nhỏ dùng epoll (hoặc Node.js net), có length-prefix framing.',
   },
@@ -95,7 +95,7 @@ const BASE_PHASES: Phase[] = [
     title: 'HTTP & xây dựng API',
     level: 'Junior',
     outcome: 'Thiết kế REST API đúng chuẩn, có xác thực và phân quyền đúng, hiểu CORS và cookie, dùng đúng hash/HMAC/mã hoá, lưu mật khẩu an toàn, chống các lỗ hổng phổ biến và giới hạn tần suất gọi.',
-    core: ['http-caching', 'tls-handshake', 'crypto-basics', 'rest-api-design', 'auth-session-jwt', 'authorization-rbac', 'cors-cookies', 'password-hashing', 'web-security', 'rate-limiting', 'file-upload', 'sse-long-polling'],
+    core: ['http-caching', 'tls-handshake', 'crypto-basics', 'rest-api-design', 'auth-session-jwt', 'authorization-rbac', 'cors-cookies', 'password-hashing', 'web-security', 'rate-limiting', 'file-upload', 'sse-long-polling', 'proxy-headers'],
     extra: ['graphql'],
     project: 'Xây API quản lý đơn hàng: đăng nhập bằng session hoặc JWT, mật khẩu hash bằng argon2, phân trang cursor, rate limit theo user, upload ảnh qua presigned URL.',
   },
@@ -106,7 +106,8 @@ const BASE_PHASES: Phase[] = [
     level: 'Junior',
     outcome:
       'Tổ chức code theo controller–service–repository với dependency injection, viết unit test và integration test có ý nghĩa, dùng async/await không chặn, serialize dữ liệu không mất chính xác, và chọn đúng heap hay LRU cho bài toán.',
-    core: ['layered-architecture', 'unit-testing', 'integration-testing', 'async-await', 'serialization', 'heap-topk', 'lru-cache'],
+    core: ['layered-architecture', 'unit-testing', 'integration-testing', 'async-await', 'serialization', 'heap-topk', 'lru-cache', 'error-handling', 'topo-sort'],
+    extra: ['struct-alignment'],
     project:
       'Tách API đơn hàng thành 3 tầng có interface; viết unit test cho phần tính giá bằng fake repository, integration test chạy PostgreSQL thật bằng Testcontainers trong CI; thêm endpoint top 10 sản phẩm bán chạy dùng heap.',
   },
@@ -117,7 +118,7 @@ const BASE_PHASES: Phase[] = [
     level: 'Junior',
     outcome: 'Đặt index đúng, hiểu mức cô lập và chọn khoá lạc quan hay bi quan, lưu thời gian đúng múi giờ, dùng connection pool, tránh N+1 query, dùng Redis đúng kiểu dữ liệu và đẩy việc chậm ra job nền.',
     core: ['indexing', 'btree', 'isolation-levels', 'optimistic-locking', 'timestamps-timezone', 'connection-pool', 'n-plus-one', 'redis-data-structures', 'job-queue-db'],
-    extra: ['window-functions'],
+    extra: ['window-functions', 'cohort-retention'],
     project: 'Đo một API chậm bằng EXPLAIN ANALYZE, thêm index phù hợp, sửa N+1, cấu hình connection pool.',
   },
   {
@@ -126,7 +127,7 @@ const BASE_PHASES: Phase[] = [
     title: 'Docker & deploy đầu tiên',
     level: 'Junior',
     outcome: 'Đóng gói app bằng Docker, chạy cùng database bằng Compose sau Nginx, và tự động test, build bằng CI.',
-    core: ['nginx', 'docker-image', 'docker-container', 'docker-compose', 'cicd-deploy'],
+    core: ['nginx', 'docker-image', 'docker-container', 'docker-compose', 'cicd-deploy', 'config-secrets', 'disk-full-incident', 'systemd-service'],
     project: 'Đóng gói API ở chặng 5 bằng multi-stage Dockerfile, chạy cùng Postgres bằng Compose sau Nginx, viết GitHub Actions chạy test và build image mỗi lần push.',
   },
 
@@ -149,8 +150,8 @@ const BASE_PHASES: Phase[] = [
     title: 'API nâng cao & tích hợp',
     level: 'Middle',
     outcome: 'Tích hợp an toàn với hệ thống bên ngoài: OAuth2/OIDC, webhook, idempotency key; realtime bằng WebSocket và gọi nội bộ bằng gRPC.',
-    core: ['http-versions', 'api-versioning', 'oauth2-oidc', 'idempotency-key', 'webhooks', 'websocket', 'grpc'],
-    extra: ['congestion-control', 'nagle-delayed-ack'],
+    core: ['http-versions', 'api-versioning', 'oauth2-oidc', 'idempotency-key', 'webhooks', 'websocket', 'grpc', 'contract-testing', 'tcp-keepalive-timeouts'],
+    extra: ['congestion-control', 'nagle-delayed-ack', 'mtu-fragmentation'],
     project: 'Thêm đăng nhập Google (OIDC + PKCE) cho API, endpoint nhận webhook có kiểm tra chữ ký HMAC và idempotency key, và kênh WebSocket đẩy trạng thái đơn hàng.',
   },
   {
@@ -169,7 +170,7 @@ const BASE_PHASES: Phase[] = [
     title: 'Kubernetes & triển khai production',
     level: 'Middle',
     outcome: 'Chạy ứng dụng trên Kubernetes: Deployment, Service, Ingress, tự co giãn, quản lý cấu hình và deploy không rớt request.',
-    core: ['container-networking', 'k8s-architecture', 'k8s-deployment', 'k8s-ingress-hpa', 'k8s-config-helm', 'graceful-shutdown', 'feature-flags'],
+    core: ['container-networking', 'k8s-architecture', 'k8s-deployment', 'k8s-ingress-hpa', 'k8s-config-helm', 'graceful-shutdown', 'feature-flags', 'gitops-argocd', 'cloud-vpc', 'dns-in-production', 'k8s-troubleshooting', 'container-security'],
     extra: ['terraform'],
     project: 'Đưa stack Compose ở chặng 7 lên Kubernetes: Deployment có readiness/liveness probe, Ingress, HPA, cấu hình bằng ConfigMap/Secret hoặc Helm.',
   },
@@ -197,7 +198,7 @@ const BASE_PHASES: Phase[] = [
     title: 'Quan sát & hiệu năng',
     level: 'Middle',
     outcome: 'Biết hệ thống đang khoẻ hay ốm qua metrics, log, trace; load test và đọc percentile đúng cách; tìm điểm nghẽn CPU và rò rỉ bộ nhớ bằng profiling.',
-    core: ['logging-tracing', 'prometheus-grafana', 'load-testing', 'profiling', 'memory-leak', 'garbage-collection'],
+    core: ['logging-tracing', 'prometheus-grafana', 'load-testing', 'profiling', 'memory-leak', 'garbage-collection', 'log-pipeline', 'false-sharing', 'linux-perf-triage', 'incident-postmortem'],
     extra: ['cache-hierarchy', 'cas-lockfree', 'zero-copy', 'mlfq', 'page-replacement', 'cpu-pipeline', 'branch-prediction'],
     project: 'Gắn Prometheus metrics và OpenTelemetry trace cho API, dựng dashboard Grafana với RED metrics; chụp heap snapshot để tìm một rò rỉ bộ nhớ cố ý.',
   },
@@ -208,7 +209,7 @@ const BASE_PHASES: Phase[] = [
     level: 'Middle',
     outcome:
       'Giải thích được goroutine/virtual thread được lập lịch ra sao, vì sao code đa luồng đọc thấy giá trị cũ, và dùng skip list, Bloom filter, HyperLogLog đúng chỗ.',
-    core: ['green-threads', 'memory-model', 'skip-list', 'bloom-hll'],
+    core: ['green-threads', 'memory-model', 'skip-list', 'bloom-hll', 'cancellation-deadline', 'regex-redos', 'merkle-tree'],
     project:
       'Viết benchmark 100.000 goroutine/virtual thread gọi I/O giả lập; tái hiện lỗi đọc cờ không atomic rồi sửa; thêm Bloom filter chặn tra cứu mã giảm giá không tồn tại trước khi chạm DB và đo tỉ lệ dương tính giả.',
   },
@@ -218,7 +219,7 @@ const BASE_PHASES: Phase[] = [
     title: 'Dữ liệu phân tích',
     level: 'Middle',
     outcome: 'Tách báo cáo nặng khỏi DB giao dịch, hiểu vì sao column store nhanh với truy vấn tổng hợp, và chạy được job xử lý lô trên nhiều máy mà không bị data skew.',
-    core: ['olap-columnar', 'batch-mapreduce'],
+    core: ['olap-columnar', 'batch-mapreduce', 'etl-incremental', 'parquet-data-lake'],
     project:
       'Đổ 50 triệu dòng đơn hàng sang ClickHouse hoặc DuckDB, so thời gian cùng câu báo cáo với PostgreSQL; viết job đếm sự kiện theo khoá bằng Spark hoặc tự chia map/reduce, rồi tạo một khoá nóng và sửa skew bằng salting.',
   },
@@ -241,7 +242,7 @@ const BASE_PHASES: Phase[] = [
     level: 'Middle',
     outcome:
       'Giữ hai hệ thống khớp nhau (DB với search, sổ của mình với cổng thanh toán), nhập dữ liệu lớn an toàn, và điều tra một sự cố bộ nhớ trên Kubernetes tới tận nguyên nhân gốc.',
-    core: ['search-sync', 'payment-reconciliation', 'bulk-import', 'oom-incident'],
+    core: ['search-sync', 'payment-reconciliation', 'bulk-import', 'oom-incident', 'refactoring-legacy'],
     project:
       'Đồng bộ bảng sản phẩm sang Elasticsearch qua outbox; viết job đối soát so file CSV giả lập của cổng thanh toán; import 2 triệu dòng bằng COPY theo lô có báo lỗi từng dòng; cố tình gây OOMKilled rồi viết postmortem.',
   },
@@ -289,7 +290,7 @@ const BASE_PHASES: Phase[] = [
     title: 'System design',
     level: 'Senior',
     outcome: 'Đi từ yêu cầu tới kiến trúc: ước lượng tải, chọn lưu trữ, cache, queue và trình bày đánh đổi như một senior.',
-    core: ['capacity-estimation', 'monolith-microservices', 'request-journey', 'chat-realtime', 'url-shortener', 'rate-limiter-design', 'notification-system', 'news-feed', 'payment-system', 'search-autocomplete', 'file-storage', 'proximity-service'],
+    core: ['capacity-estimation', 'monolith-microservices', 'request-journey', 'chat-realtime', 'url-shortener', 'rate-limiter-design', 'notification-system', 'news-feed', 'payment-system', 'search-autocomplete', 'file-storage', 'proximity-service', 'video-streaming', 'web-crawler', 'metrics-tsdb'],
     project: 'Viết tài liệu thiết kế (design doc) cho một hệ thống bạn chọn: yêu cầu, ước lượng, kiến trúc, đánh đổi, rủi ro.',
   },
   {

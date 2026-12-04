@@ -15,6 +15,8 @@ db.exec(`CREATE TABLE IF NOT EXISTS workshop_runs(
 export const workshopRouter=Router();
 workshopRouter.use(requireUser);
 const validId=/^[a-zA-Z0-9_-]{8,80}$/;
+const RUN_ID=/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
+const isObject=(v)=>v!==null&&typeof v==='object'&&!Array.isArray(v);
 const fail=(message,status=400)=>{throw Object.assign(new Error(message),{status});};
 const rowFor=(uid,id)=>db.prepare('SELECT * FROM workshop_runs WHERE user_id=? AND id=?').get(uid,id);
 const summary=(row)=>({id:row.id,labId:row.lab_id,revision:row.revision,createdAt:row.created_at,updatedAt:row.updated_at,completedAt:row.completed_at});
@@ -26,12 +28,13 @@ function stable(value){if(Array.isArray(value))return value.map(stable);if(value
 const digest=(value)=>crypto.createHash('sha256').update(JSON.stringify(stable(value))).digest('hex');
 export const exportWorkshopRuns=(uid)=>db.prepare('SELECT * FROM workshop_runs WHERE user_id=? ORDER BY created_at,id').all(uid).map(publicRun);
 
+workshopRouter.param('id',(req,res,next,id)=>RUN_ID.test(id)?next():res.status(404).json({error:'Không tìm thấy phiên thực hành.'}));
 workshopRouter.get('/',(req,res)=>{
   const runs=db.prepare('SELECT id,lab_id,revision,created_at,updated_at,completed_at FROM workshop_runs WHERE user_id=? ORDER BY updated_at DESC,rowid DESC LIMIT 200').all(req.user.id);
   res.json({labs:WORKSHOP_LABS,runs:runs.map(summary)});
 });
 workshopRouter.post('/runs',(req,res)=>{
-  const lab=workshopLab(req.body?.labId);if(!lab)return res.status(400).json({error:'Chọn một lab hợp lệ.'});
+  const lab=typeof req.body?.labId==='string'?workshopLab(req.body.labId):null;if(!lab)return res.status(400).json({error:'Chọn một lab hợp lệ.'});
   const count=db.prepare('SELECT COUNT(*) AS n FROM workshop_runs WHERE user_id=?').get(req.user.id).n;
   if(count>=500)return res.status(429).json({error:'Tài khoản đã có 500 phiên thực hành. Tiếp tục phiên đã có để giữ lịch sử gọn.'});
   const id=crypto.randomUUID(),state=initialWorkshopState(lab.id);
@@ -43,13 +46,13 @@ workshopRouter.get('/runs/:id',(req,res)=>{
 });
 workshopRouter.post('/runs/:id/actions',async(req,res)=>{
   const uid=req.user.id,id=req.params.id,body=req.body;
-  if(!body||!Number.isInteger(body.revision)||body.revision<0||!validId.test(body.actionId??'')||typeof body.action!=='string')fail('Cần revision, actionId hợp lệ và action.');
+  if(!body||!Number.isInteger(body.revision)||body.revision<0||!validId.test(body.actionId??'')||typeof body.action!=='string'||body.action.length>64||(body.input!==undefined&&!isObject(body.input))||Object.keys(body).some((k)=>!['revision','actionId','action','input'].includes(k)))fail('Cần revision, actionId hợp lệ và action.');
   let row=rowFor(uid,id);if(!row)fail('Không tìm thấy phiên thực hành.',404);
   const before=JSON.parse(row.state),hash=digest({action:body.action,input:body.input??{}}),receipt=before.receipts.find((r)=>r.id===body.actionId);
   if(receipt){if(receipt.hash!==hash)fail('actionId đã dùng cho nội dung khác.',409);return res.json(publicRun(row));}
   if(row.completed_at)fail('Hồ sơ đã hoàn tất. Tạo phiên mới để thử phương án khác.',409);
   if(row.revision!==body.revision)fail('Phiên đã thay đổi ở tab khác. Tải lại trước khi gửi tiếp.',409);
-  const changed=await applyWorkshopAction(row.lab_id,before,body.action,body.input??{});
+  const changed=await applyWorkshopAction(row.lab_id,before,body.action,body.input??{},uid);
   changed.state.receipts.push({id:body.actionId,hash});
   const completedAt=changed.completed?new Date().toISOString():null,updatedAt=new Date().toISOString();
   const saved=tx(()=>{

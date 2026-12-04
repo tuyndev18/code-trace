@@ -23,6 +23,7 @@ import {
 import type { Frame, InputDef, InputValues, Lesson, LogEntry } from './types';
 import { SPEEDS, usePlayer, type Player } from './usePlayer';
 import { useWorkspaceSplit } from './useWorkspaceSplit';
+import { useScrollLock } from './useScrollLock';
 import { markDone, markVisited, useProgress } from './progress';
 import { COURSES, courseLessons, courseOf, minutesOf, modulesOf } from '../lessons/courses';
 import { phaseOfLesson } from '../lessons/track';
@@ -105,6 +106,7 @@ function LessonPicker({ lesson }: { lesson: Lesson }) {
   const [open, setOpen] = useState(false);
   const ref = useRef<HTMLDivElement>(null);
   const curRef = useRef<HTMLAnchorElement>(null);
+  useScrollLock(open, ref);
   const doneCount = list.filter((l) => done.has(l.id)).length;
 
   useEffect(() => {

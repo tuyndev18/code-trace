@@ -1,5 +1,6 @@
 import { href, navigate } from '../router';
 import { useEffect, useMemo, useRef, useState } from 'react';
+import { useScrollLock } from './useScrollLock';
 import { LESSONS } from '../lessons';
 import { SECTION_SHORT } from './types';
 import { LAB_LESSONS, labHref } from '../curriculum';
@@ -19,6 +20,8 @@ export function CommandPalette({ open, onClose }: { open: boolean; onClose: () =
   const [sel, setSel] = useState(0);
   const inputRef = useRef<HTMLInputElement>(null);
   const listRef = useRef<HTMLDivElement>(null);
+  const panelRef = useRef<HTMLDivElement>(null);
+  useScrollLock(open, panelRef);
 
   const results = useMemo(() => {
     const terms = fold(q).split(/\s+/).filter(Boolean);
@@ -65,7 +68,7 @@ export function CommandPalette({ open, onClose }: { open: boolean; onClose: () =
 
   return (
     <div className="palette-backdrop" onMouseDown={onClose}>
-      <div className="palette" role="dialog" aria-label="Tìm bài học" onMouseDown={(e) => e.stopPropagation()}>
+      <div ref={panelRef} className="palette" role="dialog" aria-label="Tìm bài học" onMouseDown={(e) => e.stopPropagation()}>
         <input
           ref={inputRef}
           className="palette-input"

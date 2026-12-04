@@ -4,21 +4,31 @@ import crypto from 'node:crypto';
 import { Router } from 'express';
 import { config, githubConfigured, googleConfigured } from './config.mjs';
 import { db, tx } from './db.mjs';
+import { clip, httpsUrl } from './validate.mjs';
+import { securityLog } from './seclog.mjs';
 
 const sha256 = (s) => crypto.createHash('sha256').update(s).digest('hex');
 const b64url = (buf) => Buffer.from(buf).toString('base64url');
 
-/** Đọc cookie từ header (không cần thêm thư viện). */
+/** Đọc cookie từ header (không cần thêm thư viện). Giá trị mã hoá sai hoặc quá dài coi như không có (không ném lỗi → 500). */
 export function readCookie(req, name) {
   const raw = req.headers.cookie ?? '';
   for (const part of raw.split(';')) {
     const i = part.indexOf('=');
-    if (i > 0 && part.slice(0, i).trim() === name) return decodeURIComponent(part.slice(i + 1).trim());
+    if (i > 0 && part.slice(0, i).trim() === name) {
+      const value = part.slice(i + 1).trim();
+      if (value.length > 512) return undefined;
+      try {
+        return decodeURIComponent(value);
+      } catch {
+        return undefined;
+      }
+    }
   }
   return undefined;
 }
 
-function setCookie(res, name, value, maxAgeSec) {
+export function setCookie(res, name, value, maxAgeSec) {
   const attrs = [`${name}=${encodeURIComponent(value)}`, 'Path=/', 'HttpOnly', 'SameSite=Lax', `Max-Age=${maxAgeSec}`];
   if (config.cookieSecure) attrs.push('Secure');
   res.append('Set-Cookie', attrs.join('; '));
@@ -26,24 +36,53 @@ function setCookie(res, name, value, maxAgeSec) {
 
 /** Chỉ cho quay về đường dẫn nội bộ của app ("/courses/...") để tránh open redirect. */
 function safeReturn(v) {
-  return typeof v === 'string' && /^\/(?!\/)[\w\-/]*$/.test(v) ? v : '/';
+  return typeof v === 'string' && v.length <= 512 && /^\/(?!\/)[\w\-/]*$/.test(v) ? v : '/';
 }
 
-/** Middleware: gắn req.user nếu cookie phiên hợp lệ. */
-export function loadUser(req, _res, next) {
-  const token = readCookie(req, config.session.cookieName);
+/** Xoá cookie với cùng thuộc tính (Path, HttpOnly, SameSite, Secure) như lúc đặt. */
+export const clearCookie = (res, name) => setCookie(res, name, '', 0);
+
+/** code/state do nhà cung cấp OAuth trả về: chỉ ký tự an toàn, độ dài hợp lý. */
+const OAUTH_CODE = /^[\w\-./~+=%]{1,2048}$/;
+const OAUTH_STATE = /^[\w-]{16,64}$/;
+
+/** Token phiên từ cookie (tên mới, hoặc tên cũ trước khi có tiền tố __Host-). */
+function sessionToken(req) {
+  const { cookieName, legacyCookieName } = config.session;
+  const current = readCookie(req, cookieName);
+  if (current || legacyCookieName === cookieName) return { token: current, legacy: false };
+  const old = readCookie(req, legacyCookieName);
+  return { token: old, legacy: Boolean(old) };
+}
+
+/** Xoá cookie phiên (cả tên cũ lẫn tên mới). */
+export function clearSessionCookies(res) {
+  clearCookie(res, config.session.cookieName);
+  if (config.session.legacyCookieName !== config.session.cookieName) clearCookie(res, config.session.legacyCookieName);
+}
+
+/** Middleware: gắn req.user nếu cookie phiên hợp lệ (chưa quá hạn tuyệt đối và chưa bỏ không quá idleDays). */
+export function loadUser(req, res, next) {
+  const { token, legacy } = sessionToken(req);
   if (token) {
     const hash = sha256(token);
     const row = db
       .prepare(
         `SELECT u.id, u.login, u.name, u.email, u.avatar_url, u.last_lesson
            FROM sessions s JOIN users u ON u.id = s.user_id
-          WHERE s.token_hash = ? AND s.expires_at > datetime('now')`,
+          WHERE s.token_hash = ? AND s.expires_at > datetime('now')
+            AND COALESCE(s.last_seen_at, s.created_at) > datetime('now', ?)`,
       )
-      .get(hash);
+      .get(hash, `-${config.session.idleDays} days`);
     if (row) {
       req.user = row;
       req.sessionHash = hash;
+      if (legacy) {
+        // Chuyển cookie cũ sang tên __Host-, giữ nguyên hạn còn lại của phiên
+        const left = db.prepare("SELECT CAST((julianday(expires_at) - julianday('now')) * 86400 AS INTEGER) AS s FROM sessions WHERE token_hash = ?").get(hash)?.s ?? 0;
+        if (left > 0) setCookie(res, config.session.cookieName, token, left);
+        clearCookie(res, config.session.legacyCookieName);
+      }
       // Ghi "lần cuối dùng" cho trang Thiết bị đăng nhập; tối đa 5 phút một lần để không ghi DB ở mọi request
       db.prepare(
         `UPDATE sessions SET last_seen_at = datetime('now')
@@ -61,6 +100,8 @@ export function requireUser(req, res, next) {
 
 /** Trang lỗi ngắn gọn, có nút quay lại app. */
 function fail(res, status, msg) {
+  securityLog('auth_failure', res.req, { status, reason: String(msg).slice(0, 160) });
+  res.locals.audited = true;
   res
     .status(status)
     .type('html')
@@ -85,16 +126,16 @@ function beginOAuth(req, res, provider) {
     linkUserId,
   );
   // Cookie state: callback chỉ chấp nhận nếu đúng trình duyệt đã bắt đầu đăng nhập (chống login CSRF)
-  setCookie(res, 'ct_oauth_state', state, 600);
+  setCookie(res, config.session.oauthStateCookie, state, 600);
   return { state, verifier, nonce };
 }
 
 /** Bước 2 chung: kiểm tra state ở callback, trả về bản ghi đã lưu (hoặc null). */
 function takeState(req, res, provider) {
   const { state } = req.query;
-  const cookieState = readCookie(req, 'ct_oauth_state');
-  setCookie(res, 'ct_oauth_state', '', 0);
-  if (typeof state !== 'string' || state !== cookieState) return null;
+  const cookieState = readCookie(req, config.session.oauthStateCookie);
+  clearCookie(res, config.session.oauthStateCookie);
+  if (typeof state !== 'string' || !OAUTH_STATE.test(state) || state !== cookieState) return null;
   const saved = db
     .prepare("SELECT * FROM oauth_states WHERE state = ? AND provider = ? AND created_at > datetime('now', '-10 minutes')")
     .get(state, provider);
@@ -106,7 +147,15 @@ function takeState(req, res, provider) {
  * Hoàn tất đăng nhập: tìm tài khoản theo (provider, subject), tạo mới nếu chưa có,
  * hoặc gắn danh tính vào tài khoản đang đăng nhập (chế độ liên kết). Trả về đường dẫn quay về.
  */
-function completeLogin(req, res, saved, provider, subject, profile) {
+function completeLogin(req, res, saved, provider, rawSubject, raw) {
+  // Hồ sơ từ nhà cung cấp vẫn là dữ liệu bên ngoài: giới hạn độ dài, ảnh đại diện chỉ nhận https
+  const subject = String(rawSubject).slice(0, 255);
+  const profile = {
+    login: clip(raw.login, 100) ?? `${provider}-${subject.slice(-6)}`,
+    name: clip(raw.name, 200),
+    email: clip(raw.email, 320),
+    avatarUrl: httpsUrl(raw.avatarUrl),
+  };
   const token = crypto.randomBytes(32).toString('base64url');
   const linking = Boolean(saved.link_user_id);
   const result = tx(() => {
@@ -144,6 +193,7 @@ function completeLogin(req, res, saved, provider, subject, profile) {
     return { userId };
   });
   if (result.error) return fail(res, 409, result.error);
+  securityLog(linking ? 'auth_link' : 'auth_success', req, { provider, userId: result.userId });
   if (!linking) setCookie(res, config.session.cookieName, token, config.session.maxAgeDays * 86400);
   res.redirect(config.appUrl + saved.return_to);
 }
@@ -166,7 +216,7 @@ authRouter.get('/github', (req, res) => {
 
 authRouter.get('/github/callback', async (req, res) => {
   const saved = takeState(req, res, 'github');
-  if (!saved || typeof req.query.code !== 'string') return fail(res, 400, 'Yêu cầu đăng nhập không hợp lệ hoặc đã hết hạn. Hãy thử lại.');
+  if (!saved || typeof req.query.code !== 'string' || !OAUTH_CODE.test(req.query.code)) return fail(res, 400, 'Yêu cầu đăng nhập không hợp lệ hoặc đã hết hạn. Hãy thử lại.');
   try {
     // Đổi code lấy access token (kênh server ↔ GitHub, client_secret không bao giờ tới trình duyệt)
     const tokenRes = await fetch('https://github.com/login/oauth/access_token', {
@@ -230,7 +280,7 @@ function decodeJwtPayload(jwt) {
 authRouter.get('/google/callback', async (req, res) => {
   const saved = takeState(req, res, 'google');
   if (req.query.error) return fail(res, 400, 'Bạn đã huỷ đăng nhập với Google.');
-  if (!saved || typeof req.query.code !== 'string') return fail(res, 400, 'Yêu cầu đăng nhập không hợp lệ hoặc đã hết hạn. Hãy thử lại.');
+  if (!saved || typeof req.query.code !== 'string' || !OAUTH_CODE.test(req.query.code)) return fail(res, 400, 'Yêu cầu đăng nhập không hợp lệ hoặc đã hết hạn. Hãy thử lại.');
   try {
     const tokenRes = await fetch('https://oauth2.googleapis.com/token', {
       method: 'POST',
@@ -271,8 +321,9 @@ authRouter.get('/google/callback', async (req, res) => {
 });
 
 authRouter.post('/logout', (req, res) => {
-  const token = readCookie(req, config.session.cookieName);
+  const { token } = sessionToken(req);
   if (token) db.prepare('DELETE FROM sessions WHERE token_hash = ?').run(sha256(token));
-  setCookie(res, config.session.cookieName, '', 0);
+  if (req.user) securityLog('logout', req);
+  clearSessionCookies(res);
   res.json({ ok: true });
 });

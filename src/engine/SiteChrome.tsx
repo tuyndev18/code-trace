@@ -5,8 +5,23 @@ import { LESSONS } from '../lessons';
 import { AccountButton } from './AccountButton';
 import { CourseIcon, IconChallenge, IconPractice, IconChevron, IconGrid, IconLogo, IconMoon, IconRoute, IconSearch, IconSun } from './Icons';
 import { openPalette, useTheme } from './theme';
+import { useScrollLock } from './useScrollLock';
 
 const SORTED = [...COURSES].sort((a, b) => a.order - b.order);
+
+function menuPosition(trigger: HTMLButtonElement | null, preferredWidth: number) {
+  if (!trigger) return undefined;
+  const { left, bottom } = trigger.getBoundingClientRect();
+  const viewportWidth = document.documentElement.clientWidth;
+  const width = Math.min(preferredWidth, viewportWidth - 24);
+  return {
+    width,
+    left: Math.max(12, Math.min(left, viewportWidth - width - 12)) - left,
+    right: 'auto',
+    transform: 'none',
+    maxHeight: Math.max(0, window.innerHeight - bottom - 22),
+  };
+}
 
 export function Brand() {
   return (
@@ -35,30 +50,40 @@ export function ThemeButton({ className = 'ghost-btn' }: { className?: string })
 function TopicsMenu({ on }: { on: boolean }) {
   const [open, setOpen] = useState(false);
   const ref = useRef<HTMLDivElement>(null);
+  const trigger = useRef<HTMLButtonElement>(null);
+  useScrollLock(open, ref);
   useEffect(() => {
     if (!open) return;
     const close = (e: MouseEvent) => !ref.current?.contains(e.target as Node) && setOpen(false);
-    const esc = (e: KeyboardEvent) => e.key === 'Escape' && setOpen(false);
+    const esc = (e: KeyboardEvent) => {
+      if (e.key === 'Escape') {
+        setOpen(false);
+        trigger.current?.focus();
+      }
+    };
+    const resize = () => setOpen(false);
     window.addEventListener('mousedown', close);
     window.addEventListener('keydown', esc);
+    window.addEventListener('resize', resize);
     return () => {
       window.removeEventListener('mousedown', close);
       window.removeEventListener('keydown', esc);
+      window.removeEventListener('resize', resize);
     };
   }, [open]);
   return (
     <div className="topics" ref={ref}>
-      <button className={`nav-link ${on || open ? 'is-on' : ''}`} onClick={() => setOpen((o) => !o)} aria-label="Chủ đề" title="Chủ đề" aria-expanded={open} aria-haspopup="true">
+      <button ref={trigger} className={`nav-link ${on || open ? 'is-on' : ''}`} onClick={() => setOpen((o) => !o)} aria-label="Chủ đề" title="Chủ đề" aria-expanded={open} aria-controls="topics-navigation">
         <IconGrid />
         <span>Chủ đề</span>
         <IconChevron />
       </button>
       {open && (
-        <div className="topics-pop sk" role="menu" onClick={() => setOpen(false)}>
+        <div id="topics-navigation" className="topics-pop sk" style={menuPosition(trigger.current, 720)} onClick={(e) => { if ((e.target as Element).closest('a')) setOpen(false); }}>
           <p className="topics-hint">Mỗi chủ đề là một môn học đầy đủ. Chọn khi muốn học sâu hoặc tra cứu một mảng.</p>
           <div className="topics-grid">
             {SORTED.map((c) => (
-              <a key={c.id} role="menuitem" href={href.course(c.id)} className={`topic-item sec-${c.id}`}>
+              <a key={c.id} href={href.course(c.id)} className={`topic-item sec-${c.id}`}>
                 <span className="topic-ic">
                   <CourseIcon sec={c.id} />
                 </span>
@@ -84,6 +109,7 @@ function PracticeMenu({ route }: { route: Route }) {
   const [open, setOpen] = useState(false);
   const root = useRef<HTMLDivElement>(null);
   const trigger = useRef<HTMLButtonElement>(null);
+  useScrollLock(open, root);
   useEffect(() => {
     if (!open) return;
     const dismiss = (event: MouseEvent) => {
@@ -106,17 +132,11 @@ function PracticeMenu({ route }: { route: Route }) {
     };
   }, [open]);
   const active = ['practice', 'review', 'analysis', 'incidents', 'challenges', 'workshop'].includes(route.name);
-  const menuPosition = open && trigger.current ? (() => {
-    const { left } = trigger.current.getBoundingClientRect();
-    const viewportWidth = document.documentElement.clientWidth;
-    const width = Math.min(640, viewportWidth - 24);
-    return { width, left: Math.max(12, Math.min(left, viewportWidth - width - 12)) - left, right: 'auto', transform: 'none' };
-  })() : undefined;
   return <div className="topics" ref={root}>
     <button ref={trigger} className={`nav-link ${active || open ? 'is-on' : ''}`} onClick={() => setOpen((value) => !value)} aria-label="Luyện tập" aria-expanded={open} aria-controls="practice-navigation" title="Ôn tập kiến thức và thực hành Backend">
       <IconPractice /><span>Luyện tập</span><IconChevron />
     </button>
-    {open && <div id="practice-navigation" className="topics-pop sk sec-dsa" style={menuPosition} onClick={() => setOpen(false)}>
+    {open && <div id="practice-navigation" className="topics-pop sk sec-dsa" style={menuPosition(trigger.current, 640)} onClick={(e) => { if ((e.target as Element).closest('a')) setOpen(false); }}>
       <div className="topics-grid" style={{ gridTemplateColumns: 'repeat(auto-fit, minmax(min(100%, 240px), 1fr))' }}>
         <section aria-labelledby="practice-knowledge">
           <h3 id="practice-knowledge" className="topics-hint">Ôn tập kiến thức</h3>

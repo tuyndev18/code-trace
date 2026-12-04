@@ -196,7 +196,7 @@ learningRouter.post('/tutor', (req, res) => {
   const controls = lesson.controls ?? [];
   for (const [key, value] of Object.entries(inputs)) {
     const control = controls.find((c) => c.key === key);
-    if (!control || control.type === 'select' && !control.options.some((o) => o.value === value)
+    if (!control || !['string', 'number', 'boolean'].includes(typeof value) || typeof value === 'string' && value.length > 200 || control.type === 'select' && !control.options.some((o) => o.value === value)
       || control.type === 'range' && (typeof value !== 'number' || !Number.isFinite(value) || value < control.min || value > control.max)
       || control.type === 'toggle' && typeof value !== 'boolean') return res.status(400).json({ error: 'Tham số không thuộc bài học.' });
   }

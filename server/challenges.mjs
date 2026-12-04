@@ -20,7 +20,7 @@ challengeRouter.get('/', (req, res) => {
     date(MAX(completed_at), '+7 days', 'localtime') AS dueDay
     FROM challenge_attempts WHERE user_id = ? GROUP BY challenge_id`).all(req.user.id);
   const id = req.query.challengeId;
-  if (id !== undefined && (typeof id !== 'string' || !challengeById(id))) return res.status(400).json({ error: 'unknown challenge' });
+  if (id !== undefined && (typeof id !== 'string' || id.length > 64 || !challengeById(id))) return res.status(400).json({ error: 'unknown challenge' });
   const history = req.query.summaryOnly === '1' ? [] : id
     ? db.prepare(`SELECT ${columns} FROM challenge_attempts WHERE user_id = ? AND challenge_id = ? ORDER BY rowid DESC LIMIT 80`).all(req.user.id, id).map(dto)
     : db.prepare(`SELECT ${columns} FROM challenge_attempts WHERE user_id = ? ORDER BY rowid DESC LIMIT 80`).all(req.user.id).map(dto);
@@ -56,6 +56,7 @@ challengeRouter.post('/:challengeId/attempts', (req, res) => {
 });
 
 challengeRouter.put('/:challengeId/attempts/:id/reflection', (req, res) => {
+  if (!attemptId.test(req.params.id)) return res.status(400).json({ error: 'invalid attempt id' });
   const row = getAttempt(req.user.id, req.params.id);
   if (!row || row.challengeId !== req.params.challengeId) return res.status(404).json({ error: 'unknown attempt' });
   const { reflection } = req.body ?? {};

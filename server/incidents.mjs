@@ -35,6 +35,28 @@ function toRun(row) {
 }
 const text = (s, min, max) => typeof s === 'string' && s.trim().length >= min && s.length <= max;
 const fail = (message, status = 400) => { const e = new Error(message); e.status = status; throw e; };
+// Mỗi loại thao tác chỉ giữ đúng các trường của nó: lệnh được lưu nguyên văn trong state để đối chiếu idempotency,
+// nên trường lạ (vd. kết quả do client tự gửi) bị bỏ đi thay vì lưu vào DB. Trường đã biết phải đúng kiểu/độ dài.
+const ACTION_KEYS = {
+  probe: ['probeId'], notes: ['notes'], diagnose: ['causeId', 'evidenceIds', 'reasoning'],
+  experiment: ['approachId', 'safetyId', 'prediction'], complete: ['experimentId', 'report'],
+};
+const SHORT_KEYS = ['probeId', 'causeId', 'approachId', 'safetyId', 'experimentId'];
+function pickCommand(body) {
+  if (body === null || typeof body !== 'object' || Array.isArray(body) || typeof body.type !== 'string' || !Object.hasOwn(ACTION_KEYS, body.type)) return null;
+  const a = { id: body.id, revision: body.revision, type: body.type };
+  for (const k of ACTION_KEYS[body.type]) {
+    const v = body[k];
+    if (v === undefined) continue;
+    const ok = k === 'evidenceIds'
+      ? Array.isArray(v) && v.length <= 6 && v.every((x) => typeof x === 'string' && x.length <= 64)
+      : typeof v === 'string' && v.length <= (SHORT_KEYS.includes(k) ? 64 : 8000);
+    if (!ok) return null;
+    a[k] = v;
+  }
+  return a;
+}
+incidentRouter.param('id', (req, res, next, id) => (ID.test(id) ? next() : res.status(400).json({ error: 'Mã lượt điều tra không hợp lệ.' })));
 export const exportIncidentRuns = (uid) => db.prepare('SELECT * FROM incident_runs WHERE user_id=? ORDER BY rowid').all(uid).map(toRun);
 
 incidentRouter.get('/', (req, res) => {
@@ -69,10 +91,10 @@ incidentRouter.get('/runs/:id', (req, res) => {
 incidentRouter.post('/runs/:id/actions', (req, res) => {
   try {
     const output = tx(() => {
-      const row = rowFor(req.user.id, req.params.id), a = req.body;
+      const row = rowFor(req.user.id, req.params.id), a = pickCommand(req.body);
       if (!row) fail('Không tìm thấy lượt điều tra trong tài khoản này.', 404);
       const c = incidentCase(row.incident_id), state = JSON.parse(row.state);
-      if (!a || typeof a.id !== 'string' || !ID.test(a.id) || !Number.isInteger(a.revision)) fail('Lệnh điều tra không hợp lệ.');
+      if (!a || typeof a.id !== 'string' || !ID.test(a.id) || !Number.isInteger(a.revision) || a.revision < 0) fail('Lệnh điều tra không hợp lệ.');
       const prior = state.actions.find((x) => x.id === a.id);
       const command = JSON.stringify(a);
       if (prior) { if (prior.command !== command) fail('Mã thao tác đã được dùng.', 409); return toRun(row); }
