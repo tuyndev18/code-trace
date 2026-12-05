@@ -166,6 +166,10 @@ import raft from './raft';
 import rateLimiterDesign from './rate-limiter-design';
 import rateLimiting from './rate-limiting';
 import redisCache from './redis-cache';
+import redisClusterFailover from './redis-cluster-failover';
+import redisClusterHotkey from './redis-cluster-hotkey';
+import redisClusterResharding from './redis-cluster-resharding';
+import redisClusterSlots from './redis-cluster-slots';
 import redisDataStructures from './redis-data-structures';
 import refactoringLegacy from './refactoring-legacy';
 import regexRedos from './regex-redos';
@@ -404,6 +408,10 @@ export const LESSONS: Lesson[] = [
   rateLimiterDesign,
   rateLimiting,
   redisCache,
+  redisClusterFailover,
+  redisClusterHotkey,
+  redisClusterResharding,
+  redisClusterSlots,
   redisDataStructures,
   refactoringLegacy,
   regexRedos,
