@@ -51,7 +51,7 @@ export const COURSES: Course[] = [
     order: 9,
     title: 'Mở rộng & độ tin cậy',
     tagline: 'Hệ thống chịu tải lớn và không sập dây chuyền',
-    description: 'Redis và tác vụ nền, cache nhiều tầng và CDN, scale ngang, load test và tail latency, retry/backoff, circuit breaker, saga và graceful shutdown.',
+    description: 'Redis và tác vụ nền, Redis Cluster (hash slot, reshard, failover, hot key), cache nhiều tầng và CDN, scale ngang, load test và tail latency, retry/backoff, circuit breaker, saga và graceful shutdown.',
   },
   {
     id: 'design',
@@ -176,6 +176,7 @@ const GROUPS: Partial<Record<Section, { title: string; ids: string[] }[]>> = {
   scale: [
     { title: 'Redis & tác vụ nền', ids: ['redis-data-structures', 'job-queue-db'] },
     { title: 'Cache & mở rộng', ids: ['redis-cache', 'write-strategies', 'cdn', 'stateless-scaling', 'load-leveling'] },
+    { title: 'Redis Cluster', ids: ['redis-cluster-slots', 'redis-cluster-resharding', 'redis-cluster-failover', 'redis-cluster-hotkey'] },
     { title: 'Kiến trúc dữ liệu', ids: ['cqrs-event-sourcing'] },
     { title: 'Hiệu năng & độ trễ', ids: ['load-testing', 'tail-latency'] },
     { title: 'Độ tin cậy', ids: ['retry-backoff', 'circuit-breaker', 'saga', 'graceful-shutdown'] },

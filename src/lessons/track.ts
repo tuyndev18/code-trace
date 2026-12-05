@@ -263,7 +263,7 @@ const BASE_PHASES: Phase[] = [
     title: 'Dữ liệu quy mô lớn',
     level: 'Senior',
     outcome: 'Chia dữ liệu ra nhiều node: chọn shard key, dùng consistent hashing, hiểu vì sao kho NoSQL ghi nhanh (LSM-tree) và mô hình hoá dữ liệu theo truy vấn.',
-    core: ['sharding', 'consistent-hashing', 'lsm-tree', 'nosql-modeling'],
+    core: ['sharding', 'consistent-hashing', 'redis-cluster-slots', 'redis-cluster-resharding', 'redis-cluster-failover', 'redis-cluster-hotkey', 'lsm-tree', 'nosql-modeling'],
     project: 'Chia bảng đơn hàng thành 4 shard theo user_id, viết lớp định tuyến truy vấn và kịch bản thêm shard thứ 5 bằng consistent hashing.',
   },
   {

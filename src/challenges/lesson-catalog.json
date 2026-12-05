@@ -9724,6 +9724,291 @@
     ]
   },
   {
+    "id": "redis-cluster-slots",
+    "title": "Redis Cluster: hash slot & MOVED",
+    "short": "Key nằm ở node nào, vì sao MGET báo CROSSSLOT",
+    "summary": "CRC16(key) mod 16384 chọn slot, mỗi master giữ một dải slot; client nhận MOVED khi gõ nhầm node, dùng hash tag {user:42} để gom key liên quan và tránh lỗi CROSSSLOT.",
+    "section": "scale",
+    "level": "Senior",
+    "order": 735,
+    "controls": [
+      {
+        "key": "scenario",
+        "label": "Tình huống",
+        "type": "select",
+        "options": [
+          {
+            "value": "plain",
+            "label": "Key thường: MOVED & bảng slot"
+          },
+          {
+            "value": "tag",
+            "label": "Hash tag {user:42}"
+          },
+          {
+            "value": "crossslot",
+            "label": "MGET sai: CROSSSLOT"
+          },
+          {
+            "value": "naive",
+            "label": "Client không cache slot (qua LB)"
+          }
+        ]
+      }
+    ],
+    "defaults": {
+      "scenario": "plain"
+    },
+    "phase": "data-scale",
+    "questions": [
+      {
+        "id": "data-scale.redis-slots-same-node-crossslot",
+        "kind": "predict",
+        "prompt": "Cluster 3 master: A giữ slot 0–5460, B giữ 5461–10922, C giữ 10923–16383. `user:42:profile` ở slot 9133, `product:991` ở slot 9866, cả hai đều trên B. Gửi lệnh dưới đây thẳng tới B. Kết quả?"
+      },
+      {
+        "id": "data-scale.redis-slots-lb-moved",
+        "kind": "debug",
+        "prompt": "Sau khi chuyển Redis sang cluster 3 master, khoảng 2/3 request đọc cache báo lỗi, 1/3 vẫn thành công, rất ngẫu nhiên. App dùng client Redis thường trỏ tới `redis-lb:6379` (load balancer TCP chia vòng tròn tới 3 node). Log có dòng dưới. Nguyên nhân?"
+      },
+      {
+        "id": "data-scale.redis-slots-hash-tag-rule",
+        "kind": "multi",
+        "prompt": "`{user:42}:cart` ở slot 15880. Những key nào CHẮC CHẮN nằm cùng slot với nó (để dùng chung trong MULTI hoặc một script Lua)? Chọn TẤT CẢ."
+      },
+      {
+        "id": "data-scale.redis-slots-tag-design",
+        "kind": "tradeoff",
+        "prompt": "Hệ thống giỏ hàng trên Redis Cluster 6 master, 8 triệu user. Lúc thanh toán cần một script Lua đọc giỏ hàng, kiểm và trừ số lượng giữ chỗ của chính user đó, ghi dấu đã thanh toán, tất cả nguyên tử. Đặt tên key thế nào?"
+      },
+      {
+        "id": "data-scale.redis-slots-review-checkout",
+        "kind": "review",
+        "prompt": "Review hàm thanh toán chạy trên Redis Cluster (ioredis). Yêu cầu: khoá theo user, đọc giỏ hàng và xoá giữ chỗ trong một script nguyên tử. Đánh dấu các dòng có lỗi."
+      }
+    ]
+  },
+  {
+    "id": "redis-cluster-resharding",
+    "title": "Redis Cluster: thêm node & di chuyển slot",
+    "short": "Reshard không downtime: MIGRATING, IMPORTING và ASK",
+    "summary": "Thêm master thứ 4 rồi chuyển slot đang có traffic: key di chuyển từng lô, client nhận ASK cho key đã sang node mới, MOVED khi slot chuyển xong; big key làm MIGRATE chặn cả shard.",
+    "section": "scale",
+    "level": "Senior",
+    "order": 736,
+    "controls": [
+      {
+        "key": "scenario",
+        "label": "Tình huống",
+        "type": "select",
+        "options": [
+          {
+            "value": "normal",
+            "label": "Reshard bình thường: ASK rồi MOVED"
+          },
+          {
+            "value": "bigkey",
+            "label": "Big key: hash 3,2 triệu field"
+          },
+          {
+            "value": "noask",
+            "label": "Client không xử lý ASK"
+          }
+        ]
+      }
+    ],
+    "defaults": {
+      "scenario": "normal"
+    },
+    "phase": "data-scale",
+    "questions": [
+      {
+        "id": "data-scale.redis-reshard-ask-reply",
+        "kind": "predict",
+        "prompt": "Slot 5543 đang chuyển từ B sang D (B: MIGRATING, D: IMPORTING). Key `cart:3715` đã được MIGRATE sang D. Một client cluster chuẩn gửi `GET cart:3715` tới B theo bảng slot của nó. Điều gì xảy ra?"
+      },
+      {
+        "id": "data-scale.redis-reshard-slot-order",
+        "kind": "order",
+        "prompt": "Chuyển slot 5543 từ B (nguồn) sang D (đích) bằng lệnh thủ công, đúng như redis-cli --cluster reshard làm. Xếp theo thứ tự."
+      },
+      {
+        "id": "data-scale.redis-reshard-bigkey-spike",
+        "kind": "debug",
+        "prompt": "Đang reshard 1366 slot từ B sang D lúc 14:20. p99 của toàn hệ thống bình thường 1,2 ms, đúng 14:31:05 nhảy lên 3,9 s trong khoảng 4 giây; mọi request tới các slot của B timeout, A và C không sao. SLOWLOG trên B như dưới. Nguyên nhân gốc?"
+      },
+      {
+        "id": "data-scale.redis-reshard-ask-vs-moved",
+        "kind": "multi",
+        "prompt": "Trong lúc slot 5543 đang chuyển từ B sang D, những nhận định nào ĐÚNG? Chọn TẤT CẢ."
+      },
+      {
+        "id": "data-scale.redis-reshard-review-script",
+        "kind": "review",
+        "prompt": "Một kỹ sư viết script chuyển slot 5543 từ B (10.0.0.2, id b7e90a11) sang D (10.0.0.4, id d29c7b03) thay cho redis-cli --cluster reshard. Đánh dấu các dòng có lỗi."
+      },
+      {
+        "id": "data-scale.redis-reshard-duration-estimate",
+        "kind": "estimate",
+        "prompt": "Reshard 1366 slot từ B sang D. Mỗi slot có trung bình 348 key, không có big key. redis-cli chuyển lô 10 key (--cluster-pipeline 10); mỗi vòng GETKEYSINSLOT + MIGRATE mất trung bình 2 ms. Bỏ qua thời gian SETSLOT. Toàn bộ mất khoảng bao nhiêu giây?"
+      }
+    ]
+  },
+  {
+    "id": "redis-cluster-failover",
+    "title": "Redis Cluster: failover & mất dữ liệu",
+    "short": "Master chết: PFAIL, FAIL, replica lên thay và write bị mất",
+    "summary": "Gossip đánh dấu PFAIL rồi FAIL sau cluster-node-timeout, replica có offset mới nhất được bầu lên; replication bất đồng bộ làm mất write vừa ACK, WAIT và min-replicas-to-write giảm rủi ro.",
+    "section": "scale",
+    "level": "Senior",
+    "order": 737,
+    "controls": [
+      {
+        "key": "scenario",
+        "label": "Kịch bản",
+        "type": "select",
+        "options": [
+          {
+            "value": "crash",
+            "label": "Master chết, replica sẵn sàng"
+          },
+          {
+            "value": "lost",
+            "label": "Mất write do sao chép bất đồng bộ"
+          },
+          {
+            "value": "wait",
+            "label": "Dùng WAIT 1 100"
+          },
+          {
+            "value": "noreplica",
+            "label": "Master không có replica (full coverage)"
+          },
+          {
+            "value": "partition",
+            "label": "Phân vùng mạng: master bị cô lập"
+          }
+        ]
+      }
+    ],
+    "defaults": {
+      "scenario": "crash"
+    },
+    "phase": "data-scale",
+    "questions": [
+      {
+        "id": "data-scale.redis-failover-downtime",
+        "kind": "predict",
+        "prompt": "Redis Cluster 3 master, mỗi master 1 replica khoẻ, cluster-node-timeout 15000. Máy chủ của master A1 mất điện đột ngột. Khoảng bao lâu sau thì lệnh ghi vào các slot của A1 thành công trở lại?"
+      },
+      {
+        "id": "data-scale.redis-failover-lost-order",
+        "kind": "debug",
+        "prompt": "Khách báo đã thấy \"đặt hàng thành công\" nhưng sáng ra đơn biến mất. Redis là nơi lưu đơn tạm trước khi đồng bộ sang DB. Log dưới đây. Nguyên nhân gốc?"
+      },
+      {
+        "id": "data-scale.redis-failover-wait-facts",
+        "kind": "multi",
+        "prompt": "Về lệnh WAIT trong Redis Cluster, chọn TẤT CẢ nhận định đúng."
+      },
+      {
+        "id": "data-scale.redis-failover-partition-window",
+        "kind": "multi",
+        "prompt": "Master A1 thường bị cô lập cùng vài pod app ở phía thiểu số khi switch rack hỏng, và các lệnh ghi trong lúc đó bị mất khi mạng hồi phục. Biện pháp nào THẬT SỰ thu hẹp lượng dữ liệu mất? Chọn tất cả."
+      },
+      {
+        "id": "data-scale.redis-failover-sequence",
+        "kind": "order",
+        "prompt": "Master A1 chết, replica A2 khoẻ. Xếp các sự kiện theo đúng thứ tự."
+      },
+      {
+        "id": "data-scale.redis-failover-review-config",
+        "kind": "review",
+        "prompt": "Review cấu hình và ghi chú triển khai cho Redis Cluster lưu đơn hàng tạm (production, 3 master × 1 replica). Yêu cầu: master bị cô lập không được nhận ghi lâu, đơn đã báo thành công phải có bản sao. Đánh dấu các dòng có lỗi."
+      },
+      {
+        "id": "data-scale.redis-failover-orphan-cache",
+        "kind": "tradeoff",
+        "prompt": "Redis Cluster dùng làm cache trang sản phẩm (miss thì đọc DB). Replica của master C1 hỏng phần cứng, phải 2 ngày mới có máy thay, và không còn replica dư để chuyển sang. Trong lúc chờ, cấu hình nào giảm ảnh hưởng nhiều nhất nếu C1 cũng chết?"
+      }
+    ]
+  },
+  {
+    "id": "redis-cluster-hotkey",
+    "title": "Redis Cluster: hot key & big key",
+    "short": "Một shard 100% CPU trong khi các shard khác rảnh",
+    "summary": "Flash sale dồn mọi request vào một key nên một shard quá tải; tìm bằng --hotkeys/--bigkeys, xử lý bằng cache cục bộ, tách key thành N bản sao, đọc từ replica (READONLY) và chia nhỏ big key.",
+    "section": "scale",
+    "level": "Senior",
+    "order": 738,
+    "controls": [
+      {
+        "key": "scenario",
+        "label": "Kịch bản",
+        "type": "select",
+        "options": [
+          {
+            "value": "none",
+            "label": "Hot key, chưa xử lý"
+          },
+          {
+            "value": "local",
+            "label": "Cache cục bộ trong app"
+          },
+          {
+            "value": "split",
+            "label": "Tách key thành 8 bucket"
+          },
+          {
+            "value": "bigkey",
+            "label": "Big key: DEL vs UNLINK"
+          }
+        ]
+      }
+    ],
+    "defaults": {
+      "scenario": "none"
+    },
+    "phase": "data-scale",
+    "questions": [
+      {
+        "id": "data-scale.redis-hotkey-one-shard",
+        "kind": "debug",
+        "prompt": "12:00 mở flash sale. Cụm Redis 3 master, số key mỗi shard gần bằng nhau. Team đề xuất thêm 3 master ngay. Dựa vào số liệu, chẩn đoán và hướng xử lý đúng?"
+      },
+      {
+        "id": "data-scale.redis-hotkey-lfu-required",
+        "kind": "predict",
+        "prompt": "Node đang chạy maxmemory-policy allkeys-lru. Bạn chạy `redis-cli -p 7000 --hotkeys`. Kết quả?"
+      },
+      {
+        "id": "data-scale.redis-hotkey-split-names",
+        "kind": "multi",
+        "prompt": "Muốn tách tồn kho sku1 thành 8 key nằm ở NHIỀU slot khác nhau để chia tải ghi. Mẫu tên nào đạt mục tiêu? Chọn tất cả."
+      },
+      {
+        "id": "data-scale.redis-hotkey-response-order",
+        "kind": "order",
+        "prompt": "Đang flash sale, một shard Redis 100% CPU. Xếp các bước xử lý theo thứ tự hợp lý."
+      },
+      {
+        "id": "data-scale.redis-hotkey-review-stock",
+        "kind": "review",
+        "prompt": "Review code trang flash sale (ioredis Cluster, 20 pod, mỗi pod ~4.000 request/s xem kho). Tồn kho đã chia 8 bucket. Đánh dấu các dòng có lỗi."
+      },
+      {
+        "id": "data-scale.redis-bigkey-review-cleanup",
+        "kind": "review",
+        "prompt": "Script dọn hash đơn hàng ngày cũ (8 triệu field, ~8 GB) chạy trên master production giữa giờ làm việc. Đánh dấu các dòng có lỗi."
+      },
+      {
+        "id": "data-scale.redis-hotkey-flags-key",
+        "kind": "tradeoff",
+        "prompt": "Key config:flags (feature flag, 2 KB) được đọc ở MỌI request: 300k lần/giây, làm một shard quá tải. Flag đổi vài lần mỗi ngày và cần có hiệu lực trong 5 giây. Cách nào phù hợp nhất?"
+      }
+    ]
+  },
+  {
     "id": "docker-image",
     "title": "Docker image: Dockerfile, layer & build cache",
     "short": "Docker image",
